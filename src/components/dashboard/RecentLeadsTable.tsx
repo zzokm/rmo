@@ -83,3 +83,4 @@ export function RecentLeadsTable({ leads }: RecentLeadsTableProps) {
     </div>
   );
 }
+

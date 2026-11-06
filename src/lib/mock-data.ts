@@ -418,3 +418,4 @@ export const INITIAL_QUOTA_REPS: RepresentativeQuota[] = [
     attainmentPercent: 82.5,
   },
 ];
+

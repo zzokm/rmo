@@ -148,3 +148,4 @@ export interface RepresentativeQuota {
   closedWonRevenue: number;
   attainmentPercent: number;
 }
+

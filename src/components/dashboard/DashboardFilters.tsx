@@ -90,3 +90,4 @@ export function DashboardFilters({ onFilterChange }: DashboardFiltersProps) {
     </div>
   );
 }
+

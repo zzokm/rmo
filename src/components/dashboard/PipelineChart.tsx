@@ -104,3 +104,4 @@ export function PipelineChart() {
     </div>
   );
 }
+
