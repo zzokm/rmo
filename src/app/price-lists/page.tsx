@@ -1,226 +1,215 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
-import { Badge } from '@/components/ui/Badge';
 import { useRmoData } from '@/lib/useStorage';
-import {
-  Tags,
-  AlertCircle,
-  Clock,
-  CheckCircle2,
-  Lock,
-  Layers,
-  ArrowRight,
-  ShieldCheck,
-  Search,
-} from 'lucide-react';
+import { Search, ChevronDown, Info } from 'lucide-react';
 
 export default function PriceListsPage() {
-  const { products, promoRules, quotation } = useRmoData();
-  const [activeTab, setActiveTab] = useState<'Approved' | 'Promotional'>('Approved');
-  const [search, setSearch] = useState('');
+  const { products, promoRules } = useRmoData();
 
-  const filteredProducts = search
-    ? products.filter(
-        (p) =>
-          p.name.toLowerCase().includes(search.toLowerCase()) ||
-          p.sku.toLowerCase().includes(search.toLowerCase()) ||
-          p.category.toLowerCase().includes(search.toLowerCase())
-      )
-    : products;
+  const [activeTab, setActiveTab] = useState<'Approved Prices' | 'Promotional Rules'>('Approved Prices');
+  const [searchVal, setSearchVal] = useState('');
+  const [customerTier, setCustomerTier] = useState('Trade');
+  const [channel, setChannel] = useState('Approved List');
+  const [category, setCategory] = useState('All categories');
 
   return (
-    <div className="flex-1 flex flex-col">
-      <Header breadcrumb="Sales / Price Lists" searchPlaceholder="Search approved prices, rules…" onSearch={setSearch} />
+    <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
+      <Header breadcrumb="Sales / Price Lists" searchPlaceholder="Search products..." />
 
-      <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
-        {/* Page Heading matching Figma */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-[#e1e3de] gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight text-[#252925]">Price Lists</h1>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#f4f5f4] text-[#252925] border border-[#e1e3de] font-medium flex items-center gap-1">
-                <Lock className="w-3 h-3 text-[#828c6f]" />
-                <span>Read-only · Approved prices cannot be edited here</span>
+      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-4">
+        {/* Title & Badge */}
+        <div className="flex items-center justify-between pt-1">
+          <h1 className="text-[28px] font-bold text-[#2a5d34] leading-tight">
+            Price Lists
+          </h1>
+          <span className="px-3 py-1 bg-[#e1e3de] text-[#252925] rounded-[6px] text-[12px] font-normal">
+            Read-only · Approved prices cannot be edited here
+          </span>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex items-center gap-2 text-[13px] font-medium text-[#252925]">
+          <button
+            onClick={() => setActiveTab('Approved Prices')}
+            className={`px-3 py-1 rounded-[6px] transition-colors cursor-pointer ${
+              activeTab === 'Approved Prices'
+                ? 'bg-[#e1e3de] font-semibold text-[#252925]'
+                : 'text-[#252925] hover:bg-[#e8eae5]'
+            }`}
+          >
+            Approved Prices
+          </button>
+          <button
+            onClick={() => setActiveTab('Promotional Rules')}
+            className={`px-3 py-1 rounded-[6px] transition-colors cursor-pointer ${
+              activeTab === 'Promotional Rules'
+                ? 'bg-[#e1e3de] font-semibold text-[#252925]'
+                : 'text-[#252925] hover:bg-[#e8eae5]'
+            }`}
+          >
+            Promotional Rules
+          </button>
+        </div>
+
+        {/* Filter Inputs Row (4 items) */}
+        <div className="grid grid-cols-12 gap-4 w-full">
+          <div className="col-span-6">
+            <label className="block text-[13px] font-medium text-[#252925] mb-1">
+              Product Search
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#252925] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchVal}
+                onChange={(e) => setSearchVal(e.target.value)}
+                placeholder="Search products..."
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] pl-9 pr-3 text-[13px] text-[#252925] outline-none placeholder:text-[#656665]"
+              />
+            </div>
+          </div>
+
+          <div className="col-span-2">
+            <label className="block text-[13px] font-medium text-[#252925] mb-1">
+              Customer Tier
+            </label>
+            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
+              <span>{customerTier}</span>
+              <ChevronDown className="w-4 h-4 text-[#252925]" />
+            </div>
+          </div>
+
+          <div className="col-span-2">
+            <label className="block text-[13px] font-medium text-[#252925] mb-1">
+              channel
+            </label>
+            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
+              <span>{channel}</span>
+              <ChevronDown className="w-4 h-4 text-[#252925]" />
+            </div>
+          </div>
+
+          <div className="col-span-2">
+            <label className="block text-[13px] font-medium text-[#252925] mb-1">
+              Category
+            </label>
+            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
+              <span>{category}</span>
+              <ChevronDown className="w-4 h-4 text-[#252925]" />
+            </div>
+          </div>
+        </div>
+
+        {/* Card 1: Approved Price List */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[14px] font-bold text-[#252925]">
+              Approved Price List
+            </span>
+            <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal">
+              Marketing-sourced · Retrieved by S&RO
+            </span>
+          </div>
+
+          <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#d1d6cd]">
+              <span className="text-[14px] text-[#252925]">
+                Approved Price List · Trade 2026
               </span>
             </div>
-            <p className="text-xs text-[#656665] mt-1">
-              Marketing-approved commercial pricing schedules and promotional validation rules for FY2026.
-            </p>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/quotations"
-              className="px-3.5 py-2 rounded-lg bg-[#2a5d34] hover:bg-[#224b2a] text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
-            >
-              <span>Apply to QUO-001</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <table className="w-full text-left text-[13px]">
+              <thead>
+                <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                  <th className="px-4 font-medium w-72">Product</th>
+                  <th className="px-4 font-medium w-48">Approved Price</th>
+                  <th className="px-4 font-medium">Effective Date</th>
+                  <th className="px-4 font-medium text-right w-36">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                <tr className="h-[44px]">
+                  <td className="px-4 font-medium">Alpine Shell (AS-001)</td>
+                  <td className="px-4 font-medium">$120.00</td>
+                  <td className="px-4 text-[#656665]">Oct 1, 2026 – Dec 31, 2026</td>
+                  <td className="px-4 text-right text-[#2a5d34] font-medium">Approved</td>
+                </tr>
+                <tr className="h-[44px]">
+                  <td className="px-4 font-medium">Trail Pack (TP-002)</td>
+                  <td className="px-4 font-medium">$150.00</td>
+                  <td className="px-4 text-[#656665]">Oct 1, 2026 – Dec 31, 2026</td>
+                  <td className="px-4 text-right text-[#2a5d34] font-medium">Approved</td>
+                </tr>
+                <tr className="h-[44px]">
+                  <td className="px-4 font-medium">Summit Boots (SB-003)</td>
+                  <td className="px-4 font-medium">$180.00</td>
+                  <td className="px-4 text-[#656665]">Oct 1, 2026 – Dec 31, 2026</td>
+                  <td className="px-4 text-right text-[#2a5d34] font-medium">Approved</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
 
-        {/* Section Tabs */}
-        <div className="flex border-b border-[#e1e3de] gap-1">
-          <button
-            onClick={() => setActiveTab('Approved')}
-            className={`px-4 py-2.5 text-xs font-semibold rounded-t-lg transition-all border-b-2 cursor-pointer ${
-              activeTab === 'Approved'
-                ? 'border-[#2a5d34] text-[#2a5d34] bg-white'
-                : 'border-transparent text-[#656665] hover:text-[#252925]'
-            }`}
-          >
-            Approved Price List · Trade 2026
-          </button>
-          <button
-            onClick={() => setActiveTab('Promotional')}
-            className={`px-4 py-2.5 text-xs font-semibold rounded-t-lg transition-all border-b-2 cursor-pointer ${
-              activeTab === 'Promotional'
-                ? 'border-[#2a5d34] text-[#2a5d34] bg-white'
-                : 'border-transparent text-[#656665] hover:text-[#252925]'
-            }`}
-          >
-            Applicable Promotional Rules ({promoRules.length})
-          </button>
+        {/* Card 2: Applicable Promotional Rules */}
+        <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[14px] font-bold text-[#252925]">
+              Applicable Promotional Rules
+            </h3>
+            <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal">
+              Marketing-owned · Read-only
+            </span>
+          </div>
+
+          <div className="border border-[#d1d6cd] rounded-[6px] overflow-hidden">
+            <table className="w-full text-left text-[13px]">
+              <thead>
+                <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                  <th className="px-4 font-medium w-56">Promotion</th>
+                  <th className="px-4 font-medium w-64">Eligibility</th>
+                  <th className="px-4 font-medium">Validity</th>
+                  <th className="px-4 font-medium text-[#2a5d34] w-28">Discount</th>
+                  <th className="px-4 font-medium text-right text-[#2a5d34] w-32">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                <tr className="h-[44px]">
+                  <td className="px-4 font-medium">Winter Trade Discount</td>
+                  <td className="px-4 text-[#656665]">Trade tier · $2,500+ subtotal</td>
+                  <td className="px-4 text-[#656665]">Oct 1 – Dec 31, 2026</td>
+                  <td className="px-4 text-[#252925]">5%</td>
+                  <td className="px-4 text-right text-[#656665]">Ineligible</td>
+                </tr>
+                <tr className="h-[44px]">
+                  <td className="px-4 font-medium">Holiday Bundle</td>
+                  <td className="px-4 text-[#656665]">Alpine Shell + Trail Pack</td>
+                  <td className="px-4 text-[#656665]">Nov 15 – Dec 15, 2026</td>
+                  <td className="px-4 text-[#2a5d34] font-medium">10%</td>
+                  <td className="px-4 text-right text-[#2a5d34] font-medium">Scheduled</td>
+                </tr>
+                <tr className="h-[44px]">
+                  <td className="px-4 font-medium">Summit Launch Offer</td>
+                  <td className="px-4 text-[#656665]">Summit Boots only</td>
+                  <td className="px-4 text-[#656665]">Sep 1 – Sep 30, 2026</td>
+                  <td className="px-4 text-[#a12f2f] font-medium">5%</td>
+                  <td className="px-4 text-right text-[#a12f2f] font-medium">Expired</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          {/* Green Notice Box */}
+          <div className="bg-[#e5ede1] rounded-[6px] p-3 flex items-start gap-2.5 text-[12px] text-[#2a5d34] leading-relaxed">
+            <Info className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              QUO-001: Order subtotal $2,400 is below the $2,500 minimum threshold. No promotion applied. Campaign content and rules are owned by Marketing; S&RO retrieves and applies approved prices read-only.
+            </div>
+          </div>
         </div>
-
-        {/* Section 1: Approved Price List */}
-        {activeTab === 'Approved' && (
-          <div className="bg-white rounded-xl border border-[#e1e3de] shadow-xs overflow-hidden space-y-4">
-            <div className="p-4 border-b border-[#e1e3de] flex items-center justify-between">
-              <div>
-                <h3 className="text-xs font-bold text-[#252925] uppercase tracking-wider">
-                  Approved Price List · Trade 2026
-                </h3>
-                <span className="text-[11px] text-[#828c6f]">
-                  Owner: Marketing Product Operations · Effective through FY2026 Q4
-                </span>
-              </div>
-              <Badge tone="success" size="sm">
-                Active Tier Schedule
-              </Badge>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#e1e3de] bg-[#f4f5f4]/60 text-[#828c6f] font-semibold">
-                    <th className="py-3 px-4">SKU</th>
-                    <th className="py-3 px-4">Product Name</th>
-                    <th className="py-3 px-4">Category</th>
-                    <th className="py-3 px-4">Base Retail Price</th>
-                    <th className="py-3 px-4">Approved Trade Price</th>
-                    <th className="py-3 px-4">Trade Margin</th>
-                    <th className="py-3 px-4 text-right">Inventory Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f4f5f4]">
-                  {filteredProducts.map((p) => (
-                    <tr key={p.sku} className="hover:bg-[#f4f5f4]/50 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-[#252925]">{p.sku}</td>
-                      <td className="py-3 px-4 font-semibold text-[#252925]">{p.name}</td>
-                      <td className="py-3 px-4 text-[#656665]">{p.category}</td>
-                      <td className="py-3 px-4 text-[#656665]">${p.basePrice.toFixed(2)}</td>
-                      <td className="py-3 px-4 font-extrabold text-[#2a5d34]">
-                        ${p.tradePrice.toFixed(2)}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#eef6f0] text-[#2a5d34] border border-[#cbe4d1]">
-                          15.0% Trade Discount
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <Badge tone={p.stockStatus === 'In Stock' ? 'success' : 'warning'} size="sm">
-                          {p.stockStatus} ({p.stock} units)
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="p-4 bg-[#f4f5f4]/70 border-t border-[#e1e3de] text-xs text-[#656665] flex items-center justify-between">
-              <span>6 core catalog products active in Trade tier</span>
-              <span className="text-[#828c6f]">Base price updates require Marketing approval</span>
-            </div>
-          </div>
-        )}
-
-        {/* Section 2: Promotional Rules */}
-        {activeTab === 'Promotional' && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-xl border border-[#e1e3de] shadow-xs overflow-hidden">
-              <div className="p-4 border-b border-[#e1e3de] flex items-center justify-between">
-                <div>
-                  <h3 className="text-xs font-bold text-[#252925] uppercase tracking-wider">
-                    Applicable Promotional Rules
-                  </h3>
-                  <p className="text-[11px] text-[#828c6f] mt-0.5">
-                    Automated rule validation engine evaluated against order subtotals and product lines.
-                  </p>
-                </div>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#e1e3de] bg-[#f4f5f4]/60 text-[#828c6f] font-semibold">
-                      <th className="py-3 px-4">Promotion Name</th>
-                      <th className="py-3 px-4">Eligibility Condition</th>
-                      <th className="py-3 px-4">Scope</th>
-                      <th className="py-3 px-4">Campaign Period</th>
-                      <th className="py-3 px-4">Savings Benefit</th>
-                      <th className="py-3 px-4 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f4f5f4]">
-                    {promoRules.map((rule) => (
-                      <tr key={rule.id} className="hover:bg-[#f4f5f4]/50 transition-colors">
-                        <td className="py-3 px-4 font-bold text-[#252925]">{rule.name}</td>
-                        <td className="py-3 px-4 text-[#252925]">{rule.condition}</td>
-                        <td className="py-3 px-4 text-[#656665]">{rule.scope}</td>
-                        <td className="py-3 px-4 text-[#828c6f]">{rule.period}</td>
-                        <td className="py-3 px-4 font-semibold text-[#2a5d34]">{rule.discountText}</td>
-                        <td className="py-3 px-4 text-right">
-                          <Badge
-                            tone={
-                              rule.status === 'Active'
-                                ? 'success'
-                                : rule.status === 'Scheduled'
-                                ? 'info'
-                                : rule.status === 'Ineligible'
-                                ? 'warning'
-                                : 'error'
-                            }
-                            size="sm"
-                          >
-                            {rule.status}
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Figma Eligibility Note Banner */}
-            <div className="p-4 rounded-xl bg-[#fef8ed] border border-[#fde68a] text-xs text-[#b45309] space-y-1">
-              <div className="font-bold flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4 text-[#b45309]" />
-                <span>Marketing Ownership Notice</span>
-              </div>
-              <p className="leading-relaxed">
-                QUO-001: Order subtotal $2,400 is below the $2,500 minimum threshold. No promotion applied. Campaign content and rules are owned by Marketing; S&RO retrieves and applies approved prices read-only.
-              </p>
-            </div>
-          </div>
-        )}
       </main>
     </div>
   );
 }
-

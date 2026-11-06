@@ -1,90 +1,189 @@
+'use client';
+
 import React from 'react';
 
 export function ProductBranchCharts() {
-  const products = [
-    { name: 'Apparel', amount: '$58.4k', share: 45.5, color: '#2a5d34' },
-    { name: 'Footwear', amount: '$42.0k', share: 32.7, color: '#5b7352' },
-    { name: 'Equipment', amount: '$28.0k', share: 21.8, color: '#828c6f' },
-  ];
-
-  const branches = [
-    { name: 'Denver (HQ)', amount: '$54.0k', count: 54, color: '#2a5d34' },
-    { name: 'Boulder', amount: '$41.4k', count: 42, color: '#5b7352' },
-    { name: 'Aspen', amount: '$33.0k', count: 32, color: '#828c6f' },
-  ];
-
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {/* Sales by Product */}
-      <div className="bg-white rounded-xl border border-[#e1e3de] p-6 shadow-xs flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between pb-3 border-b border-[#e1e3de]">
-            <h3 className="text-sm font-bold text-[#252925]">Sales by Product</h3>
-            <span className="text-xs text-[#828c6f] font-medium">Selected period</span>
+    <div className="grid grid-cols-3 gap-4 w-full h-[270px]">
+      {/* 1. Sales by Product */}
+      <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
+        <h3 className="text-[18px] font-bold text-[#252925]">
+          Sales by Product
+        </h3>
+
+        {/* 3 Vertical Bars */}
+        <div className="flex items-end justify-center gap-7 h-[148px] pt-4">
+          {/* Apparel */}
+          <div className="flex flex-col items-center">
+            <span className="text-[12px] font-bold text-[#252925] mb-1.5">$58.4k</span>
+            <div className="w-[36px] h-[120px] bg-[#2a5d34] rounded-[8px]" />
           </div>
 
-          <div className="mt-5 space-y-4">
-            {products.map((p) => (
-              <div key={p.name} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#252925]">{p.name}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-[#252925]">{p.amount}</span>
-                    <span className="text-[#828c6f] text-[11px]">({p.share}%)</span>
-                  </div>
-                </div>
-                <div className="h-2.5 w-full bg-[#f4f5f4] rounded-full overflow-hidden border border-[#e1e3de]">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{ width: `${p.share}%`, backgroundColor: p.color }}
-                  />
-                </div>
-              </div>
-            ))}
+          {/* Footwear */}
+          <div className="flex flex-col items-center">
+            <span className="text-[12px] font-bold text-[#252925] mb-1.5">$42.0k</span>
+            <div className="w-[36px] h-[92px] bg-[#828c6f] rounded-[8px]" />
+          </div>
+
+          {/* Equipment */}
+          <div className="flex flex-col items-center">
+            <span className="text-[12px] font-bold text-[#252925] mb-1.5">$28.0k</span>
+            <div className="w-[36px] h-[66px] bg-[#d9c3a6] rounded-[8px]" />
           </div>
         </div>
 
-        <div className="mt-6 pt-4 border-t border-[#f4f5f4] flex items-center justify-between text-xs">
-          <span className="text-[#656665]">Total Product Volume</span>
-          <span className="font-bold text-[#2a5d34] text-sm">$128,400</span>
+        {/* Legend */}
+        <div className="flex items-center justify-center gap-4 text-[12px] text-[#252925] pt-2">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#2a5d34]" />
+            <span>Apparel</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#828c6f]" />
+            <span>Footwear</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#d9c3a6]" />
+            <span>Equipment</span>
+          </div>
         </div>
       </div>
 
-      {/* Sales by Branch */}
-      <div className="bg-white rounded-xl border border-[#e1e3de] p-6 shadow-xs flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between pb-3 border-b border-[#e1e3de]">
-            <h3 className="text-sm font-bold text-[#252925]">Sales by Branch</h3>
-            <span className="text-xs text-[#828c6f] font-medium">Regional distribution</span>
+      {/* 2. Sales by Branch */}
+      <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
+        <h3 className="text-[18px] font-bold text-[#252925]">
+          Sales by Branch
+        </h3>
+
+        {/* Donut Chart + Center Total */}
+        <div className="flex items-center justify-center gap-6 h-[148px]">
+          <div className="relative w-[130px] h-[130px] flex items-center justify-center">
+            {/* SVG Donut */}
+            <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+              {/* Aspen - sand (26%) */}
+              <circle
+                cx="50"
+                cy="50"
+                r="38"
+                fill="none"
+                stroke="#d9c3a6"
+                strokeWidth="16"
+                strokeDasharray="238.7"
+                strokeDashoffset="0"
+              />
+              {/* Boulder - sage (32%) */}
+              <circle
+                cx="50"
+                cy="50"
+                r="38"
+                fill="none"
+                stroke="#828c6f"
+                strokeWidth="16"
+                strokeDasharray="238.7"
+                strokeDashoffset="62"
+              />
+              {/* Denver - dark green (42%) */}
+              <circle
+                cx="50"
+                cy="50"
+                r="38"
+                fill="none"
+                stroke="#2a5d34"
+                strokeWidth="16"
+                strokeDasharray="238.7"
+                strokeDashoffset="138"
+              />
+            </svg>
+
+            {/* Labels overlay around donut */}
+            <span className="absolute left-[-4px] top-[32px] text-[11px] font-bold text-[#252925]">$41.4k</span>
+            <span className="absolute right-[-4px] top-[32px] text-[11px] font-bold text-[#252925]">$33.0k</span>
+            <span className="absolute bottom-[4px] left-[42px] text-[11px] font-bold text-white drop-shadow-xs">$54.0k</span>
           </div>
 
-          <div className="mt-5 space-y-4">
-            {branches.map((b) => (
-              <div key={b.name} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#252925]">{b.name}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-[#252925]">{b.amount}</span>
-                    <span className="text-[#828c6f] text-[11px]">{b.count}%</span>
-                  </div>
-                </div>
-                <div className="h-2.5 w-full bg-[#f4f5f4] rounded-full overflow-hidden border border-[#e1e3de]">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{ width: `${(parseFloat(b.amount.replace('$', '').replace('k', '')) / 128.4) * 100}%`, backgroundColor: b.color }}
-                  />
-                </div>
-              </div>
-            ))}
+          <div className="flex flex-col">
+            <span className="text-[22px] font-bold text-[#252925] leading-tight">
+              $128.4k
+            </span>
+            <span className="text-[22px] font-bold text-[#252925] leading-tight">
+              Total
+            </span>
           </div>
         </div>
 
-        <div className="mt-6 pt-4 border-t border-[#f4f5f4] flex items-center justify-between text-xs">
-          <span className="text-[#656665]">Aggregate Regional Total</span>
-          <span className="font-bold text-[#2a5d34] text-sm">$128.4k Total</span>
+        {/* Legend */}
+        <div className="flex items-center justify-center gap-4 text-[12px] text-[#252925] pt-2">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#2a5d34]" />
+            <span>Denver</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#828c6f]" />
+            <span>Boulder</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#d9c3a6]" />
+            <span>Aspen</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Pipeline by Stage */}
+      <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
+        <h3 className="text-[14px] font-medium text-[#53604f]">
+          Pipeline by Stage
+        </h3>
+
+        <div className="space-y-3.5 my-auto">
+          {/* New */}
+          <div>
+            <div className="flex items-center justify-between text-[12px] text-[#252925] mb-1">
+              <span>New</span>
+              <span>$36k</span>
+            </div>
+            <div className="w-full h-[6px] bg-[#e1e3de] rounded-full overflow-hidden">
+              <div className="w-[38%] h-full bg-[#2a5d34]" />
+            </div>
+          </div>
+
+          {/* Qualified */}
+          <div>
+            <div className="flex items-center justify-between text-[12px] text-[#252925] mb-1">
+              <span>Qualified</span>
+              <span>$54k</span>
+            </div>
+            <div className="w-full h-[6px] bg-[#e1e3de] rounded-full overflow-hidden">
+              <div className="w-[58%] h-full bg-[#2a5d34]" />
+            </div>
+          </div>
+
+          {/* Proposal */}
+          <div>
+            <div className="flex items-center justify-between text-[12px] text-[#252925] mb-1">
+              <span>Proposal</span>
+              <span>$66k</span>
+            </div>
+            <div className="w-full h-[6px] bg-[#e1e3de] rounded-full overflow-hidden">
+              <div className="w-[72%] h-full bg-[#2a5d34]" />
+            </div>
+          </div>
+
+          {/* Negotiation */}
+          <div>
+            <div className="flex items-center justify-between text-[12px] text-[#252925] mb-1">
+              <span>Negotiation</span>
+              <span>$90k</span>
+            </div>
+            <div className="w-full h-[6px] bg-[#e1e3de] rounded-full overflow-hidden">
+              <div className="w-[100%] h-full bg-[#2a5d34]" />
+            </div>
+          </div>
+        </div>
+
+        <div className="text-[12px] text-[#53604f] pt-1">
+          Closed deals: 32 won · 18 lost
         </div>
       </div>
     </div>
   );
 }
-

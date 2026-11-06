@@ -1,63 +1,85 @@
+'use client';
+
 import React from 'react';
-import { INITIAL_QUOTA_REPS } from '@/lib/mock-data';
+import { useToast } from '@/components/ui/Toast';
 
 export function RepQuotaTable() {
+  const { toast } = useToast();
+
+  const handleExport = () => {
+    toast('SCM Export Ready', {
+      message: 'Demand planning forecast payload synced to SCM module.',
+      type: 'success',
+    });
+  };
+
   return (
-    <div className="bg-white rounded-xl border border-[#e1e3de] p-6 shadow-xs">
-      <div className="flex items-center justify-between pb-3 border-b border-[#e1e3de]">
-        <div>
-          <h3 className="text-sm font-bold text-[#252925]">Quota Attainment by Representative</h3>
-          <p className="text-xs text-[#656665] mt-0.5">Individual closed-won performance against target</p>
+    <div className="grid grid-cols-12 gap-4 w-full h-[196px]">
+      {/* Left: Quota Attainment by Representative (8 cols ~ 652px) */}
+      <div className="col-span-8 bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col justify-between">
+        <div className="px-4 py-3.5 border-b border-[#d1d6cd]">
+          <h3 className="text-[14px] font-medium text-[#252925]">
+            Quota Attainment by Representative
+          </h3>
         </div>
-        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#eef6f0] text-[#2a5d34] border border-[#cbe4d1]">
-          Team Attainment: 86.0%
-        </span>
+
+        <div className="flex-1 flex flex-col justify-between">
+          <table className="w-full text-left text-[14px]">
+            <thead>
+              <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                <th className="px-4 font-medium">Rep</th>
+                <th className="px-4 font-medium">Quota</th>
+                <th className="px-4 font-medium">Closed-won revenue</th>
+                <th className="px-4 font-medium">Attainment</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+              <tr className="h-[35px]">
+                <td className="px-4 font-normal">Alex Morgan</td>
+                <td className="px-4 font-normal">$60,000</td>
+                <td className="px-4 font-bold">$54,000</td>
+                <td className="px-4 font-normal">90%</td>
+              </tr>
+              <tr className="h-[35px]">
+                <td className="px-4 font-normal">Jordan Lee</td>
+                <td className="px-4 font-normal">$50,000</td>
+                <td className="px-4 font-normal">$41,400</td>
+                <td className="px-4 font-normal">82.8%</td>
+              </tr>
+              <tr className="h-[35px]">
+                <td className="px-4 font-normal">Sam Reyes</td>
+                <td className="px-4 font-normal">$40,000</td>
+                <td className="px-4 font-normal">$33,000</td>
+                <td className="px-4 font-normal">82.5%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      <div className="overflow-x-auto mt-4">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-[#e1e3de] text-[#828c6f] font-semibold">
-              <th className="pb-2.5">Representative</th>
-              <th className="pb-2.5">Quota Target</th>
-              <th className="pb-2.5">Closed-Won Revenue</th>
-              <th className="pb-2.5">Attainment</th>
-              <th className="pb-2.5 text-right">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#f4f5f4]">
-            {INITIAL_QUOTA_REPS.map((rep) => (
-              <tr key={rep.repId} className="hover:bg-[#f4f5f4]/50 transition-colors">
-                <td className="py-3 font-semibold text-[#252925] flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-[#f4f5f4] border border-[#e1e3de] flex items-center justify-center text-[10px] text-[#2a5d34] font-bold">
-                    {rep.name[0]}
-                  </span>
-                  <span>{rep.name}</span>
-                </td>
-                <td className="py-3 text-[#656665] font-medium">${rep.quota.toLocaleString()}</td>
-                <td className="py-3 font-bold text-[#252925]">${rep.closedWonRevenue.toLocaleString()}</td>
-                <td className="py-3">
-                  <div className="flex items-center gap-2">
-                    <div className="w-24 h-2 bg-[#f4f5f4] rounded-full overflow-hidden border border-[#e1e3de]">
-                      <div
-                        className="h-full bg-[#2a5d34] rounded-full"
-                        style={{ width: `${Math.min(rep.attainmentPercent, 100)}%` }}
-                      />
-                    </div>
-                    <span className="font-bold text-[#252925]">{rep.attainmentPercent}%</span>
-                  </div>
-                </td>
-                <td className="py-3 text-right">
-                  <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-[#eef6f0] text-[#2a5d34] border border-[#cbe4d1]">
-                    On Track
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* Right: Pipeline Forecast (4 cols ~ 378px) */}
+      <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
+        <div>
+          <h3 className="text-[18px] font-bold text-[#252925]">
+            Pipeline Forecast
+          </h3>
+          <div className="text-[28px] font-bold text-[#252925] tracking-tight mt-1">
+            $117,600
+          </div>
+          <p className="text-[11px] text-[#656665] mt-1.5 leading-tight">
+            Expected revenue = deal value × close probability, summed per stage
+          </p>
+        </div>
+
+        <div>
+          <button
+            onClick={handleExport}
+            className="px-4 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
+          >
+            Export for SCM
+          </button>
+        </div>
       </div>
     </div>
   );
 }
-

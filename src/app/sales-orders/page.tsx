@@ -1,424 +1,322 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
-import { Badge } from '@/components/ui/Badge';
 import { useRmoData } from '@/lib/useStorage';
-import { addCancellation, saveStoredSalesOrders } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { SalesOrder, CancellationRefundRequest } from '@/types';
-import {
-  ShoppingBag,
-  CheckCircle2,
-  AlertTriangle,
-  Send,
-  RotateCw,
-  Clock,
-  ShieldCheck,
-  FileText,
-  Truck,
-  ArrowRight,
-  PackageCheck,
-  AlertCircle,
-} from 'lucide-react';
+import { AlertCircle, ChevronDown, RotateCcw, Info } from 'lucide-react';
 
 export default function SalesOrdersPage() {
-  const { salesOrders, cancellations, quotation } = useRmoData();
+  const { salesOrders, cancellations, auth } = useRmoData();
   const { toast } = useToast();
 
-  // Prerequisite toggles for QUO-001
-  const [customerAccepted, setCustomerAccepted] = useState(false);
-  const [stockReserved, setStockReserved] = useState(false);
-  const [isConfirmingOrder, setIsConfirmingOrder] = useState(false);
-
-  // Cancellation form state
-  const [cancelOrderId, setCancelOrderId] = useState('SO-002');
-  const [cancelReason, setCancelReason] = useState('Customer requested crew reduction prior to dispatch.');
-  const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
-
-  const prerequisitesMet = customerAccepted && stockReserved;
-
-  const handleConfirmAndConvert = () => {
-    if (!prerequisitesMet) {
-      toast('Confirmation Blocked', {
-        message: 'Resolve customer acceptance and stock reservation prerequisites first.',
-        type: 'error',
-      });
-      return;
-    }
-
-    setIsConfirmingOrder(true);
-    setTimeout(() => {
-      setIsConfirmingOrder(false);
-      const newOrder: SalesOrder = {
-        id: `SO-00${salesOrders.length + 2}`,
-        quoteId: quotation.id,
-        opportunityId: quotation.opportunityId,
-        customerName: quotation.customerName,
-        orderTotal: quotation.finalTotal,
-        status: 'Packing',
-        createdAt: 'Today, 2026',
-        handoverTime: 'Sent today 15:30',
-        warehouseAcknowledgedTime: 'Warehousing acknowledged 15:31',
-        customerAccepted: true,
-        stockReserved: true,
-        discountApproved: true,
-        legalApproved: true,
-      };
-
-      saveStoredSalesOrders([newOrder, ...salesOrders]);
-      toast('Order Confirmed & Sent to Warehouse', {
-        message: `${newOrder.id} dispatched to external Warehousing for packing and dispatch.`,
-        type: 'success',
-      });
-    }, 600);
-  };
-
-  const handleCreateCancellation = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmittingCancel(true);
-
-    const nextId = `REQ-0${cancellations.length + 15}`;
-    const req: CancellationRefundRequest = {
-      id: nextId,
-      orderId: cancelOrderId,
-      reason: cancelReason,
-      requestedAt: 'Today',
-      financeNotified: 'Finance notified · Just now',
-      status: 'Pending Finance',
-      details: 'Warehousing and S&RO notified of cancellation request.',
-    };
-
-    setTimeout(() => {
-      addCancellation(req);
-      setIsSubmittingCancel(false);
-      toast('Cancellation Request Logged', {
-        message: `${nextId} for ${cancelOrderId} sent to Finance Cost Control.`,
-        type: 'success',
-      });
-    }, 400);
-  };
+  const [requestType, setRequestType] = useState('Cancellation');
+  const [reason, setReason] = useState('Customer requested cancellation before shipment.');
+  const [activeTab, setActiveTab] = useState<'Previous Requests' | 'Order History'>('Previous Requests');
 
   return (
-    <div className="flex-1 flex flex-col">
-      <Header breadcrumb="Sales / Sales Orders" searchPlaceholder="Search sales orders, fulfillment…" />
+    <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
+      <Header
+        breadcrumb="Sales / Sales Orders"
+        searchPlaceholder="Search orders, quotations"
+      />
 
-      <main className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
-        {/* Page Heading matching Figma */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-[#e1e3de] gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#252925]">Sales Orders</h1>
-            <p className="text-xs text-[#656665] mt-1">
-              Order confirmation prerequisites, external warehousing fulfillment dispatch, and refund workflows.
-            </p>
-          </div>
+      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-3.5">
+        {/* Title & Badges Row */}
+        <div className="flex items-center justify-between pt-1">
+          <h1 className="text-[28px] font-bold text-[#2a5d34] leading-tight">
+            Sales Orders
+          </h1>
 
           <div className="flex items-center gap-2">
-            <Badge tone="warning" size="sm">
+            <span className="px-3 py-1.5 bg-[#f0e7d8] text-[#735020] rounded-[6px] text-[12px] font-medium">
               Conversion blocked — QUO-001 draft
-            </Badge>
+            </span>
+            <span className="px-3.5 py-1.5 bg-[#2a5d34] text-white rounded-[6px] text-[12px] font-semibold">
+              SO-002 Confirmed · Packing
+            </span>
           </div>
         </div>
 
-        {/* Section 1: Order Confirmation & Prerequisites matching Figma */}
-        <div className="bg-white rounded-xl border border-[#e1e3de] p-6 shadow-xs space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-[#e1e3de] gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[#252925]">
-                Order Confirmation Prerequisites · QUO-001
-              </h3>
-              <p className="text-xs text-[#656665] mt-0.5">
-                Verify customer acceptance, SCM stock buffer and standard terms before converting to a Sales Order.
-              </p>
-            </div>
-
-            <div className="text-xs font-semibold">
-              Quote Total:{' '}
-              <span className="font-extrabold text-[#2a5d34] text-sm">
-                ${quotation.finalTotal.toFixed(2)}
-              </span>
-            </div>
+        {/* 3 Top Inputs Row */}
+        <div className="grid grid-cols-3 gap-4 w-full">
+          <div>
+            <label className="block text-[13px] font-medium text-[#252925] mb-1">
+              Sales Order ID
+            </label>
+            <input
+              type="text"
+              disabled
+              value="Not created"
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+            />
           </div>
 
-          {/* 4 prerequisite cards matching Figma */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Customer Acceptance */}
-            <div
-              onClick={() => setCustomerAccepted(!customerAccepted)}
-              className={`p-4 rounded-xl border text-xs cursor-pointer transition-all ${
-                customerAccepted
-                  ? 'bg-[#eef6f0] border-[#cbe4d1]'
-                  : 'bg-[#fef8ed] border-[#fde68a]'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[#252925]">Customer Acceptance</span>
-                <input
-                  type="checkbox"
-                  checked={customerAccepted}
-                  onChange={() => {}}
-                  className="rounded text-[#2a5d34] focus:ring-0 cursor-pointer"
-                />
-              </div>
-              <div className="mt-2 text-[11px] font-medium text-[#656665]">
-                {customerAccepted
-                  ? '✓ Verified customer formal signing'
-                  : 'Draft — customer acceptance required'}
-              </div>
-              <div className="mt-2 text-[10px] text-[#828c6f]">Click to toggle state</div>
-            </div>
-
-            {/* Stock Reserved (SCM) */}
-            <div
-              onClick={() => setStockReserved(!stockReserved)}
-              className={`p-4 rounded-xl border text-xs cursor-pointer transition-all ${
-                stockReserved
-                  ? 'bg-[#eef6f0] border-[#cbe4d1]'
-                  : 'bg-[#fef8ed] border-[#fde68a]'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[#252925]">Stock Reserved (SCM)</span>
-                <input
-                  type="checkbox"
-                  checked={stockReserved}
-                  onChange={() => {}}
-                  className="rounded text-[#2a5d34] focus:ring-0 cursor-pointer"
-                />
-              </div>
-              <div className="mt-2 text-[11px] font-medium text-[#656665]">
-                {stockReserved
-                  ? '✓ Inventory reserved in Denver Warehouse'
-                  : 'Stock reservation not verified by SCM'}
-              </div>
-              <div className="mt-2 text-[10px] text-[#828c6f]">Click to verify SCM buffer</div>
-            </div>
-
-            {/* Finance Discount Approval */}
-            <div className="p-4 rounded-xl border bg-[#f4f5f4] border-[#e1e3de] text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[#252925]">Finance Discount Approval</span>
-                <span className="text-[10px] bg-stone-200 text-[#252925] px-1.5 py-0.5 rounded font-semibold">
-                  S&RO Owned
-                </span>
-              </div>
-              <div className="mt-2 text-[11px] font-medium text-[#656665]">
-                Approval status not recorded — handled within S&RO.
-              </div>
-              <div className="mt-2 text-[10px] text-[#828c6f]">Internal Sales Manager authority</div>
-            </div>
-
-            {/* Legal Review */}
-            <div className="p-4 rounded-xl border bg-[#f4f5f4] border-[#e1e3de] text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[#252925]">Legal Review</span>
-                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-semibold">
-                  Standard
-                </span>
-              </div>
-              <div className="mt-2 text-[11px] font-medium text-[#656665]">
-                Not required — Standard terms
-              </div>
-              <div className="mt-2 text-[10px] text-[#828c6f]">External Legal templates applied</div>
-            </div>
+          <div>
+            <label className="block text-[13px] font-medium text-[#252925] mb-1">
+              Linked Quotation
+            </label>
+            <input
+              type="text"
+              disabled
+              value="QUO-001 rev2"
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+            />
           </div>
 
-          {/* Warning / Confirmation Banner */}
-          <div
-            className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs ${
-              prerequisitesMet
-                ? 'bg-[#eef6f0] border-[#cbe4d1] text-[#2a5d34]'
-                : 'bg-[#fef2f2] border-[#fecaca] text-[#b91c1c]'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              {prerequisitesMet ? (
-                <CheckCircle2 className="w-5 h-5 shrink-0 text-[#2a5d34]" />
-              ) : (
-                <AlertTriangle className="w-5 h-5 shrink-0 text-[#b91c1c]" />
-              )}
-              <span className="font-bold">
-                {prerequisitesMet
-                  ? 'All prerequisites fulfilled. Commercial terms ready for Sales Order generation.'
-                  : 'Order confirmation blocked — resolve prerequisites above.'}
-              </span>
-            </div>
-
-            <button
-              onClick={handleConfirmAndConvert}
-              disabled={!prerequisitesMet || isConfirmingOrder}
-              className={`px-4 py-2 rounded-lg font-bold text-xs shadow-xs transition-all cursor-pointer ${
-                prerequisitesMet
-                  ? 'bg-[#2a5d34] text-white hover:bg-[#224b2a]'
-                  : 'bg-stone-300 text-stone-500 cursor-not-allowed'
-              }`}
-            >
-              {isConfirmingOrder ? 'Generating SO…' : 'Convert & Confirm Order'}
-            </button>
+          <div>
+            <label className="block text-[13px] font-medium text-[#252925] mb-1">
+              Order Status
+            </label>
+            <input
+              type="text"
+              disabled
+              value="Conversion blocked"
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+            />
           </div>
         </div>
 
-        {/* Section 2: Order Fulfillment Handover matching Figma */}
-        <div className="bg-white rounded-xl border border-[#e1e3de] p-6 shadow-xs space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-[#e1e3de]">
-            <div>
-              <h3 className="text-sm font-bold text-[#252925]">Order Fulfillment Handover</h3>
-              <p className="text-xs text-[#656665] mt-0.5">
+        {/* Main 12-col Grid: Left 8 cols, Right 4 cols */}
+        <div className="grid grid-cols-12 gap-4 w-full items-start">
+          {/* Left Column */}
+          <div className="col-span-8 space-y-4">
+            {/* Order Confirmation Card */}
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[18px] font-bold text-[#252925]">
+                  Order Confirmation
+                </h3>
+                <span className="px-2.5 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[12px] font-medium">
+                  Blocked
+                </span>
+              </div>
+
+              {/* 4 Alert Banners */}
+              <div className="space-y-2.5">
+                {/* 1. Customer Acceptance (Red) */}
+                <div className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f]">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="text-[12px]">
+                    <div className="font-bold text-[13px]">Customer Acceptance</div>
+                    <div>Draft — customer acceptance required</div>
+                  </div>
+                </div>
+
+                {/* 2. Stock Reserved (SCM) (Red) */}
+                <div className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f]">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="text-[12px]">
+                    <div className="font-bold text-[13px]">Stock Reserved (SCM)</div>
+                    <div>Stock reservation not verified by SCM</div>
+                  </div>
+                </div>
+
+                {/* 3. Finance Discount approval (Tan) */}
+                <div className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#735020]">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="text-[12px]">
+                    <div className="font-bold text-[13px]">Finance Discount approval</div>
+                    <div>Approval status not recorded — handled within S&RO.</div>
+                  </div>
+                </div>
+
+                {/* 4. Legal Review (Grey) */}
+                <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#495d43]">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="text-[12px]">
+                    <div className="font-bold text-[13px]">Legal Review</div>
+                    <div>Not required — Standard terms</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action row */}
+              <div className="pt-1 flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled
+                  className="px-4 py-2 bg-[#e1e3de] text-[#828c6f] rounded-[6px] text-[13px] font-medium cursor-not-allowed"
+                >
+                  Convert & Confirm
+                </button>
+                <span className="text-[12px] text-[#a12f2f] font-normal">
+                  Order confirmation blocked — resolve prerequisites above.
+                </span>
+              </div>
+            </div>
+
+            {/* Order Fulfillment Handover Card */}
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[18px] font-bold text-[#252925]">
+                  Order Fulfillment Handover
+                </h3>
+                <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#656665] rounded-[4px] text-[12px] font-medium">
+                  Not sent
+                </span>
+              </div>
+
+              <p className="text-[12px] text-[#252925] leading-relaxed">
                 S&RO sends confirmed orders to external Warehousing. Warehousing executes fulfillment and returns acknowledgement status.
               </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] text-[#828c6f]">
-                Retry becomes available only after a failed transmission.
-              </span>
+
+              <div className="bg-[#e1e3de] rounded-[6px] px-3 py-2 flex items-center gap-2 text-[12px] text-[#252925]">
+                <Info className="w-4 h-4 text-[#656665] shrink-0" />
+                <span>QUO-001 · Cannot send to Warehousing until order is Confirmed.</span>
+              </div>
+
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled
+                  className="px-3.5 py-1.5 bg-white border border-[#d1d6cd] text-[#828c6f] rounded-[6px] text-[13px] font-medium flex items-center gap-1.5 cursor-not-allowed"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Retry</span>
+                </button>
+                <span className="text-[12px] text-[#656665]">
+                  Retry becomes available only after a failed transmission.
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="space-y-3">
-            {salesOrders.map((so) => (
-              <div
-                key={so.id}
-                className="p-4 rounded-xl bg-[#f4f5f4] border border-[#e1e3de] flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-[#2a5d34] text-white flex items-center justify-center shrink-0">
-                    <Truck className="w-5 h-5 text-[#d9c3a6]" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-[#252925] text-sm">
-                        {so.id} · Confirmed → {so.status}
-                      </span>
-                      <Badge tone="success" size="sm">
-                        {so.status}
-                      </Badge>
-                    </div>
-                    <p className="text-[#656665] mt-0.5">
-                      Accepted quote · Stock reserved · Discount approved by S&RO
-                    </p>
-                    <div className="text-[11px] text-[#828c6f] mt-1">
-                      {so.handoverTime} → {so.warehouseAcknowledgedTime}
-                    </div>
-                  </div>
-                </div>
+          {/* Right Column: Cancellation / Refund */}
+          <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[18px] font-bold text-[#252925]">
+                Cancellation / Refund
+              </h3>
+              <span className="px-2 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-medium">
+                SO-002
+              </span>
+            </div>
 
-                <div className="flex items-center gap-4 text-right">
-                  <div>
-                    <div className="text-[10px] text-[#828c6f]">Order Total</div>
-                    <div className="text-base font-extrabold text-[#2a5d34]">
-                      ${so.orderTotal.toLocaleString()}
-                    </div>
-                  </div>
-                  <button
-                    disabled
-                    className="px-3 py-1.5 bg-stone-200 text-stone-500 rounded-lg text-xs font-semibold cursor-not-allowed"
-                    title="Retry becomes available only after a failed transmission."
+            <p className="text-[12px] text-[#656665] leading-normal">
+              Submit a cancellation or refund request. Finance may receive relevant notifications. No payment execution via this form.
+            </p>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                  Confirmed Order
+                </label>
+                <input
+                  type="text"
+                  disabled
+                  value="SO-002 / QUO-002 · Packing"
+                  className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                  Request Type
+                </label>
+                <div className="relative">
+                  <select
+                    value={requestType}
+                    onChange={(e) => setRequestType(e.target.value)}
+                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer"
                   >
-                    Retry Handover
-                  </button>
+                    <option value="Cancellation">Cancellation</option>
+                    <option value="Refund">Refund</option>
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-[#252925] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
               </div>
-            ))}
 
-            <div className="p-3.5 rounded-lg border border-dashed border-[#e1e3de] bg-[#f4f5f4]/50 text-xs text-[#828c6f] flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>QUO-001 · Cannot send to Warehousing until order is Confirmed.</span>
+              <div>
+                <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                  Reason *
+                </label>
+                <textarea
+                  rows={2}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  className="w-full bg-white border border-[#d1d6cd] rounded-[8px] p-2.5 text-[13px] text-[#252925] outline-none resize-none leading-relaxed"
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-[#252925] font-medium">Request Status</span>
+                <span className="px-2.5 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[12px] font-medium">
+                  Pending Review
+                </span>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  disabled
+                  className="w-full h-[36px] bg-[#e1e3de] border border-[#d1d6cd] text-[#656665] rounded-[6px] text-[13px] font-medium cursor-not-allowed"
+                >
+                  Request submitted
+                </button>
+              </div>
+            </div>
+
+            {/* Tabs & History Box */}
+            <div className="pt-2 border-t border-[#d1d6cd] space-y-2.5">
+              <div className="flex items-center gap-4 text-[13px] border-b border-[#d1d6cd] pb-1">
+                <button
+                  onClick={() => setActiveTab('Previous Requests')}
+                  className={`font-semibold pb-1 -mb-1 transition-colors cursor-pointer ${
+                    activeTab === 'Previous Requests'
+                      ? 'border-b-2 border-[#2a5d34] text-[#2a5d34]'
+                      : 'text-[#656665]'
+                  }`}
+                >
+                  Previous Requests
+                </button>
+                <button
+                  onClick={() => setActiveTab('Order History')}
+                  className={`pb-1 -mb-1 transition-colors cursor-pointer ${
+                    activeTab === 'Order History'
+                      ? 'border-b-2 border-[#2a5d34] text-[#2a5d34] font-semibold'
+                      : 'text-[#656665]'
+                  }`}
+                >
+                  Order History
+                </button>
+              </div>
+
+              <div className="p-3 bg-[#f4f5f4] rounded-[6px] border border-[#d1d6cd] text-[12px] space-y-1">
+                <div className="flex items-center justify-between font-bold text-[#252925]">
+                  <span>REQ-014 · SO-002</span>
+                  <span className="px-2 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[11px] font-normal">
+                    Pending Review
+                  </span>
+                </div>
+                <div className="text-[#656665]">Finance notified · 30 Oct, 10:35</div>
+                <div className="text-[#252925]">Warehousing and S&RO notified of cancellation request.</div>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Section 3: Cancellation / Refund Section matching Figma */}
-        <div className="bg-white rounded-xl border border-[#e1e3de] p-6 shadow-xs space-y-5">
-          <div>
-            <h3 className="text-sm font-bold text-[#252925]">Cancellation / Refund</h3>
-            <p className="text-xs text-[#656665] mt-0.5">
-              Submit a cancellation or refund request. Finance may receive relevant notifications. No payment execution via this form.
-            </p>
+        {/* Bottom Full-Width Card: SO-002 Acknowledged */}
+        <div className="bg-[#e5ede1] border border-[#2a5d34] rounded-[8px] p-4 flex items-center justify-between">
+          <div className="space-y-1">
+            <div className="text-[15px] font-bold text-[#2a5d34]">
+              SO-002 · Confirmed → Packing
+            </div>
+            <div className="text-[12px] text-[#252925]">
+              Accepted quote · Stock reserved · Discount approved by S&RO
+            </div>
+            <div className="text-[11px] text-[#656665]">
+              Sent 29 Oct 14:40 → Warehousing acknowledged 14:41
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Form (5 cols) */}
-            <form
-              onSubmit={handleCreateCancellation}
-              className="lg:col-span-5 p-4 rounded-xl bg-[#f4f5f4] border border-[#e1e3de] space-y-3.5 text-xs"
-            >
-              <div className="font-bold text-[#252925] uppercase tracking-wider text-[10px]">
-                Submit Cancellation / Refund Request
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#252925] mb-1">Select Order ID *</label>
-                <select
-                  value={cancelOrderId}
-                  onChange={(e) => setCancelOrderId(e.target.value)}
-                  className="w-full bg-white text-xs px-3 py-2 rounded-lg border border-[#e1e3de] focus:outline-none focus:border-[#2a5d34] cursor-pointer"
-                >
-                  {salesOrders.map((so) => (
-                    <option key={so.id} value={so.id}>
-                      {so.id} (${so.orderTotal.toLocaleString()} - {so.customerName})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#252925] mb-1">Reason for Request *</label>
-                <textarea
-                  required
-                  rows={3}
-                  value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                  className="w-full bg-white text-xs p-2.5 rounded-lg border border-[#e1e3de] focus:outline-none focus:border-[#2a5d34]"
-                  placeholder="Specify cancellation reasoning for Finance Cost Control"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmittingCancel}
-                className="w-full py-2 px-4 bg-[#252925] hover:bg-[#383d38] text-white font-bold rounded-lg transition-colors cursor-pointer"
-              >
-                {isSubmittingCancel ? 'Notifying Finance…' : 'Submit to Finance Cost Control'}
-              </button>
-            </form>
-
-            {/* Previous Requests Table (7 cols) from Figma */}
-            <div className="lg:col-span-7 bg-[#f4f5f4]/50 rounded-xl border border-[#e1e3de] p-4 space-y-3 text-xs">
-              <div className="flex items-center justify-between pb-2 border-b border-[#e1e3de]">
-                <span className="font-bold text-[#252925]">Previous Requests</span>
-                <span className="text-[11px] text-[#828c6f] font-semibold">
-                  {cancellations.length} recorded
-                </span>
-              </div>
-
-              <div className="space-y-2.5">
-                {cancellations.map((req) => (
-                  <div
-                    key={req.id}
-                    className="p-3 bg-white rounded-lg border border-[#e1e3de] shadow-xs space-y-1"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#252925]">
-                        {req.id} · {req.orderId}
-                      </span>
-                      <Badge tone="warning" size="sm">
-                        {req.status}
-                      </Badge>
-                    </div>
-                    <p className="text-[#656665] text-[11px]">{req.reason}</p>
-                    <div className="flex items-center justify-between pt-1 border-t border-[#f4f5f4] text-[10px] text-[#828c6f]">
-                      <span>{req.financeNotified}</span>
-                      <span>{req.details}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+          <div>
+            <span className="px-3.5 py-1.5 bg-[#2a5d34] text-white rounded-[6px] text-[12px] font-semibold">
+              Acknowledged
+            </span>
           </div>
         </div>
       </main>
     </div>
   );
 }
-

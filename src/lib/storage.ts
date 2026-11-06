@@ -127,6 +127,13 @@ export const updateOpportunityStage = (oppId: string, newStage: Opportunity['sta
   return updated;
 };
 
+export const updateOpportunity = (oppId: string, partial: Partial<Opportunity>) => {
+  const opps = getStoredOpportunities();
+  const updated = opps.map((o) => (o.id === oppId ? { ...o, ...partial } : o));
+  saveStoredOpportunities(updated);
+  return updated;
+};
+
 export const getStoredQuotation = (): Quotation => {
   if (typeof window === 'undefined') return INITIAL_QUOTATION;
   const val = localStorage.getItem(STORAGE_KEYS.QUOTATION);
