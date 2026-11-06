@@ -25,6 +25,7 @@
 *.pem
 *.zip
 screenshots/
+corporate_nodes/
 
 # debug
 npm-debug.log*
