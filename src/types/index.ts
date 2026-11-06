@@ -1,0 +1,150 @@
+export type LeadStatus = 'New' | 'Assigned' | 'Qualified' | 'Converted' | 'Disqualified';
+
+export interface Lead {
+  id: string; // e.g. LEAD-001
+  name: string;
+  email: string;
+  phone?: string;
+  source: 'Web enquiry' | 'Referral' | 'Event' | 'Partner' | 'Direct';
+  sourceRef: string; // e.g. WEB-2026-1026
+  assignedTo: string; // e.g. Alex Morgan
+  assignedStatus: 'Active' | 'Inactive';
+  customerNeed: string;
+  estimatedValue: number;
+  capturedAt: string;
+  status: LeadStatus;
+  opportunityId?: string; // e.g. OPP-001
+  timeline: {
+    date: string;
+    action: string;
+    actor: string;
+  }[];
+}
+
+export type OpportunityStage = 'New' | 'Qualified' | 'Proposal' | 'Negotiation' | 'Closed Won' | 'Closed Lost';
+
+export interface Opportunity {
+  id: string; // OPP-001
+  title: string;
+  customerName: string;
+  tier: 'Trade' | 'Retail' | 'Wholesale';
+  stage: OpportunityStage;
+  amount: number;
+  originalAmount?: number;
+  assignedRep: string;
+  probability: number; // 0 to 100
+  expectedCloseDate: string;
+  linkedQuoteId?: string; // QUO-001
+  linkedLeadId?: string; // LEAD-001
+  notes?: string;
+}
+
+export interface QuotationLineItem {
+  id: string;
+  productName: string;
+  sku: string;
+  quantity: number;
+  unitPrice: number;
+  discountPercent: number;
+  stockStatus: 'In Stock' | 'Low Stock' | 'Not checked' | 'Reserved';
+  lineTotal: number;
+}
+
+export interface Quotation {
+  id: string; // QUO-001
+  revisionNumber: number; // 2
+  opportunityId: string; // OPP-001
+  opportunityTitle: string;
+  customerName: string;
+  customerTier: string; // Summit Adventures · Trade
+  priceListName: string; // Trade 2026 · Active
+  status: 'Draft' | 'Sent' | 'Negotiating' | 'Accepted' | 'Converted' | 'Rejected';
+  validFrom: string; // Oct 30, 2026
+  validUntil: string; // Nov 30, 2026
+  lineItems: QuotationLineItem[];
+  subtotalGross: number; // 2400.00
+  discountPercent: number; // 15
+  discountAmount: number; // 360.00
+  mountainBucksAvailable: number; // 420
+  finalTotal: number; // 2040.00
+  notes: string;
+  promoEligible: boolean;
+  promoMessage: string;
+  scmStatus: 'Offline' | 'Online' | 'Checked';
+  scmLastChecked: string;
+}
+
+export interface NegotiationRound {
+  round: number;
+  offeredPrice: number;
+  terms: string;
+  clientFeedback: string;
+  date: string;
+  contactMethod?: string;
+  status: 'Completed' | 'Pending' | 'Accepted';
+}
+
+export interface SalesOrder {
+  id: string; // SO-002
+  quoteId: string; // QUO-001
+  opportunityId: string;
+  customerName: string;
+  orderTotal: number;
+  status: 'Draft' | 'Confirmed' | 'Packing' | 'Shipped' | 'Delivered' | 'Cancelled';
+  createdAt: string;
+  handoverTime?: string;
+  warehouseAcknowledgedTime?: string;
+  customerAccepted: boolean;
+  stockReserved: boolean;
+  discountApproved: boolean;
+  legalApproved: boolean;
+  transmissionFailed?: boolean;
+}
+
+export interface CancellationRefundRequest {
+  id: string; // REQ-014
+  orderId: string; // SO-002
+  reason: string;
+  requestedAt: string;
+  financeNotified: string;
+  status: 'Pending Finance' | 'Approved' | 'Rejected';
+  details: string;
+}
+
+export interface ProductItem {
+  sku: string;
+  name: string;
+  category: 'Apparel' | 'Footwear' | 'Equipment';
+  basePrice: number;
+  tradePrice: number;
+  stock: number;
+  stockStatus: 'In Stock' | 'Low Stock' | 'Out of Stock';
+}
+
+export interface PromotionalRule {
+  id: string;
+  name: string;
+  condition: string;
+  scope: string;
+  period: string;
+  discountText: string;
+  status: 'Ineligible' | 'Scheduled' | 'Expired' | 'Active';
+}
+
+export interface BudgetRequest {
+  fiscalYear: string;
+  requestedAmount: number;
+  submissionStatus: 'Not submitted' | 'Submitted';
+  financeStatus: 'Not received' | 'Pending Review' | 'Approved' | 'Rejected';
+  approvedBudget: number | null;
+  budgetUtilization: number | null;
+  submittedAt?: string;
+}
+
+export interface RepresentativeQuota {
+  name: string;
+  repId: string;
+  quota: number;
+  closedWonRevenue: number;
+  attainmentPercent: number;
+}
