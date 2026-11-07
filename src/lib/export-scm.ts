@@ -163,3 +163,4 @@ export function exportScmDemandForecast(options: ScmExportOptions = {}) {
 
   return rows.length;
 }
+
