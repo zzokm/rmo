@@ -52,22 +52,22 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
   else if (rep === 'Sam Reyes' || branch === 'Aspen') forecastVal = '$30,900';
 
   return (
-    <div className="grid grid-cols-12 gap-4 w-full h-[196px]">
-      {/* Left: Quota Attainment by Representative (8 cols ~ 652px) */}
-      <div className="col-span-8 bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col justify-between">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full lg:h-[196px]">
+      {/* Left: Quota Attainment by Representative */}
+      <div className="col-span-1 lg:col-span-8 bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col justify-between">
         <div className="px-4 py-3.5 border-b border-[#d1d6cd] flex items-center justify-between">
           <h3 className="text-[14px] font-medium text-[#252925]">
             Quota Attainment by Representative
           </h3>
           {(rep !== 'All representatives' || branch !== 'All branches') && (
-            <span className="text-[11px] text-[#2a5d34] font-medium bg-[#e5ede1] px-2 py-0.5 rounded">
+            <span className="text-[11px] text-[#2a5d34] font-medium bg-[#e5ede1] px-2 py-0.5 rounded truncate max-w-[200px]">
               Active Filter: {rep !== 'All representatives' ? rep : branch}
             </span>
           )}
         </div>
 
-        <div className="flex-1 flex flex-col justify-between">
-          <table className="w-full text-left text-[14px]">
+        <div className="flex-1 flex flex-col justify-between overflow-x-auto">
+          <table className="w-full min-w-[480px] text-left text-[13px] sm:text-[14px]">
             <thead>
               <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
                 <th className="px-4 font-medium">Rep</th>
@@ -100,8 +100,8 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
         </div>
       </div>
 
-      {/* Right: Pipeline Forecast (4 cols ~ 378px) */}
-      <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
+      {/* Right: Pipeline Forecast */}
+      <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between min-h-[170px] lg:min-h-0">
         <div>
           <h3 className="text-[18px] font-bold text-[#252925]">
             Pipeline Forecast

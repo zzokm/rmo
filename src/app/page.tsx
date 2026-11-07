@@ -20,7 +20,7 @@ export default function DashboardPage() {
         searchPlaceholder="Search records..."
       />
 
-      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-4">
+      <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
         {/* Page Title */}
         <div className="pt-1">
           <h1 className="text-[24px] font-bold text-[#2a5d34] leading-tight font-sans">

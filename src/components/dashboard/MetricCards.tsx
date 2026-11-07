@@ -104,23 +104,23 @@ export function MetricCards({ branch = 'All branches', productLine = 'All produc
   ];
 
   return (
-    <div className="grid grid-cols-6 gap-3.5 w-full">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5 w-full">
       {cards.map((card) => (
         <div
           key={card.title}
-          className="bg-white rounded-[8px] h-[138px] p-4 border border-[#d1d6cd] flex flex-col justify-between shadow-none transition-all hover:border-[#2a5d34]/60"
+          className="bg-white rounded-[8px] h-[120px] sm:h-[138px] p-3 sm:p-4 border border-[#d1d6cd] flex flex-col justify-between shadow-none transition-all hover:border-[#2a5d34]/60 overflow-hidden"
         >
-          <span className="text-[14px] font-medium text-[#252925]">
+          <span className="text-[13px] sm:text-[14px] font-medium text-[#252925] truncate">
             {card.title}
           </span>
 
           <div className="my-auto">
-            <span className="text-[28px] font-bold text-[#252925] tracking-tight leading-none block">
+            <span className="text-[20px] xs:text-[24px] lg:text-[28px] font-bold text-[#252925] tracking-tight leading-none block truncate">
               {card.value}
             </span>
           </div>
 
-          <span className="text-[12px] text-[#656665]">
+          <span className="text-[11px] sm:text-[12px] text-[#656665] truncate">
             {card.subtext}
           </span>
         </div>

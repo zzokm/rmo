@@ -17,6 +17,7 @@ import {
   Menu,
   User,
   LogOut,
+  X,
 } from 'lucide-react';
 import { useRmoData } from '@/lib/useStorage';
 import { useRouter } from 'next/navigation';
@@ -33,37 +34,64 @@ const NAV_ITEMS = [
   { name: 'Reports', href: '/reports', icon: BarChart3 },
 ];
 
-export function Sidebar() {
+interface SidebarProps {
+  isMobile?: boolean;
+  onCloseMobile?: () => void;
+}
+
+export function Sidebar({ isMobile, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { auth } = useRmoData();
 
   const handleLogout = () => {
+    onCloseMobile?.();
     router.push('/login');
   };
 
+  const handleLinkClick = () => {
+    if (isMobile) {
+      onCloseMobile?.();
+    }
+  };
+
   return (
-    <aside className="w-[256px] min-w-[256px] max-w-[256px] h-screen bg-[#2a5d34] text-white flex flex-col justify-between shrink-0 select-none z-30 font-sans border-r border-[#234d2b] overflow-hidden">
+    <aside
+      className={`h-screen bg-[#2a5d34] text-white flex flex-col justify-between shrink-0 select-none z-30 font-sans border-r border-[#234d2b] overflow-hidden ${
+        isMobile ? 'w-full' : 'w-[256px] min-w-[256px] max-w-[256px]'
+      }`}
+    >
       <div className="flex flex-col flex-1 overflow-y-auto">
-        {/* Top Header: Logo + Hamburger */}
-        <div className="h-[96px] shrink-0 flex items-center justify-between px-5 pt-2">
-          <Link href="/" className="flex items-center">
+        {/* Top Header: Logo + Toggle/Close */}
+        <div className="h-[80px] sm:h-[96px] shrink-0 flex items-center justify-between px-5 pt-2">
+          <Link href="/" onClick={handleLinkClick} className="flex items-center">
             <Image
               src="/rmo-logo-white.png"
               alt="Ridgeline Mountain Outfitters"
               width={140}
               height={56}
               priority
-              className="object-contain h-[48px] w-auto"
+              className="object-contain h-[42px] sm:h-[48px] w-auto"
             />
           </Link>
-          <button
-            type="button"
-            className="text-white hover:text-[#d9c3a6] transition-colors p-1 cursor-pointer"
-            aria-label="Toggle Navigation"
-          >
-            <Menu className="w-5 h-5 text-white" strokeWidth={2} />
-          </button>
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              className="text-white hover:text-[#d9c3a6] transition-colors p-1.5 rounded-md hover:bg-[#1c3e23] cursor-pointer"
+              aria-label="Close Navigation"
+            >
+              <X className="w-5 h-5 text-white" strokeWidth={2} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="text-white hover:text-[#d9c3a6] transition-colors p-1 cursor-pointer"
+              aria-label="Navigation Menu"
+            >
+              <Menu className="w-5 h-5 text-white" strokeWidth={2} />
+            </button>
+          )}
         </div>
 
         {/* Navigation items */}
@@ -76,13 +104,17 @@ export function Sidebar() {
               <Link
                 key={item.name}
                 href={item.href}
+                onClick={handleLinkClick}
                 className={`flex items-center gap-3 px-3.5 h-[40px] rounded-[8px] text-[14px] font-medium transition-all ${
                   isActive
                     ? 'bg-[#1c3e23] text-white font-semibold shadow-none'
                     : 'text-[#e1e3de] hover:bg-[#234e2c] hover:text-white'
                 }`}
               >
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-[#d4dad0]'}`} strokeWidth={1.8} />
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-[#d4dad0]'}`}
+                  strokeWidth={1.8}
+                />
                 <span className="truncate">{item.name}</span>
               </Link>
             );

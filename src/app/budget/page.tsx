@@ -55,22 +55,22 @@ export default function BudgetPage() {
         searchPlaceholder="Search budget requests..."
       />
 
-      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-4">
+      <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
         {/* Title & Description */}
         <div className="pt-1">
-          <h1 className="text-[28px] font-bold text-[#252925] leading-tight">
+          <h1 className="text-[24px] sm:text-[28px] font-bold text-[#252925] leading-tight">
             Annual Budget Request & Tracking
           </h1>
-          <p className="text-[13px] text-[#656665] mt-1">
+          <p className="text-[12px] sm:text-[13px] text-[#656665] mt-1">
             Submit and track annual budget requests. Finance approval status, approved budget and utilization are read-only — managed by Finance Cost Control.
           </p>
         </div>
 
         {/* Tab Pills */}
-        <div className="flex items-center gap-2 text-[13px] font-medium text-[#252925]">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-[13px] font-medium text-[#252925]">
           <button
             onClick={() => setActiveTab('Budget Request')}
-            className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer shrink-0 ${
               activeTab === 'Budget Request'
                 ? 'border-[#2a5d34] bg-[#e5ede1] text-[#2a5d34] font-semibold'
                 : 'border-transparent text-[#252925] hover:bg-[#e8eae5]'
@@ -80,7 +80,7 @@ export default function BudgetPage() {
           </button>
           <button
             onClick={() => setActiveTab('Approval Status')}
-            className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer shrink-0 ${
               activeTab === 'Approval Status'
                 ? 'border-[#2a5d34] bg-[#e5ede1] text-[#2a5d34] font-semibold'
                 : 'border-transparent text-[#252925] hover:bg-[#e8eae5]'
@@ -90,7 +90,7 @@ export default function BudgetPage() {
           </button>
           <button
             onClick={() => setActiveTab('Approval Details')}
-            className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer shrink-0 ${
               activeTab === 'Approval Details'
                 ? 'border-[#2a5d34] bg-[#e5ede1] text-[#2a5d34] font-semibold'
                 : 'border-transparent text-[#252925] hover:bg-[#e8eae5]'
@@ -100,7 +100,7 @@ export default function BudgetPage() {
           </button>
           <button
             onClick={() => setActiveTab('Daily Sales Summary')}
-            className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer shrink-0 ${
               activeTab === 'Daily Sales Summary'
                 ? 'border-[#2a5d34] bg-[#e5ede1] text-[#2a5d34] font-semibold'
                 : 'border-transparent text-[#252925] hover:bg-[#e8eae5]'
@@ -112,10 +112,10 @@ export default function BudgetPage() {
 
         {/* Tab 1: Budget Request (Default) */}
         {activeTab === 'Budget Request' && (
-          <div className="grid grid-cols-2 gap-4 w-full items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full items-start">
             {/* Left Card: Submit Budget Request */}
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-4">
-              <h3 className="text-[18px] font-bold text-[#252925]">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-4">
+              <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
                 Submit Budget Request
               </h3>
 
@@ -179,9 +179,9 @@ export default function BudgetPage() {
             {/* Right Column: Finance Approval & Daily Sales Summary */}
             <div className="space-y-4">
               {/* Finance Approval Card */}
-              <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
+              <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[18px] font-bold text-[#252925]">
+                  <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
                     Finance Approval
                   </h3>
                   <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal">
@@ -210,7 +210,7 @@ export default function BudgetPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={handleRefresh}
@@ -238,10 +238,10 @@ export default function BudgetPage() {
               </div>
 
               {/* Daily Sales Summary Report Card */}
-              <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3">
+              <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-[18px] font-bold text-[#252925]">
+                    <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
                       Daily Sales Summary Report
                     </h3>
                     <div className="text-[12px] text-[#656665] mt-0.5">
@@ -254,7 +254,7 @@ export default function BudgetPage() {
                 </div>
 
                 {/* 4 Metric Boxes */}
-                <div className="grid grid-cols-4 gap-2 pt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                   <div className="bg-white border border-[#d1d6cd] rounded-[6px] p-2.5 text-center">
                     <div className="text-[11px] text-[#656665] mb-1">Closed Deals</div>
                     <div className="text-[18px] font-bold text-[#252925]">24</div>
@@ -265,11 +265,11 @@ export default function BudgetPage() {
                   </div>
                   <div className="bg-white border border-[#d1d6cd] rounded-[6px] p-2.5 text-center">
                     <div className="text-[11px] text-[#656665] mb-1">Revenue Earned</div>
-                    <div className="text-[16px] font-bold text-[#252925]">$45,000</div>
+                    <div className="text-[15px] sm:text-[16px] font-bold text-[#252925]">$45,000</div>
                   </div>
                   <div className="bg-white border border-[#d1d6cd] rounded-[6px] p-2.5 text-center">
                     <div className="text-[11px] text-[#656665] mb-1">Unrealized Revenue</div>
-                    <div className="text-[16px] font-bold text-[#252925]">$12,000</div>
+                    <div className="text-[15px] sm:text-[16px] font-bold text-[#252925]">$12,000</div>
                   </div>
                 </div>
               </div>
@@ -279,8 +279,8 @@ export default function BudgetPage() {
 
         {/* Tab 2: Approval Status */}
         {activeTab === 'Approval Status' && (
-          <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-6 space-y-6">
-            <h3 className="text-[18px] font-bold text-[#252925]">
+          <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-6 space-y-6">
+            <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
               Approval Workflow & Milestones (FY2026)
             </h3>
             <div className="space-y-4">
@@ -322,99 +322,103 @@ export default function BudgetPage() {
 
         {/* Tab 3: Approval Details */}
         {activeTab === 'Approval Details' && (
-          <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-6 space-y-4">
-            <h3 className="text-[18px] font-bold text-[#252925]">
+          <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-6 space-y-4">
+            <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
               Budget Breakdown & Allocation Details
             </h3>
-            <table className="w-full text-left text-[13px]">
-              <thead>
-                <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
-                  <th className="px-4 font-medium">Category</th>
-                  <th className="px-4 font-medium">Allocated</th>
-                  <th className="px-4 font-medium">Spent (YTD)</th>
-                  <th className="px-4 font-medium">Remaining</th>
-                  <th className="px-4 font-medium text-right">Utilization</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                <tr className="h-[40px]">
-                  <td className="px-4 font-medium">Field Representative Kits</td>
-                  <td className="px-4">$120,000</td>
-                  <td className="px-4">$54,200</td>
-                  <td className="px-4">$65,800</td>
-                  <td className="px-4 text-right font-medium text-[#2a5d34]">45.1%</td>
-                </tr>
-                <tr className="h-[40px]">
-                  <td className="px-4 font-medium">Client Travel & Demonstrations</td>
-                  <td className="px-4">$95,000</td>
-                  <td className="px-4">$38,900</td>
-                  <td className="px-4">$56,100</td>
-                  <td className="px-4 text-right font-medium text-[#2a5d34]">40.9%</td>
-                </tr>
-                <tr className="h-[40px]">
-                  <td className="px-4 font-medium">Sales Enablement & CRM Tooling</td>
-                  <td className="px-4">$85,000</td>
-                  <td className="px-4">$36,000</td>
-                  <td className="px-4">$49,000</td>
-                  <td className="px-4 text-right font-medium text-[#2a5d34]">42.3%</td>
-                </tr>
-                <tr className="h-[40px]">
-                  <td className="px-4 font-medium">Trade Marketing Collateral</td>
-                  <td className="px-4">$50,000</td>
-                  <td className="px-4">$19,650</td>
-                  <td className="px-4">$30,350</td>
-                  <td className="px-4 text-right font-medium text-[#2a5d34]">39.3%</td>
-                </tr>
-              </tbody>
-            </table>
+            <div className="overflow-x-auto w-full">
+              <table className="w-full min-w-[550px] text-left text-[13px]">
+                <thead>
+                  <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                    <th className="px-4 font-medium">Category</th>
+                    <th className="px-4 font-medium">Allocated</th>
+                    <th className="px-4 font-medium">Spent (YTD)</th>
+                    <th className="px-4 font-medium">Remaining</th>
+                    <th className="px-4 font-medium text-right">Utilization</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                  <tr className="h-[40px]">
+                    <td className="px-4 font-medium">Field Representative Kits</td>
+                    <td className="px-4">$120,000</td>
+                    <td className="px-4">$54,200</td>
+                    <td className="px-4">$65,800</td>
+                    <td className="px-4 text-right font-medium text-[#2a5d34]">45.1%</td>
+                  </tr>
+                  <tr className="h-[40px]">
+                    <td className="px-4 font-medium">Client Travel & Demonstrations</td>
+                    <td className="px-4">$95,000</td>
+                    <td className="px-4">$38,900</td>
+                    <td className="px-4">$56,100</td>
+                    <td className="px-4 text-right font-medium text-[#2a5d34]">40.9%</td>
+                  </tr>
+                  <tr className="h-[40px]">
+                    <td className="px-4 font-medium">Sales Enablement & CRM Tooling</td>
+                    <td className="px-4">$85,000</td>
+                    <td className="px-4">$36,000</td>
+                    <td className="px-4">$49,000</td>
+                    <td className="px-4 text-right font-medium text-[#2a5d34]">42.3%</td>
+                  </tr>
+                  <tr className="h-[40px]">
+                    <td className="px-4 font-medium">Trade Marketing Collateral</td>
+                    <td className="px-4">$50,000</td>
+                    <td className="px-4">$19,650</td>
+                    <td className="px-4">$30,350</td>
+                    <td className="px-4 text-right font-medium text-[#2a5d34]">39.3%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
         {/* Tab 4: Daily Sales Summary */}
         {activeTab === 'Daily Sales Summary' && (
-          <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-6 space-y-4">
-            <h3 className="text-[18px] font-bold text-[#252925]">
+          <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-6 space-y-4">
+            <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
               Daily Sales Run-Rate & Pacing
             </h3>
-            <table className="w-full text-left text-[13px]">
-              <thead>
-                <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
-                  <th className="px-4 font-medium">Date</th>
-                  <th className="px-4 font-medium">Orders Count</th>
-                  <th className="px-4 font-medium">Revenue Recognized</th>
-                  <th className="px-4 font-medium">Target Variance</th>
-                  <th className="px-4 font-medium text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                <tr className="h-[40px]">
-                  <td className="px-4 font-medium">30 Oct 2026</td>
-                  <td className="px-4">6 orders</td>
-                  <td className="px-4 font-bold text-[#2a5d34]">$14,200</td>
-                  <td className="px-4 text-[#2a5d34]">+18.3%</td>
-                  <td className="px-4 text-right text-[#2a5d34] font-medium">On Track</td>
-                </tr>
-                <tr className="h-[40px]">
-                  <td className="px-4 font-medium">29 Oct 2026</td>
-                  <td className="px-4">8 orders</td>
-                  <td className="px-4 font-bold text-[#2a5d34]">$19,500</td>
-                  <td className="px-4 text-[#2a5d34]">+24.0%</td>
-                  <td className="px-4 text-right text-[#2a5d34] font-medium">On Track</td>
-                </tr>
-                <tr className="h-[40px]">
-                  <td className="px-4 font-medium">28 Oct 2026</td>
-                  <td className="px-4">4 orders</td>
-                  <td className="px-4 font-bold text-[#2a5d34]">$11,300</td>
-                  <td className="px-4 text-[#735020]">-2.5%</td>
-                  <td className="px-4 text-right text-[#735020] font-medium">Target Met</td>
-                </tr>
-              </tbody>
-            </table>
+            <div className="overflow-x-auto w-full">
+              <table className="w-full min-w-[550px] text-left text-[13px]">
+                <thead>
+                  <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                    <th className="px-4 font-medium">Date</th>
+                    <th className="px-4 font-medium">Orders Count</th>
+                    <th className="px-4 font-medium">Revenue Recognized</th>
+                    <th className="px-4 font-medium">Target Variance</th>
+                    <th className="px-4 font-medium text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                  <tr className="h-[40px]">
+                    <td className="px-4 font-medium">30 Oct 2026</td>
+                    <td className="px-4">6 orders</td>
+                    <td className="px-4 font-bold text-[#2a5d34]">$14,200</td>
+                    <td className="px-4 text-[#2a5d34]">+18.3%</td>
+                    <td className="px-4 text-right text-[#2a5d34] font-medium">On Track</td>
+                  </tr>
+                  <tr className="h-[40px]">
+                    <td className="px-4 font-medium">29 Oct 2026</td>
+                    <td className="px-4">8 orders</td>
+                    <td className="px-4 font-bold text-[#2a5d34]">$19,500</td>
+                    <td className="px-4 text-[#2a5d34]">+24.0%</td>
+                    <td className="px-4 text-right text-[#2a5d34] font-medium">On Track</td>
+                  </tr>
+                  <tr className="h-[40px]">
+                    <td className="px-4 font-medium">28 Oct 2026</td>
+                    <td className="px-4">4 orders</td>
+                    <td className="px-4 font-bold text-[#2a5d34]">$11,300</td>
+                    <td className="px-4 text-[#735020]">-2.5%</td>
+                    <td className="px-4 text-right text-[#735020] font-medium">Target Met</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
         {/* Footer */}
-        <div className="pt-6 border-t border-[#d1d6cd] flex items-center justify-between text-[12px] text-[#656665]">
+        <div className="pt-6 border-t border-[#d1d6cd] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px] text-[#656665]">
           <div>© 2026 RMO. All rights reserved.</div>
           <div className="flex items-center gap-4">
             <span className="hover:underline cursor-pointer">Privacy</span>

@@ -156,11 +156,11 @@ export default function LeadsPage() {
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
       <Header breadcrumb="Workspace / Leads" searchPlaceholder="Search leads by name, email, or need…" />
 
-      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-3.5">
+      <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-3.5">
         {/* Title & Action Row */}
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
           <div>
-            <h1 className="text-[28px] font-bold text-[#2a5d34] leading-tight">
+            <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">
               Leads
             </h1>
             <p className="text-[12px] text-[#656665] mt-0.5">
@@ -170,7 +170,7 @@ export default function LeadsPage() {
 
           <button
             onClick={() => setIsNewLeadModalOpen(true)}
-            className="px-4 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+            className="px-4 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm sm:self-auto self-start"
           >
             <UserPlus className="w-4 h-4" />
             <span>+ New Lead</span>
@@ -178,14 +178,14 @@ export default function LeadsPage() {
         </div>
 
         {/* Tab Filter Row */}
-        <div className="flex items-center gap-1 text-[13px] font-medium text-[#252925] pb-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[13px] font-medium text-[#252925] scrollbar-none">
           {['All', 'New', 'Assigned', 'Qualified', 'Converted'].map((tab) => {
             const count = tab === 'All' ? leads.length : leads.filter((l) => l.status === tab).length;
             return (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-3 py-1 rounded-[6px] transition-colors cursor-pointer flex items-center gap-1.5 ${
+                className={`px-3 py-1 rounded-[6px] transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 ${
                   activeTab === tab
                     ? 'bg-[#e1e3de] font-semibold text-[#252925]'
                     : 'hover:bg-[#e8eae5] text-[#252925]'
@@ -199,7 +199,7 @@ export default function LeadsPage() {
         </div>
 
         {/* Filter inputs row */}
-        <div className="grid grid-cols-3 gap-4 w-full">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 w-full">
           <div>
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Lead Search
@@ -282,11 +282,11 @@ export default function LeadsPage() {
           </div>
         </div>
 
-        {/* Main Content Grid: 8 cols left, 4 cols right */}
-        <div className="grid grid-cols-12 gap-4 w-full items-start">
+        {/* Main Content Grid: 8 cols left, 4 cols right on desktop; stacked on mobile */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start min-w-0">
           {/* Left Column: Expanded Table */}
-          <div className="col-span-8 space-y-4">
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden shadow-xs">
+          <div className="col-span-1 lg:col-span-8 space-y-4 min-w-0 w-full">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden shadow-xs min-w-0">
               <div className="px-4 py-3 border-b border-[#d1d6cd] flex items-center justify-between">
                 <h3 className="text-[14px] font-medium text-[#252925]">
                   Lead records
@@ -296,8 +296,8 @@ export default function LeadsPage() {
                 </span>
               </div>
 
-              <div className="max-h-[520px] overflow-y-auto">
-                <table className="w-full text-left text-[13px]">
+              <div className="max-h-[520px] overflow-y-auto overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left text-[13px]">
                   <thead className="sticky top-0 z-10">
                     <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
                       <th className="px-4 font-medium">ID</th>
@@ -360,7 +360,7 @@ export default function LeadsPage() {
           </div>
 
           {/* Right Column: Lead Details Card */}
-          <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-4 sticky top-20 shadow-xs">
+          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-4 lg:sticky lg:top-20 shadow-xs min-w-0 w-full">
             <div>
               <h3 className="text-[18px] font-bold text-[#252925]">
                 Lead Details
@@ -462,8 +462,8 @@ export default function LeadsPage() {
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleCreateLead} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleCreateLead} className="p-4 sm:p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Lead Name */}
                 <div>
                   <label className="block text-[13px] font-medium text-[#252925] mb-1">
@@ -510,7 +510,7 @@ export default function LeadsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Lead Source */}
                 <div>
                   <label className="block text-[13px] font-medium text-[#252925] mb-1">
@@ -542,7 +542,7 @@ export default function LeadsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {/* Initial Interest */}
                 <div className="col-span-1">
                   <label className="block text-[13px] font-medium text-[#252925] mb-1">

@@ -71,7 +71,7 @@ export function ProductBranchCharts({
   };
 
   return (
-    <div className="grid grid-cols-3 gap-4 w-full h-[270px]">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full lg:h-[270px]">
       {/* 1. Sales by Product (Interactive Recharts BarChart) */}
       <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
         <h3 className="text-[18px] font-bold text-[#252925]">

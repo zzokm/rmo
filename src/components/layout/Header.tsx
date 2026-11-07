@@ -3,8 +3,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, Bell, User, Check, X, ShieldCheck, ArrowRight, Tag, FileText, ShoppingBag, Users, Layers } from 'lucide-react';
+import { Search, Bell, User, Check, X, ShieldCheck, ArrowRight, Tag, FileText, ShoppingBag, Users, Layers, Menu } from 'lucide-react';
 import { useRmoData } from '@/lib/useStorage';
+import { useMobileNav } from './Shell';
 
 interface HeaderProps {
   breadcrumb: string;
@@ -19,6 +20,7 @@ export function Header({
 }: HeaderProps) {
   const router = useRouter();
   const { auth, leads, opportunities, quotation, salesOrders, products } = useRmoData();
+  const { toggleMobileNav } = useMobileNav();
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [searchVal, setSearchVal] = useState('');
@@ -148,14 +150,22 @@ export function Header({
   };
 
   return (
-    <header className="h-16 bg-white border-b border-[#e1e3de] px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs select-none font-sans">
-      {/* Breadcrumb matching Figma */}
-      <div className="flex items-center gap-2 text-sm">
-        <span className="text-[#656665] font-normal">{breadcrumb.split('/')[0]}</span>
+    <header className="h-16 bg-white border-b border-[#e1e3de] px-3 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs select-none font-sans">
+      {/* Left: Mobile hamburger + Breadcrumb */}
+      <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm min-w-0">
+        <button
+          type="button"
+          onClick={toggleMobileNav}
+          className="lg:hidden p-1.5 -ml-1 text-[#252925] hover:bg-[#f4f5f4] rounded-md transition-colors mr-0.5 cursor-pointer shrink-0"
+          aria-label="Open mobile navigation"
+        >
+          <Menu className="w-5 h-5 text-[#252925]" />
+        </button>
+        <span className="text-[#656665] font-normal hidden xs:inline">{breadcrumb.split('/')[0]}</span>
         {breadcrumb.includes('/') && (
           <>
-            <span className="text-[#828c6f]">/</span>
-            <span className="text-[#252925] font-semibold">
+            <span className="text-[#828c6f] hidden xs:inline">/</span>
+            <span className="text-[#252925] font-semibold truncate">
               {breadcrumb.substring(breadcrumb.indexOf('/') + 1).trim()}
             </span>
           </>
@@ -163,9 +173,9 @@ export function Header({
       </div>
 
       {/* Center / Right controls */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         {/* Universal Search Field */}
-        <div ref={searchContainerRef} className="relative w-72 md:w-96">
+        <div ref={searchContainerRef} className="relative w-36 xs:w-44 sm:w-64 md:w-80 lg:w-96">
           <Search className="w-4 h-4 text-[#828c6f] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -175,7 +185,7 @@ export function Header({
               if (searchVal.trim().length > 0) setIsSearchOpen(true);
             }}
             placeholder={searchPlaceholder}
-            className="w-full bg-[#f4f5f4] hover:bg-[#eef0ee] focus:bg-white text-sm text-[#252925] pl-9 pr-8 py-1.5 rounded-lg border border-[#e1e3de] focus:border-[#2a5d34] focus:outline-none focus:ring-1 focus:ring-[#2a5d34] transition-all placeholder:text-[#828c6f]"
+            className="w-full bg-[#f4f5f4] hover:bg-[#eef0ee] focus:bg-white text-xs sm:text-sm text-[#252925] pl-8 sm:pl-9 pr-7 sm:pr-8 py-1.5 rounded-lg border border-[#e1e3de] focus:border-[#2a5d34] focus:outline-none focus:ring-1 focus:ring-[#2a5d34] transition-all placeholder:text-[#828c6f] truncate"
           />
           {searchVal && (
             <button
@@ -192,7 +202,7 @@ export function Header({
 
           {/* Categorized Dropdown Search Overlay */}
           {isSearchOpen && (
-            <div className="absolute top-[42px] left-0 w-full md:w-[460px] bg-white border border-[#d1d6cd] rounded-[10px] shadow-2xl py-2 z-50 max-h-[460px] overflow-y-auto animate-in fade-in-50 duration-150">
+            <div className="fixed sm:absolute top-16 sm:top-[42px] left-2 right-2 sm:left-auto sm:right-0 sm:w-[460px] bg-white border border-[#d1d6cd] rounded-[10px] shadow-2xl py-2 z-50 max-h-[460px] overflow-y-auto animate-in fade-in-50 duration-150">
               <div className="px-3.5 py-1.5 text-[11px] font-bold text-[#656665] uppercase tracking-wider flex items-center justify-between border-b border-[#f4f5f4]">
                 <span>Search Results</span>
                 <span>{totalMatches} found</span>
@@ -387,7 +397,7 @@ export function Header({
 
           {/* Notifications Dropdown */}
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-lg border border-[#e1e3de] py-2 z-50 animate-in fade-in-50 duration-150">
+            <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-80 max-w-sm bg-white rounded-xl shadow-lg border border-[#e1e3de] py-2 z-50 animate-in fade-in-50 duration-150">
               <div className="px-4 py-2 border-b border-[#e1e3de] flex items-center justify-between">
                 <span className="font-semibold text-sm text-[#252925]">Notifications</span>
                 <button

@@ -99,25 +99,25 @@ export default function NegotiationsPage() {
         searchPlaceholder="Search records..."
       />
 
-      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-3.5">
+      <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-3.5">
         {/* Title & Subtitle */}
         <div className="pt-1">
-          <h1 className="text-[28px] font-bold text-[#252925] leading-tight">
+          <h1 className="text-[24px] sm:text-[28px] font-bold text-[#252925] leading-tight">
             Negotiation Management
           </h1>
-          <p className="text-[13px] text-[#656665] mt-0.5">
+          <p className="text-[12px] sm:text-[13px] text-[#656665] mt-0.5">
             Linked Quotation: QUO-001 · OPP-001 Summit Adventures &nbsp;·&nbsp; Active revision: {rounds.length} · Save creates revision {nextRevisionNum}
           </p>
         </div>
 
         {/* Main Content Grid: 8 cols Left, 4 cols Right */}
-        <div className="grid grid-cols-12 gap-4 w-full items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start">
           {/* Left: History Table + Review Status Card */}
-          <div className="col-span-8 space-y-4">
+          <div className="col-span-1 lg:col-span-8 space-y-4">
             {/* Negotiation History Card */}
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden p-5 space-y-3">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden p-4 sm:p-5 space-y-3">
               <div>
-                <h3 className="text-[18px] font-bold text-[#252925]">
+                <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
                   Negotiation History
                 </h3>
                 <p className="text-[12px] text-[#656665] mt-0.5">
@@ -126,38 +126,40 @@ export default function NegotiationsPage() {
               </div>
 
               <div className="border border-[#d1d6cd] rounded-[6px] overflow-hidden">
-                <table className="w-full text-left text-[13px]">
-                  <thead>
-                    <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
-                      <th className="px-4 font-medium w-16">Round</th>
-                      <th className="px-4 font-medium w-28">Offered Price</th>
-                      <th className="px-4 font-medium w-52">Terms</th>
-                      <th className="px-4 font-medium">Client Feedback</th>
-                      <th className="px-4 font-medium text-right w-28">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                    {rounds.map((r) => (
-                      <tr key={r.round} className="h-[48px]">
-                        <td className="px-4 font-medium">{r.round}</td>
-                        <td className="px-4 font-bold">{r.price}</td>
-                        <td className="px-4">{r.terms}</td>
-                        <td className="px-4 text-[#656665]">{r.feedback}</td>
-                        <td className="px-4 text-right text-[#656665] text-[12px]">{r.date}</td>
+                <div className="overflow-x-auto w-full">
+                  <table className="w-full min-w-[540px] text-left text-[13px]">
+                    <thead>
+                      <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                        <th className="px-4 font-medium w-16">Round</th>
+                        <th className="px-4 font-medium w-28">Offered Price</th>
+                        <th className="px-4 font-medium w-52">Terms</th>
+                        <th className="px-4 font-medium">Client Feedback</th>
+                        <th className="px-4 font-medium text-right w-28">Date</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                      {rounds.map((r) => (
+                        <tr key={r.round} className="h-[48px]">
+                          <td className="px-4 font-medium">{r.round}</td>
+                          <td className="px-4 font-bold">{r.price}</td>
+                          <td className="px-4">{r.terms}</td>
+                          <td className="px-4 text-[#656665]">{r.feedback}</td>
+                          <td className="px-4 text-right text-[#656665] text-[12px]">{r.date}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
 
             {/* Review Status Card */}
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
-              <h3 className="text-[18px] font-bold text-[#252925]">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5">
+              <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
                 Review Status — QUO-001 · OPP-001
               </h3>
 
-              <div className="flex items-center gap-2 text-[13px]">
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
                 <span className="text-[#252925] font-medium">Sales Manager Review:</span>
                 {isAccepted ? (
                   <span className="px-2.5 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
@@ -172,7 +174,7 @@ export default function NegotiationsPage() {
               </div>
 
               {/* Legal Boundary Box */}
-              <div className="bg-[#e5ede1] border border-[#c5d8bf] rounded-[8px] p-4 flex items-start gap-2.5 text-[#2a5d34]">
+              <div className="bg-[#e5ede1] border border-[#c5d8bf] rounded-[8px] p-3.5 sm:p-4 flex items-start gap-2.5 text-[#2a5d34]">
                 <Info className="w-4 h-4 shrink-0 mt-0.5" />
                 <div className="text-[12px] leading-relaxed">
                   <div className="font-bold text-[13px] mb-0.5">Legal Boundary</div>
@@ -183,7 +185,7 @@ export default function NegotiationsPage() {
           </div>
 
           {/* Right: Record Revision Card */}
-          <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
+          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5">
             <div>
               <h3 className="text-[18px] font-bold text-[#252925]">
                 Record Revision {nextRevisionNum}

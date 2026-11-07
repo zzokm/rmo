@@ -98,14 +98,14 @@ export default function ReportsPage() {
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
       <Header breadcrumb="Sales / Reports" searchPlaceholder="Search records..." />
 
-      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-4">
+      <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
         {/* Title & Action Icons */}
         <div className="flex items-center justify-between pt-1">
           <div>
-            <h1 className="text-[28px] font-bold text-[#252925] leading-tight">
+            <h1 className="text-[24px] sm:text-[28px] font-bold text-[#252925] leading-tight">
               Reports
             </h1>
-            <p className="text-[13px] text-[#656665] mt-0.5">
+            <p className="text-[12px] sm:text-[13px] text-[#656665] mt-0.5">
               Sales performance, pipeline analysis and revenue forecasting.
             </p>
           </div>
@@ -153,14 +153,14 @@ export default function ReportsPage() {
         </div>
 
         {/* 4 Filters Row */}
-        <div className="grid grid-cols-4 gap-4 w-full">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full">
           <div>
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Date Range
             </label>
             <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925]">
-              <span>Oct 1, 2026 → Oct 31, 2026</span>
-              <Calendar className="w-4 h-4 text-[#252925] opacity-70" />
+              <span className="truncate">Oct 1, 2026 → Oct 31, 2026</span>
+              <Calendar className="w-4 h-4 text-[#252925] opacity-70 shrink-0 ml-1" />
             </div>
           </div>
 
@@ -269,48 +269,50 @@ export default function ReportsPage() {
 
         {/* Card 1: Report Summary */}
         <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#d1d6cd] flex items-center justify-between">
+          <div className="px-4 py-3 border-b border-[#d1d6cd] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
             <span className="text-[14px] text-[#252925]">
               Report Summary · Oct 1–31, 2026
             </span>
             {(branch !== 'All branches / regions' || rep !== 'All Representatives') && (
-              <span className="text-[11px] text-[#2a5d34] font-medium bg-[#e5ede1] px-2 py-0.5 rounded">
+              <span className="text-[11px] text-[#2a5d34] font-medium bg-[#e5ede1] px-2 py-0.5 rounded self-start sm:self-auto">
                 Filtered: {rep !== 'All Representatives' ? rep : branch}
               </span>
             )}
           </div>
 
-          <table className="w-full text-left text-[13px]">
-            <thead>
-              <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
-                <th className="px-4 font-medium w-64">Report</th>
-                <th className="px-4 font-medium">Breakdown</th>
-                <th className="px-4 font-medium text-right w-64">Result</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-              {summaryRows.map((row, idx) => (
-                <tr
-                  key={row.report}
-                  className={`h-[42px] ${idx % 2 === 1 ? 'bg-[#e1e3de]/40' : 'bg-white'}`}
-                >
-                  <td className="px-4 font-medium">{row.report}</td>
-                  <td className="px-4 text-[#656665]">{row.breakdown}</td>
-                  <td className="px-4 text-right font-medium">{row.result}</td>
+          <div className="overflow-x-auto w-full">
+            <table className="w-full min-w-[500px] text-left text-[13px]">
+              <thead>
+                <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                  <th className="px-4 font-medium w-64">Report</th>
+                  <th className="px-4 font-medium">Breakdown</th>
+                  <th className="px-4 font-medium text-right w-64">Result</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                {summaryRows.map((row, idx) => (
+                  <tr
+                    key={row.report}
+                    className={`h-[42px] ${idx % 2 === 1 ? 'bg-[#e1e3de]/40' : 'bg-white'}`}
+                  >
+                    <td className="px-4 font-medium">{row.report}</td>
+                    <td className="px-4 text-[#656665]">{row.breakdown}</td>
+                    <td className="px-4 text-right font-medium">{row.result}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Card 2: Weighted Revenue Forecast */}
-        <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div>
-              <h3 className="text-[18px] font-bold text-[#252925]">
+              <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
                 Weighted Revenue Forecast
               </h3>
-              <div className="flex items-center gap-2 mt-1">
+              <div className="flex flex-wrap items-center gap-2 mt-1">
                 <span className="px-2 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px]">
                   Sales Manager
                 </span>
@@ -324,14 +326,14 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={handleGenerateForecast}
-                className="px-4 py-1.5 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
+                className="px-3.5 sm:px-4 py-1.5 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
               >
                 Generate forecast
               </button>
               <button
                 type="button"
                 onClick={handleExportScm}
-                className="px-4 py-1.5 bg-white border border-[#252925] hover:bg-[#f4f5f4] text-[#252925] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
+                className="px-3.5 sm:px-4 py-1.5 bg-white border border-[#252925] hover:bg-[#f4f5f4] text-[#252925] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
               >
                 Export for SCM
               </button>
@@ -339,49 +341,51 @@ export default function ReportsPage() {
           </div>
 
           {/* Scope bar */}
-          <div className="h-[36px] bg-[#e1e3de] rounded-[6px] px-3.5 flex items-center justify-between text-[13px] text-[#252925]">
+          <div className="min-h-[36px] bg-[#e1e3de] rounded-[6px] px-3.5 py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[13px] text-[#252925]">
             <span className="text-[#656665]">Scope</span>
             <span>Nov–Dec 2026 · 3 selected opportunities</span>
           </div>
 
           {/* Forecast Table */}
           <div className="border border-[#d1d6cd] rounded-[6px] overflow-hidden">
-            <table className="w-full text-left text-[13px]">
-              <thead>
-                <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
-                  <th className="px-4 font-medium">Opportunity</th>
-                  <th className="px-4 font-medium text-right w-36">Deal value</th>
-                  <th className="px-4 font-medium text-right w-36">Probability</th>
-                  <th className="px-4 font-medium text-right w-44">Weighted amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                <tr className="h-[44px]">
-                  <td className="px-4 font-medium">OPP-001</td>
-                  <td className="px-4 text-right">$2,400</td>
-                  <td className="px-4 text-right">75%</td>
-                  <td className="px-4 text-right font-medium">$1,800</td>
-                </tr>
-                <tr className="h-[44px]">
-                  <td className="px-4 font-medium">OPP-003</td>
-                  <td className="px-4 text-right">$3,120</td>
-                  <td className="px-4 text-right">50%</td>
-                  <td className="px-4 text-right font-medium">$1,560</td>
-                </tr>
-                <tr className="h-[44px]">
-                  <td className="px-4 font-medium">OPP-004</td>
-                  <td className="px-4 text-right">$5,900</td>
-                  <td className="px-4 text-right">30%</td>
-                  <td className="px-4 text-right font-medium">$1,770</td>
-                </tr>
-                <tr className="h-[44px] bg-[#e5ede1]">
-                  <td className="px-4 font-bold text-[#252925]">Total selected pipeline</td>
-                  <td className="px-4 text-right font-bold text-[#252925]">$11,420</td>
-                  <td className="px-4 text-right text-[#656665]">Weighted</td>
-                  <td className="px-4 text-right font-bold text-[#2a5d34]">$5,130</td>
-                </tr>
-              </tbody>
-            </table>
+            <div className="overflow-x-auto w-full">
+              <table className="w-full min-w-[520px] text-left text-[13px]">
+                <thead>
+                  <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                    <th className="px-4 font-medium">Opportunity</th>
+                    <th className="px-4 font-medium text-right w-36">Deal value</th>
+                    <th className="px-4 font-medium text-right w-36">Probability</th>
+                    <th className="px-4 font-medium text-right w-44">Weighted amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                  <tr className="h-[44px]">
+                    <td className="px-4 font-medium">OPP-001</td>
+                    <td className="px-4 text-right">$2,400</td>
+                    <td className="px-4 text-right">75%</td>
+                    <td className="px-4 text-right font-medium">$1,800</td>
+                  </tr>
+                  <tr className="h-[44px]">
+                    <td className="px-4 font-medium">OPP-003</td>
+                    <td className="px-4 text-right">$3,120</td>
+                    <td className="px-4 text-right">50%</td>
+                    <td className="px-4 text-right font-medium">$1,560</td>
+                  </tr>
+                  <tr className="h-[44px]">
+                    <td className="px-4 font-medium">OPP-004</td>
+                    <td className="px-4 text-right">$5,900</td>
+                    <td className="px-4 text-right">30%</td>
+                    <td className="px-4 text-right font-medium">$1,770</td>
+                  </tr>
+                  <tr className="h-[44px] bg-[#e5ede1]">
+                    <td className="px-4 font-bold text-[#252925]">Total selected pipeline</td>
+                    <td className="px-4 text-right font-bold text-[#252925]">$11,420</td>
+                    <td className="px-4 text-right text-[#656665]">Weighted</td>
+                    <td className="px-4 text-right font-bold text-[#2a5d34]">$5,130</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="text-[12px] text-[#656665]">
@@ -390,7 +394,7 @@ export default function ReportsPage() {
         </div>
 
         {/* Card 3: External report handoffs */}
-        <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-2">
+        <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-2">
           <h4 className="text-[14px] font-bold text-[#252925]">
             External report handoffs
           </h4>

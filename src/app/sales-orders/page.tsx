@@ -121,14 +121,14 @@ export default function SalesOrdersPage() {
         searchPlaceholder="Search orders, quotations"
       />
 
-      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-3.5">
+      <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-3.5">
         {/* Title & Badges Row */}
-        <div className="flex items-center justify-between pt-1">
-          <h1 className="text-[28px] font-bold text-[#2a5d34] leading-tight">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+          <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">
             Sales Orders
           </h1>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {!allPrerequisitesMet ? (
               <span className="px-3 py-1.5 bg-[#f0e7d8] text-[#735020] rounded-[6px] text-[12px] font-medium">
                 Conversion blocked — QUO-001 draft
@@ -146,7 +146,7 @@ export default function SalesOrdersPage() {
         </div>
 
         {/* 3 Top Inputs Row */}
-        <div className="grid grid-cols-3 gap-4 w-full">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 w-full">
           <div>
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Sales Order ID
@@ -193,13 +193,13 @@ export default function SalesOrdersPage() {
         </div>
 
         {/* Main 12-col Grid: Left 8 cols, Right 4 cols */}
-        <div className="grid grid-cols-12 gap-4 w-full items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start">
           {/* Left Column */}
-          <div className="col-span-8 space-y-4">
+          <div className="col-span-1 lg:col-span-8 space-y-4">
             {/* Order Confirmation Card */}
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5">
               <div className="flex items-center justify-between">
-                <h3 className="text-[18px] font-bold text-[#252925]">
+                <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
                   Order Confirmation
                 </h3>
                 <span className={`px-2.5 py-0.5 rounded-[4px] text-[12px] font-medium ${
@@ -215,7 +215,7 @@ export default function SalesOrdersPage() {
                 {!customerAccepted ? (
                   <div
                     onClick={() => handleResolvePrerequisite('customer')}
-                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
                   >
                     <div className="flex items-start gap-2.5">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -224,7 +224,7 @@ export default function SalesOrdersPage() {
                         <div>Draft — customer acceptance required</div>
                       </div>
                     </div>
-                    <span className="text-[11px] underline font-medium mt-0.5">Click to Record Acceptance</span>
+                    <span className="text-[11px] underline font-medium mt-0.5 shrink-0">Click to Record Acceptance</span>
                   </div>
                 ) : (
                   <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
@@ -240,7 +240,7 @@ export default function SalesOrdersPage() {
                 {!stockReserved ? (
                   <div
                     onClick={() => handleResolvePrerequisite('stock')}
-                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
                   >
                     <div className="flex items-start gap-2.5">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -249,7 +249,7 @@ export default function SalesOrdersPage() {
                         <div>Stock reservation not verified by SCM</div>
                       </div>
                     </div>
-                    <span className="text-[11px] underline font-medium mt-0.5">Click to Reserve Stock</span>
+                    <span className="text-[11px] underline font-medium mt-0.5 shrink-0">Click to Reserve Stock</span>
                   </div>
                 ) : (
                   <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
@@ -265,7 +265,7 @@ export default function SalesOrdersPage() {
                 {!discountApproved ? (
                   <div
                     onClick={() => handleResolvePrerequisite('discount')}
-                    className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#735020] cursor-pointer hover:bg-[#ede0ce] transition-colors"
+                    className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 text-[#735020] cursor-pointer hover:bg-[#ede0ce] transition-colors"
                   >
                     <div className="flex items-start gap-2.5">
                       <Info className="w-4 h-4 shrink-0 mt-0.5" />
@@ -274,7 +274,7 @@ export default function SalesOrdersPage() {
                         <div>Approval status not recorded — handled within S&RO.</div>
                       </div>
                     </div>
-                    <span className="text-[11px] underline font-medium mt-0.5">Click to Approve</span>
+                    <span className="text-[11px] underline font-medium mt-0.5 shrink-0">Click to Approve</span>
                   </div>
                 ) : (
                   <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
@@ -297,7 +297,7 @@ export default function SalesOrdersPage() {
               </div>
 
               {/* Action row */}
-              <div className="pt-1 flex items-center gap-3">
+              <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-3">
                 <button
                   type="button"
                   onClick={handleConvertAndConfirm}
@@ -321,9 +321,9 @@ export default function SalesOrdersPage() {
             </div>
 
             {/* Order Fulfillment Handover Card */}
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-[18px] font-bold text-[#252925]">
+                <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
                   Order Fulfillment Handover
                 </h3>
                 <span className={`px-2.5 py-0.5 rounded-[4px] text-[12px] font-medium ${
@@ -346,12 +346,12 @@ export default function SalesOrdersPage() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-3 pt-1">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={handleSendFulfillment}
                   disabled={!createdOrder || fulfillmentSent}
-                  className={`px-3.5 py-1.5 rounded-[6px] text-[13px] font-medium flex items-center gap-1.5 transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-[6px] text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors ${
                     createdOrder && !fulfillmentSent
                       ? 'bg-[#2a5d34] text-white hover:bg-[#224b2a] cursor-pointer'
                       : 'bg-white border border-[#d1d6cd] text-[#828c6f] cursor-not-allowed'
@@ -368,7 +368,7 @@ export default function SalesOrdersPage() {
           </div>
 
           {/* Right Column: Cancellation / Refund */}
-          <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
+          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5">
             <div className="flex items-center justify-between">
               <h3 className="text-[18px] font-bold text-[#252925]">
                 Cancellation / Refund
@@ -510,9 +510,9 @@ export default function SalesOrdersPage() {
         </div>
 
         {/* Bottom Full-Width Card: SO-002 Acknowledged */}
-        <div className="bg-[#e5ede1] border border-[#2a5d34] rounded-[8px] p-4 flex items-center justify-between">
+        <div className="bg-[#e5ede1] border border-[#2a5d34] rounded-[8px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
-            <div className="text-[15px] font-bold text-[#2a5d34]">
+            <div className="text-[14px] sm:text-[15px] font-bold text-[#2a5d34]">
               SO-002 · Confirmed → Packing
             </div>
             <div className="text-[12px] text-[#252925]">
@@ -523,8 +523,8 @@ export default function SalesOrdersPage() {
             </div>
           </div>
 
-          <div>
-            <span className="px-3.5 py-1.5 bg-[#2a5d34] text-white rounded-[6px] text-[12px] font-semibold">
+          <div className="shrink-0">
+            <span className="px-3.5 py-1.5 bg-[#2a5d34] text-white rounded-[6px] text-[12px] font-semibold inline-block">
               Acknowledged
             </span>
           </div>

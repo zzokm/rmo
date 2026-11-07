@@ -60,7 +60,7 @@ export function DashboardFilters({
 
   return (
     <div ref={containerRef} className="w-full flex flex-col gap-1.5 relative">
-      <div className="grid grid-cols-4 gap-4 w-full">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full">
         {/* Date Range */}
         <div className="flex flex-col gap-1 relative">
           <label className="text-[13px] font-medium text-[#252925]">

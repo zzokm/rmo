@@ -195,11 +195,11 @@ export default function QuotationsPage() {
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
       <Header breadcrumb="Quotations / QUO-001" searchPlaceholder="Search records..." />
 
-      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-3.5">
+      <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-3.5">
         {/* Title Row */}
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-[28px] font-bold text-[#2a5d34] leading-tight">
+            <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">
               Quotation Management
             </h1>
             <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[13px] font-medium">
@@ -212,7 +212,7 @@ export default function QuotationsPage() {
         </div>
 
         {/* Top 4 Fields Grid */}
-        <div className="grid grid-cols-4 gap-4 w-full">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full">
           <div>
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Quotation ID
@@ -271,8 +271,8 @@ export default function QuotationsPage() {
         </div>
 
         {/* Row 2: Customer / Price List / Discount */}
-        <div className="grid grid-cols-12 gap-4 w-full">
-          <div className="col-span-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 w-full">
+          <div>
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Customer / Tier
             </label>
@@ -284,7 +284,7 @@ export default function QuotationsPage() {
             />
           </div>
 
-          <div className="col-span-4">
+          <div>
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Approved price list
             </label>
@@ -296,7 +296,7 @@ export default function QuotationsPage() {
             />
           </div>
 
-          <div className="col-span-4">
+          <div>
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Requested Discount
             </label>
@@ -351,7 +351,7 @@ export default function QuotationsPage() {
         </div>
 
         {/* Notice line */}
-        <div className="flex items-center justify-between text-[12px] text-[#656665] pt-0.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[12px] text-[#656665] pt-0.5">
           <span>
             {isPromoEligible
               ? 'Trade pricing applied · Promotional threshold met ($2,500+ spend).'
@@ -360,13 +360,14 @@ export default function QuotationsPage() {
           <span>Oct 30, 2026</span>
         </div>
 
-        {/* Main Split: Left 8 cols, Right 4 cols */}
-        <div className="grid grid-cols-12 gap-4 w-full items-start">
+        {/* Main Split: Left 8 cols, Right 4 cols on desktop; stacked on mobile */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start min-w-0">
           {/* Left: Table & Alert Box & Policy */}
-          <div className="col-span-8 space-y-3.5">
+          <div className="col-span-1 lg:col-span-8 space-y-3.5 min-w-0 w-full">
             {/* Items Table */}
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
-              <table className="w-full text-left text-[13px]">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden min-w-0">
+              <div className="overflow-x-auto w-full">
+                <table className="w-full min-w-[560px] text-left text-[13px]">
                 <thead>
                   <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[38px]">
                     <th className="px-4 font-medium">Product</th>
@@ -415,6 +416,7 @@ export default function QuotationsPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
             {/* SCM Alert Box */}
@@ -461,7 +463,7 @@ export default function QuotationsPage() {
           </div>
 
           {/* Right: Quotation Summary Card */}
-          <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
+          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5 min-w-0 w-full">
             <h3 className="text-[18px] font-bold text-[#252925]">
               Quotation Summary
             </h3>
@@ -515,8 +517,8 @@ export default function QuotationsPage() {
         </div>
 
         {/* Bottom Button Bar */}
-        <div className="flex items-center justify-between pt-2">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setOpenCatalogMenu(true)}
@@ -571,7 +573,7 @@ export default function QuotationsPage() {
           <button
             type="button"
             onClick={handleSendQuotation}
-            className="px-5 py-1.5 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer"
+            className="px-5 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer self-start sm:self-auto shadow-sm"
           >
             Send Quotation
           </button>

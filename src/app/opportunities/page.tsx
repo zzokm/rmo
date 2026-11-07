@@ -110,11 +110,11 @@ export default function OpportunitiesPage() {
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
       <Header breadcrumb="Workspace / Opportunities" searchPlaceholder="Search opportunities by ID, customer or value…" />
 
-      <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-4">
+      <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
         {/* Title & View Toggle */}
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
           <div>
-            <h1 className="text-[28px] font-bold text-[#2a5d34] leading-tight">
+            <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">
               Opportunities
             </h1>
             <p className="text-[12px] text-[#656665] mt-0.5">
@@ -122,7 +122,7 @@ export default function OpportunitiesPage() {
             </p>
           </div>
 
-          <div className="flex items-center bg-[#f4f5f4] rounded-[6px] p-0.5 border border-[#d1d6cd]">
+          <div className="flex items-center bg-[#f4f5f4] rounded-[6px] p-0.5 border border-[#d1d6cd] self-start sm:self-auto">
             <button
               onClick={() => setViewMode('Kanban')}
               className={`px-3 py-1 rounded-[4px] text-[13px] font-medium transition-colors cursor-pointer ${
@@ -148,18 +148,19 @@ export default function OpportunitiesPage() {
 
         {/* View Mode: Kanban vs List */}
         {viewMode === 'Kanban' ? (
-          /* Kanban Board (6 columns) with Drag and Drop */
-          <div className="grid grid-cols-6 gap-3.5 w-full items-start">
-            {stages.map(({ stage, isPrimary }) => {
-              const oppsInStage = opportunities.filter((o) => o.stage === stage);
+          /* Kanban Board (6 columns) with Drag and Drop - Horizontally scrollable on mobile */
+          <div className="overflow-x-auto pb-4 -mx-3 sm:mx-0 px-3 sm:px-0">
+            <div className="flex lg:grid lg:grid-cols-6 gap-3.5 min-w-[1100px] lg:min-w-0 items-start">
+              {stages.map(({ stage, isPrimary }) => {
+                const oppsInStage = opportunities.filter((o) => o.stage === stage);
 
-              return (
-                <div
-                  key={stage}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => handleDropOnColumn(stage)}
-                  className="bg-[#e1e3de]/40 rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col min-h-[250px] transition-colors hover:bg-[#e1e3de]/60"
-                >
+                return (
+                  <div
+                    key={stage}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => handleDropOnColumn(stage)}
+                    className="w-[260px] lg:w-auto shrink-0 lg:shrink bg-[#e1e3de]/40 rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col min-h-[250px] transition-colors hover:bg-[#e1e3de]/60"
+                  >
                   {/* Column Header */}
                   <div
                     className={`h-[36px] px-3 flex items-center justify-between text-[13px] font-medium text-white select-none ${
@@ -273,12 +274,13 @@ export default function OpportunitiesPage() {
                 </div>
               );
             })}
+            </div>
           </div>
         ) : (
           /* List View */
           <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden space-y-3 p-4">
             <div className="flex items-center justify-between">
-              <div className="relative w-72">
+              <div className="relative w-full max-w-xs">
                 <Search className="w-4 h-4 text-[#252925] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -288,57 +290,59 @@ export default function OpportunitiesPage() {
                   className="w-full h-[36px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] pl-9 pr-3 text-[13px] outline-none focus:border-[#2a5d34]"
                 />
               </div>
-              <span className="text-[12px] text-[#656665]">
+              <span className="text-[12px] text-[#656665] hidden sm:inline">
                 {filteredOpportunities.length} opportunities found
               </span>
             </div>
 
-            <table className="w-full text-left text-[13px]">
-              <thead>
-                <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
-                  <th className="px-4 font-medium">ID</th>
-                  <th className="px-4 font-medium">Customer</th>
-                  <th className="px-4 font-medium">Tier</th>
-                  <th className="px-4 font-medium">Stage</th>
-                  <th className="px-4 font-medium">Amount</th>
-                  <th className="px-4 font-medium">Rep</th>
-                  <th className="px-4 font-medium">Close Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                {filteredOpportunities.map((opp) => (
-                  <tr
-                    key={opp.id}
-                    onClick={() => {
-                      setSelectedOppId(opp.id);
-                      setViewMode('Kanban');
-                    }}
-                    className={`h-[40px] cursor-pointer hover:bg-[#f4f5f4] transition-colors ${
-                      selectedOppId === opp.id ? 'bg-[#e5ede1]/60 font-semibold' : ''
-                    }`}
-                  >
-                    <td className="px-4 font-medium">{opp.id}</td>
-                    <td className="px-4">{opp.customerName}</td>
-                    <td className="px-4">{opp.tier}</td>
-                    <td className="px-4 font-medium text-[#2a5d34]">{opp.stage}</td>
-                    <td className="px-4 font-bold">${opp.amount.toLocaleString()}</td>
-                    <td className="px-4">{opp.assignedRep}</td>
-                    <td className="px-4 text-[#656665]">{opp.expectedCloseDate}</td>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[650px] text-left text-[13px]">
+                <thead>
+                  <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                    <th className="px-4 font-medium">ID</th>
+                    <th className="px-4 font-medium">Customer</th>
+                    <th className="px-4 font-medium">Tier</th>
+                    <th className="px-4 font-medium">Stage</th>
+                    <th className="px-4 font-medium">Amount</th>
+                    <th className="px-4 font-medium">Rep</th>
+                    <th className="px-4 font-medium">Close Date</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                  {filteredOpportunities.map((opp) => (
+                    <tr
+                      key={opp.id}
+                      onClick={() => {
+                        setSelectedOppId(opp.id);
+                        setViewMode('Kanban');
+                      }}
+                      className={`h-[40px] cursor-pointer hover:bg-[#f4f5f4] transition-colors ${
+                        selectedOppId === opp.id ? 'bg-[#e5ede1]/60 font-semibold' : ''
+                      }`}
+                    >
+                      <td className="px-4 font-medium">{opp.id}</td>
+                      <td className="px-4">{opp.customerName}</td>
+                      <td className="px-4">{opp.tier}</td>
+                      <td className="px-4 font-medium text-[#2a5d34]">{opp.stage}</td>
+                      <td className="px-4 font-bold">${opp.amount.toLocaleString()}</td>
+                      <td className="px-4">{opp.assignedRep}</td>
+                      <td className="px-4 text-[#656665]">{opp.expectedCloseDate}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
         {/* Opportunity Details Panel */}
-        <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-4 shadow-xs">
+        <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-4 shadow-xs">
           <h2 className="text-[18px] font-bold text-[#252925]">
             Opportunity Details — {selectedOppId}
           </h2>
 
           {/* Form row 1: 4 fields */}
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className="block text-[13px] font-medium text-[#252925] mb-1">
                 Linked Lead
@@ -392,8 +396,8 @@ export default function OpportunitiesPage() {
           </div>
 
           {/* Form row 2: Requested Stage & Reason */}
-          <div className="grid grid-cols-12 gap-4 items-end">
-            <div className="col-span-3">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
+            <div className="col-span-12 sm:col-span-4 lg:col-span-3">
               <label className="block text-[13px] font-medium text-[#252925] mb-1">
                 Requested Stage
               </label>
@@ -414,7 +418,7 @@ export default function OpportunitiesPage() {
               </div>
             </div>
 
-            <div className="col-span-2">
+            <div className="col-span-12 sm:col-span-3 lg:col-span-2">
               <button
                 type="button"
                 onClick={handleUpdateStage}
@@ -424,7 +428,7 @@ export default function OpportunitiesPage() {
               </button>
             </div>
 
-            <div className="col-span-7">
+            <div className="col-span-12 sm:col-span-5 lg:col-span-7">
               <label className="block text-[13px] font-medium text-[#252925] mb-1">
                 Closed Lost reason (required when selected)
               </label>
