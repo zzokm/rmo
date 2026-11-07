@@ -1,6 +1,17 @@
 'use client';
 
 import React from 'react';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+  PieChart,
+  Pie,
+} from 'recharts';
 
 interface ProductBranchChartsProps {
   branch?: string;
@@ -12,47 +23,95 @@ export function ProductBranchCharts({
   branch = 'All branches',
   productLine = 'All product lines',
 }: ProductBranchChartsProps) {
-  // Dynamic bar values
-  const apparelHeight = productLine === 'All product lines' || productLine === 'Apparel' ? 'h-[120px]' : 'h-[60px] opacity-40';
-  const footwearHeight = productLine === 'All product lines' || productLine === 'Footwear' ? 'h-[92px]' : 'h-[46px] opacity-40';
-  const equipmentHeight = productLine === 'All product lines' || productLine === 'Equipment' ? 'h-[66px]' : 'h-[33px] opacity-40';
+  // 1. Data for Sales by Product
+  const productData = [
+    { name: 'Apparel', value: 58.4, color: '#2a5d34', fullLabel: '$58.4k', units: '340 units' },
+    { name: 'Footwear', value: 42.0, color: '#828c6f', fullLabel: '$42.0k', units: '210 units' },
+    { name: 'Equipment', value: 28.0, color: '#d9c3a6', fullLabel: '$28.0k', units: '180 units' },
+  ];
 
-  // Branch highlights
+  // 2. Data for Sales by Branch
+  const branchData = [
+    { name: 'Denver', value: 54.0, percent: '42%', color: '#2a5d34', label: '$54.0k' },
+    { name: 'Boulder', value: 41.4, percent: '32%', color: '#828c6f', label: '$41.4k' },
+    { name: 'Aspen', value: 33.0, percent: '26%', color: '#d9c3a6', label: '$33.0k' },
+  ];
+
   const isDenver = branch === 'All branches' || branch === 'Denver';
   const isBoulder = branch === 'All branches' || branch === 'Boulder';
   const isAspen = branch === 'All branches' || branch === 'Aspen';
 
+  const CustomBarTooltip = ({ active, payload }: any) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      return (
+        <div className="bg-white border border-[#d1d6cd] px-3 py-2 rounded-[6px] shadow-sm text-[12px] z-50">
+          <div className="font-bold text-[#252925]">{data.name}</div>
+          <div className="text-[#2a5d34] font-semibold">{data.fullLabel}</div>
+          <div className="text-[#656665] text-[11px]">{data.units}</div>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  const CustomPieTooltip = ({ active, payload }: any) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      return (
+        <div className="bg-white border border-[#d1d6cd] px-3 py-2 rounded-[6px] shadow-sm text-[12px] z-50">
+          <div className="font-bold text-[#252925]">{data.name} Branch</div>
+          <div className="text-[#2a5d34] font-semibold">
+            {data.label} ({data.percent})
+          </div>
+        </div>
+      );
+    }
+    return null;
+  };
+
   return (
     <div className="grid grid-cols-3 gap-4 w-full h-[270px]">
-      {/* 1. Sales by Product */}
+      {/* 1. Sales by Product (Interactive Recharts BarChart) */}
       <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
         <h3 className="text-[18px] font-bold text-[#252925]">
           Sales by Product
         </h3>
 
-        {/* 3 Vertical Bars */}
-        <div className="flex items-end justify-center gap-7 h-[148px] pt-4">
-          {/* Apparel */}
-          <div className="flex flex-col items-center">
-            <span className="text-[12px] font-bold text-[#252925] mb-1.5">$58.4k</span>
-            <div className={`w-[36px] bg-[#2a5d34] rounded-[8px] transition-all duration-300 ${apparelHeight}`} />
-          </div>
+        {/* Recharts Bar Container */}
+        <div className="w-full h-[148px] pt-2 relative">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={productData} margin={{ top: 15, right: 10, left: 10, bottom: 0 }}>
+              <XAxis dataKey="name" hide />
+              <YAxis hide domain={[0, 70]} />
+              <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'transparent' }} />
+              <Bar dataKey="value" radius={[8, 8, 0, 0]} barSize={36}>
+                {productData.map((entry) => {
+                  const isDimmed =
+                    productLine !== 'All product lines' && productLine !== entry.name;
+                  return (
+                    <Cell
+                      key={entry.name}
+                      fill={entry.color}
+                      opacity={isDimmed ? 0.35 : 1}
+                      className="transition-all duration-300"
+                    />
+                  );
+                })}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
 
-          {/* Footwear */}
-          <div className="flex flex-col items-center">
-            <span className="text-[12px] font-bold text-[#252925] mb-1.5">$42.0k</span>
-            <div className={`w-[36px] bg-[#828c6f] rounded-[8px] transition-all duration-300 ${footwearHeight}`} />
-          </div>
-
-          {/* Equipment */}
-          <div className="flex flex-col items-center">
-            <span className="text-[12px] font-bold text-[#252925] mb-1.5">$28.0k</span>
-            <div className={`w-[36px] bg-[#d9c3a6] rounded-[8px] transition-all duration-300 ${equipmentHeight}`} />
+          {/* Top text values overlay matching Figma positions */}
+          <div className="absolute top-0 left-0 w-full flex justify-around pointer-events-none px-4">
+            <span className="text-[12px] font-bold text-[#252925] w-[36px] text-center">$58.4k</span>
+            <span className="text-[12px] font-bold text-[#252925] w-[36px] text-center">$42.0k</span>
+            <span className="text-[12px] font-bold text-[#252925] w-[36px] text-center">$28.0k</span>
           </div>
         </div>
 
         {/* Legend */}
-        <div className="flex items-center justify-center gap-4 text-[12px] text-[#252925] pt-2">
+        <div className="flex items-center justify-center gap-4 text-[12px] text-[#252925] pt-2 border-t border-[#f4f5f4]">
           <div className={`flex items-center gap-1.5 ${productLine === 'Apparel' ? 'font-bold' : ''}`}>
             <span className="w-2.5 h-2.5 rounded-full bg-[#2a5d34]" />
             <span>Apparel</span>
@@ -68,59 +127,52 @@ export function ProductBranchCharts({
         </div>
       </div>
 
-      {/* 2. Sales by Branch */}
+      {/* 2. Sales by Branch (Interactive Recharts PieChart Donut) */}
       <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
         <h3 className="text-[18px] font-bold text-[#252925]">
           Sales by Branch
         </h3>
 
         {/* Donut Chart + Center Total */}
-        <div className="flex items-center justify-center gap-6 h-[148px]">
-          <div className="relative w-[130px] h-[130px] flex items-center justify-center">
-            {/* SVG Donut */}
-            <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-              {/* Aspen - sand (26%) */}
-              <circle
-                cx="50"
-                cy="50"
-                r="38"
-                fill="none"
-                stroke="#d9c3a6"
-                strokeWidth="16"
-                strokeDasharray="238.7"
-                strokeDashoffset="0"
-                className={`transition-opacity duration-300 ${isAspen ? 'opacity-100' : 'opacity-20'}`}
-              />
-              {/* Boulder - sage (32%) */}
-              <circle
-                cx="50"
-                cy="50"
-                r="38"
-                fill="none"
-                stroke="#828c6f"
-                strokeWidth="16"
-                strokeDasharray="238.7"
-                strokeDashoffset="62"
-                className={`transition-opacity duration-300 ${isBoulder ? 'opacity-100' : 'opacity-20'}`}
-              />
-              {/* Denver - dark green (42%) */}
-              <circle
-                cx="50"
-                cy="50"
-                r="38"
-                fill="none"
-                stroke="#2a5d34"
-                strokeWidth="16"
-                strokeDasharray="238.7"
-                strokeDashoffset="138"
-                className={`transition-opacity duration-300 ${isDenver ? 'opacity-100' : 'opacity-20'}`}
-              />
-            </svg>
+        <div className="flex items-center justify-center gap-4 h-[148px]">
+          <div className="relative w-[130px] h-[130px] flex items-center justify-center shrink-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Tooltip content={<CustomPieTooltip />} />
+                <Pie
+                  data={branchData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={36}
+                  outerRadius={56}
+                  paddingAngle={2}
+                  dataKey="value"
+                  startAngle={90}
+                  endAngle={-270}
+                >
+                  {branchData.map((entry) => {
+                    let isDim = false;
+                    if (branch === 'Denver' && entry.name !== 'Denver') isDim = true;
+                    if (branch === 'Boulder' && entry.name !== 'Boulder') isDim = true;
+                    if (branch === 'Aspen' && entry.name !== 'Aspen') isDim = true;
 
-            {/* Labels overlay around donut */}
-            <span className={`absolute left-[-4px] top-[32px] text-[11px] font-bold text-[#252925] ${isBoulder ? 'opacity-100' : 'opacity-30'}`}>$41.4k</span>
-            <span className={`absolute right-[-4px] top-[32px] text-[11px] font-bold text-[#252925] ${isAspen ? 'opacity-100' : 'opacity-30'}`}>$33.0k</span>
-            <span className={`absolute bottom-[-2px] text-[11px] font-bold text-[#252925] ${isDenver ? 'opacity-100' : 'opacity-30'}`}>$54.0k</span>
+                    return (
+                      <Cell
+                        key={entry.name}
+                        fill={entry.color}
+                        opacity={isDim ? 0.25 : 1}
+                        className="transition-opacity duration-300 outline-none"
+                      />
+                    );
+                  })}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+
+            {/* Labels overlay around donut matching Figma placement */}
+            <span className={`absolute left-[-2px] top-[32px] text-[11px] font-bold text-[#252925] pointer-events-none ${isBoulder ? 'opacity-100' : 'opacity-30'}`}>$41.4k</span>
+            <span className={`absolute right-[-2px] top-[32px] text-[11px] font-bold text-[#252925] pointer-events-none ${isAspen ? 'opacity-100' : 'opacity-30'}`}>$33.0k</span>
+            <span className={`absolute bottom-[-2px] text-[11px] font-bold text-[#252925] pointer-events-none ${isDenver ? 'opacity-100' : 'opacity-30'}`}>$54.0k</span>
           </div>
 
           {/* Right Labels */}
@@ -141,7 +193,7 @@ export function ProductBranchCharts({
         </div>
 
         {/* Total revenue footnote */}
-        <div className="text-center text-[12px] text-[#656665] pt-2">
+        <div className="text-center text-[12px] text-[#656665] pt-2 border-t border-[#f4f5f4]">
           Total: $128,400 across 3 locations
         </div>
       </div>
@@ -155,8 +207,8 @@ export function ProductBranchCharts({
         {/* 4 Horizontal Stacked Bars */}
         <div className="space-y-2.5 py-1">
           {/* New */}
-          <div>
-            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5">
+          <div className="group cursor-pointer">
+            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5 group-hover:font-semibold">
               <span>New</span>
               <span>$36.0k (15%)</span>
             </div>
@@ -166,8 +218,8 @@ export function ProductBranchCharts({
           </div>
 
           {/* Qualified */}
-          <div>
-            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5">
+          <div className="group cursor-pointer">
+            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5 group-hover:font-semibold">
               <span>Qualified</span>
               <span>$52.0k (21%)</span>
             </div>
@@ -177,8 +229,8 @@ export function ProductBranchCharts({
           </div>
 
           {/* Proposal */}
-          <div>
-            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5">
+          <div className="group cursor-pointer">
+            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5 group-hover:font-semibold">
               <span>Proposal</span>
               <span>$67.7k (28%)</span>
             </div>
@@ -188,8 +240,8 @@ export function ProductBranchCharts({
           </div>
 
           {/* Negotiation */}
-          <div>
-            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5">
+          <div className="group cursor-pointer">
+            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5 group-hover:font-semibold">
               <span>Negotiation</span>
               <span>$90.3k (36%)</span>
             </div>

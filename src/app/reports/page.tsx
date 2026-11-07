@@ -4,7 +4,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
 import { useToast } from '@/components/ui/Toast';
-import { Download, Filter, ChevronDown, Calendar, Check } from 'lucide-react';
+import { Download, Filter, ChevronDown, Calendar, Check, FileDown } from 'lucide-react';
+import { exportScmDemandForecast } from '@/lib/export-scm';
 
 export default function ReportsPage() {
   const { auth } = useRmoData();
@@ -45,8 +46,9 @@ export default function ReportsPage() {
   };
 
   const handleExportScm = () => {
+    const count = exportScmDemandForecast({ filename: 'SCM_Demand_Forecast_Nov_Dec_2026.csv' });
     toast('Payload Exported', {
-      message: 'SCM demand forecast payload synchronized successfully.',
+      message: `Downloaded SCM_Demand_Forecast_Nov_Dec_2026.csv (${count} SKU projections synchronized).`,
       type: 'success',
     });
   };

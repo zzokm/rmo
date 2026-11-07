@@ -7,7 +7,7 @@ import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
 import { saveStoredQuotation } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, AlertTriangle, Plus, Check, Trash2, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, AlertTriangle, Plus, Check, Trash2, CheckCircle2, Download } from 'lucide-react';
 import { QuotationLineItem } from '@/types';
 
 export default function QuotationsPage() {
@@ -140,6 +140,36 @@ export default function QuotationsPage() {
     saveStoredQuotation(updated);
     toast('Quotation Saved', {
       message: `QUO-001 draft saved with total $${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}.`,
+      type: 'success',
+    });
+  };
+
+  const handleExportQuote = () => {
+    const csvContent = [
+      'Quotation ID,Customer,Tier,Status,Valid Until',
+      'QUO-001,Summit Adventures,Trade,Draft,Nov 30 2026',
+      '',
+      'Line Items:',
+      'SKU,Product Name,Quantity,Unit Price,Discount %,Line Total',
+      ...lineItems.map(
+        (i) => `${i.sku},"${i.productName}",${i.quantity},${i.unitPrice},${discountPercentVal}%,${i.lineTotal}`
+      ),
+      '',
+      `Subtotal Gross,$${subtotalGross.toFixed(2)}`,
+      `Discount (${discountPercentVal}%),-$${discountAmount.toFixed(2)}`,
+      `Final Total,$${finalTotal.toFixed(2)}`,
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Quotation_QUO_001_Rev2.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+
+    toast('Quotation Exported', {
+      message: 'Downloaded Quotation_QUO_001_Rev2.csv with all line items and terms.',
       type: 'success',
     });
   };
@@ -520,6 +550,14 @@ export default function QuotationsPage() {
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
             >
               Calculate Total
+            </button>
+            <button
+              type="button"
+              onClick={handleExportQuote}
+              className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer flex items-center gap-1"
+            >
+              <Download className="w-3.5 h-3.5 text-[#2a5d34]" />
+              <span>Export CSV</span>
             </button>
             <button
               type="button"

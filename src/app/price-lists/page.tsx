@@ -3,10 +3,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
-import { Search, ChevronDown, Info, Check } from 'lucide-react';
+import { useToast } from '@/components/ui/Toast';
+import { Search, ChevronDown, Info, Check, Download } from 'lucide-react';
 
 export default function PriceListsPage() {
   const { products, promoRules } = useRmoData();
+  const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'Approved Prices' | 'Promotional Rules'>('Approved Prices');
   const [searchVal, setSearchVal] = useState('');
@@ -35,6 +37,28 @@ export default function PriceListsPage() {
   const tiers = ['Trade', 'Retail', 'Wholesale'];
   const channels = ['Approved List', 'Direct Sales', 'E-Commerce'];
   const categories = ['All categories', 'Apparel', 'Footwear', 'Equipment'];
+  const handleExportPrices = () => {
+    const csvContent = [
+      'SKU,Product Name,Category,Base Price,Trade Price,Effective Dates,Status',
+      ...filteredProducts.map(
+        (p) =>
+          `${p.sku},"${p.name}",${p.category},${p.basePrice},${p.tradePrice || p.basePrice * 0.85},"Oct 1 2026 - Dec 31 2026",Approved`
+      ),
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Approved_Price_List_${customerTier}_2026.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+
+    toast('Price List Exported', {
+      message: `Downloaded Approved_Price_List_${customerTier}_2026.csv (${filteredProducts.length} items).`,
+      type: 'success',
+    });
+  };
 
   // Filter products
   const filteredProducts = products.filter((prod) => {
@@ -226,9 +250,19 @@ export default function PriceListsPage() {
               <span className="text-[14px] font-bold text-[#252925]">
                 Approved Price List
               </span>
-              <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal">
-                Marketing-sourced · Retrieved by S&RO
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportPrices}
+                  className="px-2.5 py-0.5 bg-white hover:bg-[#f4f5f4] border border-[#d1d6cd] rounded-[4px] text-[12px] font-medium text-[#252925] flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Download className="w-3 h-3 text-[#2a5d34]" />
+                  <span>Export CSV</span>
+                </button>
+                <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal">
+                  Marketing-sourced · Retrieved by S&RO
+                </span>
+              </div>
             </div>
 
             <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">

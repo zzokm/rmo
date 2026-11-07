@@ -6,7 +6,7 @@ import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
 import { addLead, updateLead } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown, Check, X, UserPlus, Sparkles, AlertCircle } from 'lucide-react';
 import { Lead } from '@/types';
 
 export default function LeadsPage() {
@@ -19,24 +19,26 @@ export default function LeadsPage() {
   const [selectedOwner, setSelectedOwner] = useState('All representatives');
   const [selectedLeadId, setSelectedLeadId] = useState('LEAD-001');
 
+  // Modals state
+  const [isNewLeadModalOpen, setIsNewLeadModalOpen] = useState(false);
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [selectedAssignRep, setSelectedAssignRep] = useState('Alex Morgan');
+  const [assignmentNote, setAssignmentNote] = useState('Customer requirements match regional expertise.');
+
   // Dropdown menus
   const [openSourceMenu, setOpenSourceMenu] = useState(false);
   const [openOwnerMenu, setOpenOwnerMenu] = useState(false);
-  const [openFormSourceMenu, setOpenFormSourceMenu] = useState(false);
-  const [openAssignMenu, setOpenAssignMenu] = useState(false);
 
-  // Capture form state matching Figma
-  const [leadName, setLeadName] = useState('Nora Patel');
-  const [contactInfo, setContactInfo] = useState('nora.patel@');
-  const [leadSource, setLeadSource] = useState('Web enquiry');
-  const [sourceRef, setSourceRef] = useState('WEB-2026-1030');
-  const [initialInterest, setInitialInterest] = useState('Winter team equipment');
-  const [estValue, setEstValue] = useState('$3,600');
+  // New Lead Modal Form State
+  const [modalLeadName, setModalLeadName] = useState('Nora Patel');
+  const [modalContactInfo, setModalContactInfo] = useState('nora.patel@rmo.com');
+  const [modalLeadSource, setModalLeadSource] = useState('Web enquiry');
+  const [modalSourceRef, setModalSourceRef] = useState('WEB-2026-1035');
+  const [modalInitialInterest, setModalInitialInterest] = useState('Winter team equipment');
+  const [modalEstValue, setModalEstValue] = useState('$3,600');
 
   const sourceDropdownRef = useRef<HTMLDivElement>(null);
   const ownerDropdownRef = useRef<HTMLDivElement>(null);
-  const formSourceRef = useRef<HTMLDivElement>(null);
-  const assignRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -46,12 +48,6 @@ export default function LeadsPage() {
       if (ownerDropdownRef.current && !ownerDropdownRef.current.contains(e.target as Node)) {
         setOpenOwnerMenu(false);
       }
-      if (formSourceRef.current && !formSourceRef.current.contains(e.target as Node)) {
-        setOpenFormSourceMenu(false);
-      }
-      if (assignRef.current && !assignRef.current.contains(e.target as Node)) {
-        setOpenAssignMenu(false);
-      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -59,7 +55,11 @@ export default function LeadsPage() {
 
   const sources = ['All approved sources', 'Web enquiry', 'Referral', 'Event', 'Partner', 'Direct'];
   const owners = ['All representatives', 'Alex Morgan', 'Jordan Lee', 'Sam Reyes', 'Unassigned'];
-  const reps = ['Alex Morgan', 'Jordan Lee', 'Sam Reyes'];
+  const reps = [
+    { name: 'Alex Morgan', branch: 'Denver HQ', leadsCount: 6 },
+    { name: 'Jordan Lee', branch: 'Boulder Outpost', leadsCount: 4 },
+    { name: 'Sam Reyes', branch: 'Aspen Hub', leadsCount: 3 },
+  ];
 
   // Filtered Leads
   const filteredLeads = leads.filter((lead) => {
@@ -79,7 +79,7 @@ export default function LeadsPage() {
 
   const selectedLead = leads.find((l) => l.id === selectedLeadId) || leads[0];
 
-  const isValidContact = contactInfo.includes('@') && contactInfo.split('@')[1]?.length >= 2;
+  const isValidContact = modalContactInfo.includes('@') && modalContactInfo.split('@')[1]?.length >= 2;
 
   const handleCreateLead = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,17 +92,17 @@ export default function LeadsPage() {
     }
 
     const nextId = `LEAD-${String(leads.length + 1).padStart(3, '0')}`;
-    const numericVal = parseFloat(estValue.replace('$', '').replace(',', '')) || 3600;
+    const numericVal = parseFloat(modalEstValue.replace('$', '').replace(',', '')) || 3600;
 
     const newLead: Lead = {
       id: nextId,
-      name: leadName,
-      email: contactInfo,
-      source: (leadSource as any) || 'Web enquiry',
-      sourceRef,
+      name: modalLeadName,
+      email: modalContactInfo,
+      source: (modalLeadSource as any) || 'Web enquiry',
+      sourceRef: modalSourceRef,
       assignedTo: 'Unassigned',
       assignedStatus: 'Active',
-      customerNeed: initialInterest,
+      customerNeed: modalInitialInterest,
       estimatedValue: numericVal,
       capturedAt: 'Just now (auto)',
       status: 'New',
@@ -117,14 +117,15 @@ export default function LeadsPage() {
 
     addLead(newLead);
     setSelectedLeadId(nextId);
+    setIsNewLeadModalOpen(false);
 
     toast('Lead Created', {
-      message: `${nextId} recorded successfully as New.`,
+      message: `${nextId} (${modalLeadName}) recorded successfully as New.`,
       type: 'success',
     });
   };
 
-  const handleReassign = (repName: string) => {
+  const handleConfirmReassign = () => {
     if (!selectedLead) return;
     const now = new Date();
     const timeStr = `${now.getDate()} Oct ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -133,42 +134,46 @@ export default function LeadsPage() {
       ...(selectedLead.timeline || []),
       {
         date: timeStr,
-        action: `Assigned to ${repName} · ${auth?.name || 'MGR-001'}`,
+        action: `Assigned to ${selectedAssignRep} · ${auth?.name || 'MGR-001'} (${assignmentNote})`,
         actor: auth?.name || 'MGR-001',
       },
     ];
 
     updateLead(selectedLead.id, {
-      assignedTo: repName,
+      assignedTo: selectedAssignRep,
       status: selectedLead.status === 'New' ? 'Assigned' : selectedLead.status,
       timeline: updatedTimeline,
     });
 
-    setOpenAssignMenu(false);
+    setIsAssignModalOpen(false);
     toast('Lead Assigned', {
-      message: `${selectedLead.id} assigned to ${repName}.`,
+      message: `${selectedLead.id} assigned to ${selectedAssignRep}. Workload updated.`,
       type: 'success',
     });
   };
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
-      <Header breadcrumb="Workspace / Leads" searchPlaceholder="Search records..." />
+      <Header breadcrumb="Workspace / Leads" searchPlaceholder="Search leads by name, email, or need…" />
 
       <main className="w-[1144px] max-w-[1144px] mx-auto px-5 py-4 space-y-3.5">
         {/* Title & Action Row */}
         <div className="flex items-center justify-between pt-1">
-          <h1 className="text-[28px] font-bold text-[#2a5d34] leading-tight">
-            Leads
-          </h1>
+          <div>
+            <h1 className="text-[28px] font-bold text-[#2a5d34] leading-tight">
+              Leads
+            </h1>
+            <p className="text-[12px] text-[#656665] mt-0.5">
+              Approved commercial inbound and partner inquiries.
+            </p>
+          </div>
+
           <button
-            onClick={() => {
-              setContactInfo('nora.patel@rmo.com');
-              toast('Prefilled Valid Email', { message: 'Ready to submit.' });
-            }}
-            className="px-4 py-1.5 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer"
+            onClick={() => setIsNewLeadModalOpen(true)}
+            className="px-4 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
           >
-            + New Lead
+            <UserPlus className="w-4 h-4" />
+            <span>+ New Lead</span>
           </button>
         </div>
 
@@ -279,10 +284,9 @@ export default function LeadsPage() {
 
         {/* Main Content Grid: 8 cols left, 4 cols right */}
         <div className="grid grid-cols-12 gap-4 w-full items-start">
-          {/* Left Column: Table + Capture Form */}
+          {/* Left Column: Expanded Table */}
           <div className="col-span-8 space-y-4">
-            {/* Lead records table card */}
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden shadow-xs">
               <div className="px-4 py-3 border-b border-[#d1d6cd] flex items-center justify-between">
                 <h3 className="text-[14px] font-medium text-[#252925]">
                   Lead records
@@ -292,15 +296,16 @@ export default function LeadsPage() {
                 </span>
               </div>
 
-              <div className="max-h-[360px] overflow-y-auto">
+              <div className="max-h-[520px] overflow-y-auto">
                 <table className="w-full text-left text-[13px]">
                   <thead className="sticky top-0 z-10">
                     <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
                       <th className="px-4 font-medium">ID</th>
+                      <th className="px-4 font-medium">Customer / Org</th>
                       <th className="px-4 font-medium">Source</th>
                       <th className="px-4 font-medium">Status</th>
                       <th className="px-4 font-medium">Owner</th>
-                      <th className="px-4 font-medium">Last Activity</th>
+                      <th className="px-4 font-medium text-right">Est. Value</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
@@ -308,34 +313,42 @@ export default function LeadsPage() {
                       const isSelected = selectedLead?.id === lead.id;
                       const statusColor =
                         lead.status === 'Converted'
-                          ? 'text-[#2a5d34] font-medium'
+                          ? 'text-[#2a5d34] font-medium bg-[#e5ede1]'
                           : lead.status === 'Qualified'
-                          ? 'text-[#2a5d34]'
+                          ? 'text-[#2a5d34] bg-[#e5ede1]/60'
                           : lead.status === 'Disqualified'
-                          ? 'text-[#a12f2f]'
-                          : 'text-[#252925]';
+                          ? 'text-[#a12f2f] bg-[#f9e9e6]'
+                          : 'text-[#252925] bg-[#e1e3de]/50';
 
                       return (
                         <tr
                           key={lead.id}
                           onClick={() => setSelectedLeadId(lead.id)}
-                          className={`h-[42px] cursor-pointer hover:bg-[#f4f5f4] transition-colors ${
-                            isSelected ? 'bg-[#e5ede1]/60 font-medium' : ''
+                          className={`h-[44px] cursor-pointer hover:bg-[#f4f5f4] transition-colors ${
+                            isSelected ? 'bg-[#e5ede1]/70 font-medium' : ''
                           }`}
                         >
                           <td className="px-4 font-medium">{lead.id}</td>
-                          <td className="px-4">{lead.source}</td>
-                          <td className={`px-4 ${statusColor}`}>{lead.status}</td>
+                          <td className="px-4">
+                            <div className="font-medium text-[#252925]">{lead.name}</div>
+                            <div className="text-[11px] text-[#656665] truncate max-w-[180px]">{lead.customerNeed}</div>
+                          </td>
+                          <td className="px-4 text-[#656665]">{lead.source}</td>
+                          <td className="px-4">
+                            <span className={`px-2 py-0.5 rounded text-[11px] ${statusColor}`}>
+                              {lead.status}
+                            </span>
+                          </td>
                           <td className="px-4">{lead.assignedTo}</td>
-                          <td className="px-4 text-[#656665]">
-                            {lead.timeline?.[lead.timeline.length - 1]?.date || lead.capturedAt}
+                          <td className="px-4 text-right font-medium text-[#2a5d34]">
+                            ${lead.estimatedValue?.toLocaleString()}
                           </td>
                         </tr>
                       );
                     })}
                     {filteredLeads.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-[#656665]">
+                        <td colSpan={6} className="px-4 py-12 text-center text-[#656665]">
                           No leads matching current filters.
                         </td>
                       </tr>
@@ -344,186 +357,31 @@ export default function LeadsPage() {
                 </table>
               </div>
             </div>
-
-            {/* Capture a new lead card */}
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5">
-              <h3 className="text-[18px] font-bold text-[#252925] mb-4">
-                Capture a new lead
-              </h3>
-
-              <form onSubmit={handleCreateLead} className="space-y-3.5">
-                <div className="grid grid-cols-2 gap-4">
-                  {/* Lead Name */}
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                      Lead Name *
-                    </label>
-                    <input
-                      type="text"
-                      value={leadName}
-                      onChange={(e) => setLeadName(e.target.value)}
-                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
-                      required
-                    />
-                  </div>
-
-                  {/* Contact Information (with validation state) */}
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                      Contact Information *
-                    </label>
-                    <input
-                      type="text"
-                      value={contactInfo}
-                      onChange={(e) => setContactInfo(e.target.value)}
-                      className={`w-full h-[38px] bg-white rounded-[8px] px-3 text-[13px] text-[#252925] outline-none border transition-colors ${
-                        !isValidContact ? 'border-[#a12f2f]' : 'border-[#d1d6cd] focus:border-[#2a5d34]'
-                      }`}
-                      placeholder="e.g. name@domain.com"
-                      required
-                    />
-                    {!isValidContact && (
-                      <span className="block text-[11px] text-[#a12f2f] mt-1">
-                        Enter a valid email address or phone number.
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  {/* Lead Source */}
-                  <div ref={formSourceRef} className="relative">
-                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                      Lead Source *
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFormSourceMenu(!openFormSourceMenu)}
-                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left"
-                    >
-                      <span>{leadSource}</span>
-                      <ChevronDown className="w-4 h-4 text-[#252925]" />
-                    </button>
-                    {openFormSourceMenu && (
-                      <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
-                        {['Web enquiry', 'Referral', 'Event', 'Partner', 'Direct'].map((s) => (
-                          <button
-                            key={s}
-                            type="button"
-                            onClick={() => {
-                              setLeadSource(s);
-                              setOpenFormSourceMenu(false);
-                            }}
-                            className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
-                              leadSource === s ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
-                            }`}
-                          >
-                            <span>{s}</span>
-                            {leadSource === s && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Source reference */}
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                      Source reference *
-                    </label>
-                    <input
-                      type="text"
-                      value={sourceRef}
-                      onChange={(e) => setSourceRef(e.target.value)}
-                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-4">
-                  {/* Initial Interest */}
-                  <div className="col-span-1">
-                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                      Initial Interest *
-                    </label>
-                    <input
-                      type="text"
-                      value={initialInterest}
-                      onChange={(e) => setInitialInterest(e.target.value)}
-                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
-                      required
-                    />
-                  </div>
-
-                  {/* Estimated value */}
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                      Estimated value *
-                    </label>
-                    <input
-                      type="text"
-                      value={estValue}
-                      onChange={(e) => setEstValue(e.target.value)}
-                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
-                      required
-                    />
-                  </div>
-
-                  {/* Captured At */}
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                      Captured At
-                    </label>
-                    <input
-                      type="text"
-                      disabled
-                      value="Auto (system time)"
-                      className="w-full h-[38px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#656665] outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Create Lead Button */}
-                <div className="pt-2 flex items-center gap-3">
-                  <button
-                    type="submit"
-                    className={`px-4 py-2 rounded-[8px] text-[13px] font-medium transition-colors ${
-                      isValidContact
-                        ? 'bg-[#2a5d34] text-white cursor-pointer hover:bg-[#224b2a]'
-                        : 'bg-[#e1e3de] text-[#828c6f] cursor-not-allowed'
-                    }`}
-                  >
-                    Create Lead
-                  </button>
-                  <span className="text-[12px] text-[#656665]">
-                    New on creation · Approved sources only
-                  </span>
-                </div>
-              </form>
-            </div>
           </div>
 
           {/* Right Column: Lead Details Card */}
-          <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-4">
+          <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-4 sticky top-20 shadow-xs">
             <div>
               <h3 className="text-[18px] font-bold text-[#252925]">
                 Lead Details
               </h3>
-              <div className="text-[14px] font-bold text-[#252925] mt-1">
-                {selectedLead?.id || 'LEAD-001'}
+              <div className="text-[14px] font-bold text-[#252925] mt-1 flex items-center justify-between">
+                <span>{selectedLead?.id || 'LEAD-001'}</span>
+                <span className="text-[12px] font-normal text-[#656665]">{selectedLead?.sourceRef}</span>
               </div>
             </div>
 
-            <div className="space-y-1.5 text-[13px] text-[#252925] leading-relaxed">
-              <div>{selectedLead?.name} · {selectedLead?.email}</div>
+            <div className="space-y-1.5 text-[13px] text-[#252925] leading-relaxed border-t border-[#f4f5f4] pt-2">
+              <div className="font-medium text-[14px] text-[#252925]">{selectedLead?.name}</div>
+              <div className="text-[#656665]">{selectedLead?.email} {selectedLead?.phone && `· ${selectedLead.phone}`}</div>
               <div>Source: {selectedLead?.source} ({selectedLead?.sourceRef})</div>
-              <div>Assigned: {selectedLead?.assignedTo} · {selectedLead?.assignedStatus || 'Active'}</div>
-              <div>Customer need: {selectedLead?.customerNeed} · Est. value ${selectedLead?.estimatedValue?.toLocaleString()}</div>
-              <div className="text-[#656665]">Captured {selectedLead?.capturedAt}</div>
+              <div>Assigned: <span className="font-semibold text-[#252925]">{selectedLead?.assignedTo}</span> · {selectedLead?.assignedStatus || 'Active'}</div>
+              <div>Customer need: {selectedLead?.customerNeed}</div>
+              <div className="text-[14px] font-bold text-[#2a5d34] pt-0.5">Est. value: ${selectedLead?.estimatedValue?.toLocaleString()}</div>
+              <div className="text-[#656665] text-[11px]">Captured {selectedLead?.capturedAt}</div>
             </div>
 
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex items-center gap-2 pt-1 border-t border-[#f4f5f4]">
               <span className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
                 selectedLead?.status === 'Converted'
                   ? 'bg-[#e5ede1] text-[#2a5d34]'
@@ -536,43 +394,23 @@ export default function LeadsPage() {
               {selectedLead?.opportunityId && (
                 <Link
                   href="/opportunities"
-                  className="text-[12px] text-[#252925] hover:underline flex items-center gap-1 font-medium"
+                  className="text-[12px] text-[#252925] hover:underline flex items-center gap-1 font-medium ml-auto"
                 >
                   Opportunity {selectedLead.opportunityId} →
                 </Link>
               )}
             </div>
 
-            {/* Assign / Reassign Button with dropdown */}
-            <div ref={assignRef} className="relative">
+            {/* Assign / Reassign Button opens dedicated Modal */}
+            <div>
               <button
                 type="button"
-                onClick={() => setOpenAssignMenu(!openAssignMenu)}
-                className="w-full h-[38px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer flex items-center justify-center gap-1"
+                onClick={() => setIsAssignModalOpen(true)}
+                className="w-full h-[38px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
               >
-                <span>Assign / Reassign</span>
-                <span className="text-[10px]">▾</span>
+                <UserPlus className="w-4 h-4" />
+                <span>Assign / Reassign Representative</span>
               </button>
-              {openAssignMenu && (
-                <div className="absolute top-[42px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
-                  <div className="px-3 py-1 text-[11px] font-bold text-[#656665] border-b border-[#d1d6cd]">
-                    Assign to Representative
-                  </div>
-                  {reps.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => handleReassign(r)}
-                      className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
-                        selectedLead?.assignedTo === r ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
-                      }`}
-                    >
-                      <span>{r}</span>
-                      {selectedLead?.assignedTo === r && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
 
             {/* Status Log */}
@@ -580,24 +418,289 @@ export default function LeadsPage() {
               <h4 className="text-[14px] font-bold text-[#252925]">
                 Status Log
               </h4>
-              <div className="space-y-1.5 text-[12px] text-[#656665]">
+              <div className="space-y-1.5 text-[12px] text-[#656665] max-h-40 overflow-y-auto pr-1">
                 {selectedLead?.timeline && selectedLead.timeline.length > 0 ? (
                   selectedLead.timeline.map((t, idx) => (
-                    <div key={idx}>
-                      {t.date} · {t.action}
+                    <div key={idx} className="border-l-2 border-[#2a5d34] pl-2 py-0.5">
+                      <div className="text-[#252925] font-medium">{t.action}</div>
+                      <div className="text-[10px] text-[#656665]">{t.date} · {t.actor}</div>
                     </div>
                   ))
                 ) : (
                   <div>26 Oct 08:30 · Captured → New · SYSTEM</div>
                 )}
               </div>
-              <div className="text-[11px] text-[#656665] pt-2">
+              <div className="text-[11px] text-[#656665] pt-1">
                 Inactive representatives cannot be assigned.
               </div>
             </div>
           </div>
         </div>
       </main>
+
+      {/* ================= MODAL 1: NEW LEAD CAPTURE ================= */}
+      {isNewLeadModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in-50 duration-150">
+          <div className="bg-white rounded-[10px] border border-[#d1d6cd] shadow-2xl w-full max-w-[620px] overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-[#d1d6cd] flex items-center justify-between bg-[#f4f5f4]">
+              <div>
+                <h3 className="text-[18px] font-bold text-[#252925]">
+                  Capture a New Lead
+                </h3>
+                <p className="text-[12px] text-[#656665]">
+                  New on creation · Sourced from approved commercial channels only.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsNewLeadModalOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-[#e1e3de] flex items-center justify-center text-[#656665] hover:text-[#252925] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <form onSubmit={handleCreateLead} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                {/* Lead Name */}
+                <div>
+                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                    Lead / Contact Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={modalLeadName}
+                    onChange={(e) => setModalLeadName(e.target.value)}
+                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    required
+                  />
+                </div>
+
+                {/* Contact Information */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[13px] font-medium text-[#252925]">
+                      Contact Email / Phone *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setModalContactInfo('nora.patel@rmo.com')}
+                      className="text-[11px] text-[#2a5d34] hover:underline font-medium cursor-pointer"
+                    >
+                      Fill demo email
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={modalContactInfo}
+                    onChange={(e) => setModalContactInfo(e.target.value)}
+                    className={`w-full h-[38px] bg-white rounded-[8px] px-3 text-[13px] text-[#252925] outline-none border transition-colors ${
+                      !isValidContact ? 'border-[#a12f2f]' : 'border-[#d1d6cd] focus:border-[#2a5d34]'
+                    }`}
+                    placeholder="e.g. name@domain.com"
+                    required
+                  />
+                  {!isValidContact && (
+                    <span className="block text-[11px] text-[#a12f2f] mt-1">
+                      Enter a valid email address or phone number.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                {/* Lead Source */}
+                <div>
+                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                    Lead Source *
+                  </label>
+                  <select
+                    value={modalLeadSource}
+                    onChange={(e) => setModalLeadSource(e.target.value)}
+                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none cursor-pointer focus:border-[#2a5d34]"
+                  >
+                    {['Web enquiry', 'Referral', 'Event', 'Partner', 'Direct'].map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Source reference */}
+                <div>
+                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                    Source reference *
+                  </label>
+                  <input
+                    type="text"
+                    value={modalSourceRef}
+                    onChange={(e) => setModalSourceRef(e.target.value)}
+                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4">
+                {/* Initial Interest */}
+                <div className="col-span-1">
+                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                    Initial Need *
+                  </label>
+                  <input
+                    type="text"
+                    value={modalInitialInterest}
+                    onChange={(e) => setModalInitialInterest(e.target.value)}
+                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    required
+                  />
+                </div>
+
+                {/* Estimated value */}
+                <div>
+                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                    Est. Value *
+                  </label>
+                  <input
+                    type="text"
+                    value={modalEstValue}
+                    onChange={(e) => setModalEstValue(e.target.value)}
+                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    required
+                  />
+                </div>
+
+                {/* Captured At */}
+                <div>
+                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                    Captured At
+                  </label>
+                  <input
+                    type="text"
+                    disabled
+                    value="Auto (system time)"
+                    className="w-full h-[38px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#656665] outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Modal Actions */}
+              <div className="pt-4 border-t border-[#d1d6cd] flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsNewLeadModalOpen(false)}
+                  className="px-4 py-2 border border-[#d1d6cd] hover:bg-[#f4f5f4] text-[#252925] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!isValidContact}
+                  className={`px-5 py-2 rounded-[6px] text-[13px] font-semibold transition-colors ${
+                    isValidContact
+                      ? 'bg-[#2a5d34] text-white hover:bg-[#224b2a] cursor-pointer shadow-sm'
+                      : 'bg-[#e1e3de] text-[#828c6f] cursor-not-allowed'
+                  }`}
+                >
+                  Create Lead
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL 2: ASSIGN / REASSIGN ================= */}
+      {isAssignModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in-50 duration-150">
+          <div className="bg-white rounded-[10px] border border-[#d1d6cd] shadow-2xl w-full max-w-[500px] overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-[#d1d6cd] flex items-center justify-between bg-[#f4f5f4]">
+              <div>
+                <h3 className="text-[18px] font-bold text-[#252925]">
+                  Assign Lead — {selectedLead?.id}
+                </h3>
+                <p className="text-[12px] text-[#656665]">
+                  Assign to an active sales representative in the target region.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAssignModalOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-[#e1e3de] flex items-center justify-center text-[#656665] hover:text-[#252925] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-4">
+              <div className="space-y-2">
+                <label className="block text-[13px] font-medium text-[#252925]">
+                  Select Sales Representative
+                </label>
+                <div className="space-y-2">
+                  {reps.map((r) => {
+                    const isSelected = selectedAssignRep === r.name;
+                    return (
+                      <div
+                        key={r.name}
+                        onClick={() => setSelectedAssignRep(r.name)}
+                        className={`p-3 rounded-[8px] border cursor-pointer flex items-center justify-between transition-all ${
+                          isSelected
+                            ? 'border-[#2a5d34] bg-[#e5ede1]/60 font-semibold'
+                            : 'border-[#d1d6cd] hover:bg-[#f4f5f4]'
+                        }`}
+                      >
+                        <div>
+                          <div className="text-[13px] text-[#252925]">{r.name}</div>
+                          <div className="text-[11px] text-[#656665] font-normal">{r.branch}</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-[#828c6f] font-normal">{r.leadsCount} active leads</span>
+                          {isSelected && <Check className="w-4 h-4 text-[#2a5d34]" />}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                  Assignment Note / Justification
+                </label>
+                <input
+                  type="text"
+                  value={assignmentNote}
+                  onChange={(e) => setAssignmentNote(e.target.value)}
+                  className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                  placeholder="e.g. Assigned based on product category & region"
+                />
+              </div>
+
+              {/* Modal Actions */}
+              <div className="pt-4 border-t border-[#d1d6cd] flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsAssignModalOpen(false)}
+                  className="px-4 py-2 border border-[#d1d6cd] hover:bg-[#f4f5f4] text-[#252925] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmReassign}
+                  className="px-5 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer shadow-sm"
+                >
+                  Confirm Assignment
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

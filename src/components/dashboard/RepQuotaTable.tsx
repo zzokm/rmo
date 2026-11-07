@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { useToast } from '@/components/ui/Toast';
+import { exportScmDemandForecast } from '@/lib/export-scm';
+import { Download } from 'lucide-react';
 
 interface RepQuotaTableProps {
   rep?: string;
@@ -12,8 +14,9 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
   const { toast } = useToast();
 
   const handleExport = () => {
-    toast('SCM Export Ready', {
-      message: 'Demand planning forecast payload synced to SCM module.',
+    const count = exportScmDemandForecast({ filename: 'SCM_Demand_Forecast_Q4_2026.csv' });
+    toast('SCM Demand Forecast Exported', {
+      message: `Downloaded SCM_Demand_Forecast_Q4_2026.csv (${count} SKU projections synchronized).`,
       type: 'success',
     });
   };
@@ -114,9 +117,10 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
         <div>
           <button
             onClick={handleExport}
-            className="px-4 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
+            className="px-4 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer flex items-center gap-1.5"
           >
-            Export for SCM
+            <Download className="w-3.5 h-3.5 text-[#252925]" />
+            <span>Export for SCM</span>
           </button>
         </div>
       </div>
