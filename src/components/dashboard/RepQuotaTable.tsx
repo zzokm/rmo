@@ -3,7 +3,12 @@
 import React from 'react';
 import { useToast } from '@/components/ui/Toast';
 
-export function RepQuotaTable() {
+interface RepQuotaTableProps {
+  rep?: string;
+  branch?: string;
+}
+
+export function RepQuotaTable({ rep = 'All representatives', branch = 'All branches' }: RepQuotaTableProps) {
   const { toast } = useToast();
 
   const handleExport = () => {
@@ -13,14 +18,49 @@ export function RepQuotaTable() {
     });
   };
 
+  const repRows = [
+    {
+      name: 'Alex Morgan',
+      quota: '$60,000',
+      revenue: '$54,000',
+      attainment: '90%',
+      isTarget: rep === 'Alex Morgan' || branch === 'Denver',
+    },
+    {
+      name: 'Jordan Lee',
+      quota: '$50,000',
+      revenue: '$41,400',
+      attainment: '82.8%',
+      isTarget: rep === 'Jordan Lee' || branch === 'Boulder',
+    },
+    {
+      name: 'Sam Reyes',
+      quota: '$40,000',
+      revenue: '$33,000',
+      attainment: '82.5%',
+      isTarget: rep === 'Sam Reyes' || branch === 'Aspen',
+    },
+  ];
+
+  // Pipeline forecast value based on filters
+  let forecastVal = '$117,600';
+  if (rep === 'Alex Morgan' || branch === 'Denver') forecastVal = '$48,500';
+  else if (rep === 'Jordan Lee' || branch === 'Boulder') forecastVal = '$38,200';
+  else if (rep === 'Sam Reyes' || branch === 'Aspen') forecastVal = '$30,900';
+
   return (
     <div className="grid grid-cols-12 gap-4 w-full h-[196px]">
       {/* Left: Quota Attainment by Representative (8 cols ~ 652px) */}
       <div className="col-span-8 bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col justify-between">
-        <div className="px-4 py-3.5 border-b border-[#d1d6cd]">
+        <div className="px-4 py-3.5 border-b border-[#d1d6cd] flex items-center justify-between">
           <h3 className="text-[14px] font-medium text-[#252925]">
             Quota Attainment by Representative
           </h3>
+          {(rep !== 'All representatives' || branch !== 'All branches') && (
+            <span className="text-[11px] text-[#2a5d34] font-medium bg-[#e5ede1] px-2 py-0.5 rounded">
+              Active Filter: {rep !== 'All representatives' ? rep : branch}
+            </span>
+          )}
         </div>
 
         <div className="flex-1 flex flex-col justify-between">
@@ -34,24 +74,24 @@ export function RepQuotaTable() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-              <tr className="h-[35px]">
-                <td className="px-4 font-normal">Alex Morgan</td>
-                <td className="px-4 font-normal">$60,000</td>
-                <td className="px-4 font-bold">$54,000</td>
-                <td className="px-4 font-normal">90%</td>
-              </tr>
-              <tr className="h-[35px]">
-                <td className="px-4 font-normal">Jordan Lee</td>
-                <td className="px-4 font-normal">$50,000</td>
-                <td className="px-4 font-normal">$41,400</td>
-                <td className="px-4 font-normal">82.8%</td>
-              </tr>
-              <tr className="h-[35px]">
-                <td className="px-4 font-normal">Sam Reyes</td>
-                <td className="px-4 font-normal">$40,000</td>
-                <td className="px-4 font-normal">$33,000</td>
-                <td className="px-4 font-normal">82.5%</td>
-              </tr>
+              {repRows.map((r) => {
+                const isSelected = r.isTarget && (rep !== 'All representatives' || branch !== 'All branches');
+                return (
+                  <tr
+                    key={r.name}
+                    className={`h-[35px] transition-colors ${
+                      isSelected ? 'bg-[#e5ede1]/60 font-semibold' : ''
+                    }`}
+                  >
+                    <td className="px-4 font-normal">{r.name}</td>
+                    <td className="px-4 font-normal">{r.quota}</td>
+                    <td className={`px-4 ${r.name === 'Alex Morgan' ? 'font-bold' : 'font-normal'}`}>
+                      {r.revenue}
+                    </td>
+                    <td className="px-4 font-normal">{r.attainment}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -64,7 +104,7 @@ export function RepQuotaTable() {
             Pipeline Forecast
           </h3>
           <div className="text-[28px] font-bold text-[#252925] tracking-tight mt-1">
-            $117,600
+            {forecastVal}
           </div>
           <p className="text-[11px] text-[#656665] mt-1.5 leading-tight">
             Expected revenue = deal value × close probability, summed per stage

@@ -25,15 +25,15 @@ import {
 
 const STORAGE_KEYS = {
   AUTH: 'rmo_auth_user',
-  LEADS: 'rmo_leads_data',
-  OPPORTUNITIES: 'rmo_opps_data',
-  QUOTATION: 'rmo_quote_data',
-  NEGOTIATIONS: 'rmo_negotiations_data',
-  SALES_ORDERS: 'rmo_sales_orders_data',
-  CANCELLATIONS: 'rmo_cancellations_data',
-  PRODUCTS: 'rmo_products_data',
-  PROMO_RULES: 'rmo_promo_rules_data',
-  BUDGET: 'rmo_budget_data',
+  LEADS: 'rmo_leads_data_v2',
+  OPPORTUNITIES: 'rmo_opps_data_v2',
+  QUOTATION: 'rmo_quote_data_v2',
+  NEGOTIATIONS: 'rmo_negotiations_data_v2',
+  SALES_ORDERS: 'rmo_sales_orders_data_v2',
+  CANCELLATIONS: 'rmo_cancellations_data_v2',
+  PRODUCTS: 'rmo_products_data_v2',
+  PROMO_RULES: 'rmo_promo_rules_data_v2',
+  BUDGET: 'rmo_budget_data_v2',
 };
 
 const notifyChange = (key: string) => {
@@ -72,7 +72,15 @@ export const getStoredLeads = (): Lead[] => {
     return INITIAL_LEADS;
   }
   try {
-    return JSON.parse(val);
+    const parsed = JSON.parse(val);
+    if (!Array.isArray(parsed) || parsed.length < INITIAL_LEADS.length) {
+      // Merge initial leads so user gets all enriched mock items
+      const existingIds = new Set((parsed || []).map((l: Lead) => l.id));
+      const merged = [...(parsed || []), ...INITIAL_LEADS.filter((l) => !existingIds.has(l.id))];
+      localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(merged));
+      return merged;
+    }
+    return parsed;
   } catch {
     return INITIAL_LEADS;
   }
@@ -107,7 +115,14 @@ export const getStoredOpportunities = (): Opportunity[] => {
     return INITIAL_OPPORTUNITIES;
   }
   try {
-    return JSON.parse(val);
+    const parsed = JSON.parse(val);
+    if (!Array.isArray(parsed) || parsed.length < INITIAL_OPPORTUNITIES.length) {
+      const existingIds = new Set((parsed || []).map((o: Opportunity) => o.id));
+      const merged = [...(parsed || []), ...INITIAL_OPPORTUNITIES.filter((o) => !existingIds.has(o.id))];
+      localStorage.setItem(STORAGE_KEYS.OPPORTUNITIES, JSON.stringify(merged));
+      return merged;
+    }
+    return parsed;
   } catch {
     return INITIAL_OPPORTUNITIES;
   }
@@ -130,6 +145,13 @@ export const updateOpportunityStage = (oppId: string, newStage: Opportunity['sta
 export const updateOpportunity = (oppId: string, partial: Partial<Opportunity>) => {
   const opps = getStoredOpportunities();
   const updated = opps.map((o) => (o.id === oppId ? { ...o, ...partial } : o));
+  saveStoredOpportunities(updated);
+  return updated;
+};
+
+export const addOpportunity = (opp: Opportunity) => {
+  const opps = getStoredOpportunities();
+  const updated = [opp, ...opps];
   saveStoredOpportunities(updated);
   return updated;
 };
@@ -209,6 +231,20 @@ export const saveStoredSalesOrders = (orders: SalesOrder[]) => {
     localStorage.setItem(STORAGE_KEYS.SALES_ORDERS, JSON.stringify(orders));
     notifyChange(STORAGE_KEYS.SALES_ORDERS);
   }
+};
+
+export const updateSalesOrder = (orderId: string, partial: Partial<SalesOrder>) => {
+  const orders = getStoredSalesOrders();
+  const updated = orders.map((o) => (o.id === orderId ? { ...o, ...partial } : o));
+  saveStoredSalesOrders(updated);
+  return updated;
+};
+
+export const addSalesOrder = (order: SalesOrder) => {
+  const orders = getStoredSalesOrders();
+  const updated = [order, ...orders];
+  saveStoredSalesOrders(updated);
+  return updated;
 };
 
 export const getStoredCancellations = (): CancellationRefundRequest[] => {
@@ -298,4 +334,3 @@ export const resetAllToDemo = () => {
     notifyChange('ALL');
   }
 };
-

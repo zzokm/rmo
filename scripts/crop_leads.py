@@ -18,3 +18,4 @@ crop3 = img.crop((256, 550, 1400, 911))
 crop3.save('scripts/leads_bottom.png')
 
 print("Saved leads crops.")
+

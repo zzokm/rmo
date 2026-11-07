@@ -23,3 +23,4 @@ tables = img.crop((256, 640, 1400, 977))
 tables.save('scripts/dash_tables.png')
 
 print("Saved dashboard crops.")
+

@@ -18,3 +18,4 @@ for s in data['children']:
             if 'Chart' in c.get('name', '') or 'Pipeline by Stage' in c.get('name', '') or 'Sales charts' in c.get('name', ''):
                 print("FOUND:", c.get('name'))
                 print_nodes(c)
+

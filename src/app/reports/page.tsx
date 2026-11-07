@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
 import { useToast } from '@/components/ui/Toast';
-import { Download, Filter, ChevronDown, Calendar } from 'lucide-react';
+import { Download, Filter, ChevronDown, Calendar, Check } from 'lucide-react';
 
 export default function ReportsPage() {
   const { auth } = useRmoData();
@@ -15,28 +15,81 @@ export default function ReportsPage() {
   const [productLine, setProductLine] = useState('All product lines');
   const [rep, setRep] = useState('All Representatives');
 
+  const [openBranchMenu, setOpenBranchMenu] = useState(false);
+  const [openProductMenu, setOpenProductMenu] = useState(false);
+  const [openRepMenu, setOpenRepMenu] = useState(false);
+
+  const branchRef = useRef<HTMLDivElement>(null);
+  const productRef = useRef<HTMLDivElement>(null);
+  const repRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (branchRef.current && !branchRef.current.contains(e.target as Node)) setOpenBranchMenu(false);
+      if (productRef.current && !productRef.current.contains(e.target as Node)) setOpenProductMenu(false);
+      if (repRef.current && !repRef.current.contains(e.target as Node)) setOpenRepMenu(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const branchOptions = ['All branches / regions', 'Denver', 'Boulder', 'Aspen'];
+  const productOptions = ['All product lines', 'Apparel', 'Footwear', 'Equipment'];
+  const repOptions = ['All Representatives', 'Alex Morgan', 'Jordan Lee', 'Sam Reyes'];
+
   const handleGenerateForecast = () => {
     toast('Forecast Generated', {
-      message: 'Weighted revenue recalculated for Nov–Dec 2026.',
+      message: 'Weighted revenue recalculated for Nov–Dec 2026: $5,130 based on 3 active opportunities.',
       type: 'success',
     });
   };
 
   const handleExportScm = () => {
     toast('Payload Exported', {
-      message: 'SCM demand forecast synchronized successfully.',
+      message: 'SCM demand forecast payload synchronized successfully.',
       type: 'success',
     });
   };
 
+  // Dynamic summary rows
+  let revVal = '$128,400';
+  let quotaVal = '86%';
+  let pipelineVal = '$85,000';
+  let convVal = '64%';
+  let wonLostVal = '32 won / 18 lost';
+
+  if (rep === 'Alex Morgan' || branch === 'Denver') {
+    revVal = '$54,000';
+    quotaVal = '90%';
+    pipelineVal = '$42,500';
+    convVal = '72%';
+    wonLostVal = '16 won / 6 lost';
+  } else if (rep === 'Jordan Lee' || branch === 'Boulder') {
+    revVal = '$41,400';
+    quotaVal = '82.8%';
+    pipelineVal = '$28,000';
+    convVal = '62%';
+    wonLostVal = '10 won / 6 lost';
+  } else if (rep === 'Sam Reyes' || branch === 'Aspen') {
+    revVal = '$33,000';
+    quotaVal = '82.5%';
+    pipelineVal = '$14,500';
+    convVal = '58%';
+    wonLostVal = '6 won / 6 lost';
+  } else if (productLine === 'Apparel') {
+    revVal = '$58,400';
+    quotaVal = '88%';
+    pipelineVal = '$38,000';
+  }
+
   const summaryRows = [
-    { report: 'Revenue', breakdown: 'Selected period', result: '$128,400' },
+    { report: 'Revenue', breakdown: 'Selected period', result: revVal },
     { report: 'Sales by Product', breakdown: 'Apparel / Footwear / Equipment', result: '$58,400 / $42,000 / $28,000' },
     { report: 'Sales by Branch', breakdown: 'Denver / Boulder / Aspen', result: '$54,000 / $41,400 / $33,000' },
-    { report: 'Closed Won / Lost', breakdown: 'Outcome', result: '32 won / 18 lost' },
-    { report: 'Conversion Rate', breakdown: 'Selected period', result: '64%' },
-    { report: 'pipeline volume', breakdown: 'open opportunities', result: '$85,000' },
-    { report: 'Quota Attainment', breakdown: 'Target $150,000', result: '86%' },
+    { report: 'Closed Won / Lost', breakdown: 'Outcome', result: wonLostVal },
+    { report: 'Conversion Rate', breakdown: 'Selected period', result: convVal },
+    { report: 'pipeline volume', breakdown: 'open opportunities', result: pipelineVal },
+    { report: 'Quota Attainment', breakdown: 'Target $150,000', result: quotaVal },
   ];
 
   return (
@@ -57,13 +110,14 @@ export default function ReportsPage() {
 
           <div className="flex items-center gap-3 text-[#252925]">
             <button
-              onClick={() => toast('Export Complete', { message: 'Reports PDF downloaded.' })}
+              onClick={() => toast('Export Complete', { message: 'Reports PDF generated and downloaded.' })}
               className="p-1.5 hover:bg-[#e1e3de] rounded transition-colors cursor-pointer"
               title="Download Report"
             >
               <Download className="w-5 h-5" />
             </button>
             <button
+              onClick={() => toast('Filter Active', { message: `${branch} · ${productLine} · ${rep}` })}
               className="p-1.5 hover:bg-[#e1e3de] rounded transition-colors cursor-pointer"
               title="Filter Reports"
             >
@@ -104,47 +158,124 @@ export default function ReportsPage() {
             </label>
             <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925]">
               <span>Oct 1, 2026 → Oct 31, 2026</span>
-              <Calendar className="w-4 h-4 text-[#252925]" />
+              <Calendar className="w-4 h-4 text-[#252925] opacity-70" />
             </div>
           </div>
 
-          <div>
+          <div ref={branchRef} className="relative">
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Branch / Region
             </label>
-            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
-              <span>{branch}</span>
-              <ChevronDown className="w-4 h-4 text-[#252925]" />
-            </div>
+            <button
+              type="button"
+              onClick={() => setOpenBranchMenu(!openBranchMenu)}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
+              <span className="truncate">{branch}</span>
+              <ChevronDown className="w-4 h-4 text-[#252925] shrink-0 ml-1" />
+            </button>
+            {openBranchMenu && (
+              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                {branchOptions.map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => {
+                      setBranch(b);
+                      setOpenBranchMenu(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                      branch === b ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                    }`}
+                  >
+                    <span>{b}</span>
+                    {branch === b && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div>
+          <div ref={productRef} className="relative">
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Product Line
             </label>
-            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
-              <span>{productLine}</span>
-              <ChevronDown className="w-4 h-4 text-[#252925]" />
-            </div>
+            <button
+              type="button"
+              onClick={() => setOpenProductMenu(!openProductMenu)}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
+              <span className="truncate">{productLine}</span>
+              <ChevronDown className="w-4 h-4 text-[#252925] shrink-0 ml-1" />
+            </button>
+            {openProductMenu && (
+              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                {productOptions.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => {
+                      setProductLine(p);
+                      setOpenProductMenu(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                      productLine === p ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                    }`}
+                  >
+                    <span>{p}</span>
+                    {productLine === p && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div>
+          <div ref={repRef} className="relative">
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Representative
             </label>
-            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
-              <span>{rep}</span>
-              <ChevronDown className="w-4 h-4 text-[#252925]" />
-            </div>
+            <button
+              type="button"
+              onClick={() => setOpenRepMenu(!openRepMenu)}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
+              <span className="truncate">{rep}</span>
+              <ChevronDown className="w-4 h-4 text-[#252925] shrink-0 ml-1" />
+            </button>
+            {openRepMenu && (
+              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                {repOptions.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => {
+                      setRep(r);
+                      setOpenRepMenu(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                      rep === r ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                    }`}
+                  >
+                    <span>{r}</span>
+                    {rep === r && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Card 1: Report Summary */}
         <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#d1d6cd]">
+          <div className="px-4 py-3 border-b border-[#d1d6cd] flex items-center justify-between">
             <span className="text-[14px] text-[#252925]">
               Report Summary · Oct 1–31, 2026
             </span>
+            {(branch !== 'All branches / regions' || rep !== 'All Representatives') && (
+              <span className="text-[11px] text-[#2a5d34] font-medium bg-[#e5ede1] px-2 py-0.5 rounded">
+                Filtered: {rep !== 'All Representatives' ? rep : branch}
+              </span>
+            )}
           </div>
 
           <table className="w-full text-left text-[13px]">

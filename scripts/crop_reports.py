@@ -17,3 +17,4 @@ crop3 = img.crop((256, 700, 1400, 1480))
 crop3.save('scripts/rep_bottom.png')
 
 print("Saved reports crops.")
+

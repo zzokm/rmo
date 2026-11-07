@@ -1,58 +1,162 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
 import { saveStoredQuotation } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, AlertTriangle, Plus } from 'lucide-react';
+import { ChevronDown, AlertTriangle, Plus, Check, Trash2, CheckCircle2 } from 'lucide-react';
+import { QuotationLineItem } from '@/types';
 
 export default function QuotationsPage() {
-  const { quotation, auth } = useRmoData();
+  const router = useRouter();
+  const { quotation, products, auth } = useRmoData();
   const { toast } = useToast();
 
-  const [status, setStatus] = useState('Draft');
-  const [discountPercent, setDiscountPercent] = useState('15%');
+  const [status, setStatus] = useState(quotation?.status || 'Draft');
+  const [discountPercentVal, setDiscountPercentVal] = useState(quotation?.discountPercent || 15);
   const [isRetryingScm, setIsRetryingScm] = useState(false);
-  const [stockStatus, setStockStatus] = useState('Not checked');
+  const [scmState, setScmState] = useState<'offline' | 'checked'>('offline');
+  const [openCatalogMenu, setOpenCatalogMenu] = useState(false);
 
-  const items = [
+  // Line items state
+  const [lineItems, setLineItems] = useState<QuotationLineItem[]>(quotation?.lineItems || [
     {
-      product: 'Alpine Shell',
-      qty: 10,
-      unitPrice: '$120.00',
-      discount: '15%',
-      lineTotal: '$1,020.00',
+      id: 'item-1',
+      productName: 'Alpine Shell',
+      sku: 'SKU-001',
+      quantity: 10,
+      unitPrice: 120.0,
+      discountPercent: 15,
+      stockStatus: 'Not checked',
+      lineTotal: 1020.0,
     },
     {
-      product: 'Trail Pack',
-      qty: 8,
-      unitPrice: '$150.00',
-      discount: '15%',
-      lineTotal: '$1,020.00',
+      id: 'item-2',
+      productName: 'Trail Pack',
+      sku: 'SKU-002',
+      quantity: 8,
+      unitPrice: 150.0,
+      discountPercent: 15,
+      stockStatus: 'Not checked',
+      lineTotal: 1020.0,
     },
-  ];
+  ]);
+
+  const catalogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (catalogRef.current && !catalogRef.current.contains(e.target as Node)) {
+        setOpenCatalogMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Recalculations
+  const subtotalGross = lineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
+  const discountAmount = (subtotalGross * discountPercentVal) / 100;
+  const finalTotal = subtotalGross - discountAmount;
+  const isPromoEligible = subtotalGross >= 2500;
+
+  const handleQuantityChange = (id: string, newQty: number) => {
+    const qty = Math.max(1, newQty);
+    setLineItems((prev) =>
+      prev.map((item) => {
+        if (item.id === id) {
+          const lineTot = qty * item.unitPrice * (1 - item.discountPercent / 100);
+          return { ...item, quantity: qty, lineTotal: lineTot };
+        }
+        return item;
+      })
+    );
+  };
+
+  const handleAddProduct = (productSku: string) => {
+    const p = products.find((prod) => prod.sku === productSku);
+    if (!p) return;
+
+    const newItem: QuotationLineItem = {
+      id: `item-${Date.now()}`,
+      productName: p.name.split(' (')[0],
+      sku: p.sku,
+      quantity: 5,
+      unitPrice: p.basePrice,
+      discountPercent: discountPercentVal,
+      stockStatus: scmState === 'checked' ? 'In Stock' : 'Not checked',
+      lineTotal: 5 * p.basePrice * (1 - discountPercentVal / 100),
+    };
+
+    setLineItems((prev) => [...prev, newItem]);
+    setOpenCatalogMenu(false);
+    toast('Product Added', {
+      message: `${p.name} added to quotation.`,
+      type: 'success',
+    });
+  };
+
+  const handleRemoveItem = (id: string) => {
+    if (lineItems.length <= 1) {
+      toast('Action Blocked', {
+        message: 'A quotation requires at least one product item.',
+        type: 'error',
+      });
+      return;
+    }
+    setLineItems((prev) => prev.filter((item) => item.id !== id));
+    toast('Item Removed', { message: 'Line item deleted.' });
+  };
 
   const handleRetryScm = () => {
     setIsRetryingScm(true);
     setTimeout(() => {
       setIsRetryingScm(false);
-      setStockStatus('Available');
+      setScmState('checked');
+      setLineItems((prev) =>
+        prev.map((item) => ({ ...item, stockStatus: 'In Stock' }))
+      );
       toast('SCM Stock Checked', {
-        message: 'Warehouse stock confirmed: 45 Alpine Shells, 28 Trail Packs in Denver HQ.',
+        message: 'Warehouse stock confirmed: Denver HQ stock reserved.',
         type: 'success',
       });
     }, 600);
+  };
+
+  const handleSaveDraft = () => {
+    const updated = {
+      ...quotation,
+      status: status as any,
+      discountPercent: discountPercentVal,
+      discountAmount,
+      subtotalGross,
+      finalTotal,
+      lineItems,
+      promoEligible: isPromoEligible,
+    };
+    saveStoredQuotation(updated);
+    toast('Quotation Saved', {
+      message: `QUO-001 draft saved with total $${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}.`,
+      type: 'success',
+    });
   };
 
   const handleSendQuotation = () => {
     saveStoredQuotation({
       ...quotation,
       status: 'Sent',
+      discountPercent: discountPercentVal,
+      discountAmount,
+      subtotalGross,
+      finalTotal,
+      lineItems,
     });
     setStatus('Sent');
     toast('Quotation Dispatched', {
-      message: 'QUO-001 Revision 2 sent to Summit Adventures. Status updated.',
+      message: `QUO-001 Revision 2 sent to Summit Adventures ($${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}).`,
       type: 'success',
     });
   };
@@ -110,11 +214,12 @@ export default function QuotationsPage() {
             <div className="relative">
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer"
+                onChange={(e) => setStatus(e.target.value as any)}
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
               >
                 <option value="Draft">Draft</option>
                 <option value="Sent">Sent</option>
+                <option value="Negotiating">Negotiating</option>
                 <option value="Accepted">Accepted</option>
                 <option value="Rejected">Rejected</option>
               </select>
@@ -165,29 +270,63 @@ export default function QuotationsPage() {
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Requested Discount
             </label>
-            <input
-              type="text"
-              value="15% · $360.00"
-              onChange={() => {}}
-              className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
-            />
+            <div className="relative">
+              <input
+                type="text"
+                value={`${discountPercentVal}% · $${discountAmount.toFixed(2)}`}
+                onChange={(e) => {
+                  const num = parseFloat(e.target.value.replace(/[^0-9.]/g, ''));
+                  if (!isNaN(num)) setDiscountPercentVal(Math.min(50, num));
+                }}
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+              />
+            </div>
           </div>
         </div>
 
-        {/* Row 3: Product catalog select */}
-        <div>
+        {/* Row 3: Product catalog select dropdown */}
+        <div ref={catalogRef} className="relative">
           <label className="block text-[13px] font-medium text-[#252925] mb-1">
             Active product catalog
           </label>
-          <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
-            <span className="text-[#656665]">Select product by name or code</span>
+          <button
+            type="button"
+            onClick={() => setOpenCatalogMenu(!openCatalogMenu)}
+            className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+          >
+            <span className="text-[#656665]">Select product to add from approved catalog</span>
             <ChevronDown className="w-4 h-4 text-[#252925]" />
-          </div>
+          </button>
+          {openCatalogMenu && (
+            <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30 max-h-56 overflow-y-auto">
+              {products.map((p) => (
+                <button
+                  key={p.sku}
+                  type="button"
+                  onClick={() => handleAddProduct(p.sku)}
+                  className="w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer text-[#252925]"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">{p.name}</span>
+                    <span className="text-[11px] text-[#656665]">({p.category})</span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-bold text-[#2a5d34]">${p.basePrice.toFixed(2)}</span>
+                    <Plus className="w-3.5 h-3.5 text-[#2a5d34]" />
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Notice line */}
         <div className="flex items-center justify-between text-[12px] text-[#656665] pt-0.5">
-          <span>Trade pricing applied · No eligible promotion: minimum spend $2,500 not met.</span>
+          <span>
+            {isPromoEligible
+              ? 'Trade pricing applied · Promotional threshold met ($2,500+ spend).'
+              : 'Trade pricing applied · No eligible promotion: minimum spend $2,500 not met.'}
+          </span>
           <span>Oct 30, 2026</span>
         </div>
 
@@ -201,48 +340,87 @@ export default function QuotationsPage() {
                 <thead>
                   <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[38px]">
                     <th className="px-4 font-medium">Product</th>
-                    <th className="px-4 font-medium">Qty</th>
+                    <th className="px-4 font-medium w-20">Qty</th>
                     <th className="px-4 font-medium">Unit Price</th>
                     <th className="px-4 font-medium">Discount</th>
                     <th className="px-4 font-medium">Stock Status</th>
                     <th className="px-4 font-medium text-right">Line Total</th>
+                    <th className="w-10"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                  {items.map((item) => (
-                    <tr key={item.product} className="h-[44px]">
-                      <td className="px-4 font-medium">{item.product}</td>
-                      <td className="px-4">{item.qty}</td>
-                      <td className="px-4">{item.unitPrice}</td>
-                      <td className="px-4">{item.discount}</td>
+                  {lineItems.map((item) => (
+                    <tr key={item.id} className="h-[44px]">
+                      <td className="px-4 font-medium">{item.productName}</td>
                       <td className="px-4">
-                        <span className="px-2.5 py-1 bg-[#f0e7d8] text-[#735020] rounded-[6px] text-[12px] font-medium">
-                          {stockStatus}
+                        <input
+                          type="number"
+                          min={1}
+                          value={item.quantity}
+                          onChange={(e) => handleQuantityChange(item.id, parseInt(e.target.value) || 1)}
+                          className="w-14 h-[28px] border border-[#d1d6cd] rounded px-1.5 text-center text-[12px] outline-none"
+                        />
+                      </td>
+                      <td className="px-4">${item.unitPrice.toFixed(2)}</td>
+                      <td className="px-4">{discountPercentVal}%</td>
+                      <td className="px-4">
+                        <span className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
+                          scmState === 'checked' ? 'bg-[#e5ede1] text-[#2a5d34]' : 'bg-[#f0e7d8] text-[#735020]'
+                        }`}>
+                          {scmState === 'checked' ? 'In Stock' : 'Not checked'}
                         </span>
                       </td>
-                      <td className="px-4 font-medium text-right">{item.lineTotal}</td>
+                      <td className="px-4 font-medium text-right">${item.lineTotal.toFixed(2)}</td>
+                      <td className="pr-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(item.id)}
+                          className="text-[#656665] hover:text-[#a12f2f] cursor-pointer"
+                          title="Remove item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            {/* SCM Offline Alert Box */}
-            <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-4 py-2.5 flex items-center justify-between text-[13px] text-[#252925]">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-[#735020] shrink-0" />
-                <span>
-                  SCM offline · Availability not checked · 30 Oct, 10:42
-                </span>
+            {/* SCM Alert Box */}
+            {scmState === 'offline' ? (
+              <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-4 py-2.5 flex items-center justify-between text-[13px] text-[#252925]">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-[#735020] shrink-0" />
+                  <span>
+                    SCM offline · Availability not checked · 30 Oct, 10:42
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRetryScm}
+                  className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] text-[12px] font-medium text-[#252925] cursor-pointer transition-colors"
+                >
+                  {isRetryingScm ? 'Checking…' : 'Retry'}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleRetryScm}
-                className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] text-[12px] font-medium text-[#252925] cursor-pointer"
-              >
-                {isRetryingScm ? 'Checking…' : 'Retry'}
-              </button>
-            </div>
+            ) : (
+              <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[8px] px-4 py-2.5 flex items-center justify-between text-[13px] text-[#2a5d34]">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#2a5d34] shrink-0" />
+                  <span>
+                    SCM Connected · Stock confirmed available (Denver WH) · 30 Oct, 10:45
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRetryScm}
+                  className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#c4dcbe] rounded-[6px] text-[12px] font-medium text-[#2a5d34] cursor-pointer"
+                >
+                  {isRetryingScm ? 'Checking…' : 'Recheck'}
+                </button>
+              </div>
+            )}
 
             {/* Policy Notes Box */}
             <div className="bg-[#e1e3de] rounded-[8px] p-4 text-[12px] text-[#252925] space-y-1.5 leading-relaxed">
@@ -287,15 +465,15 @@ export default function QuotationsPage() {
             <div className="pt-2 border-t border-[#d1d6cd] space-y-2 text-[13px]">
               <div className="flex items-center justify-between text-[#252925]">
                 <span>Subtotal (gross)</span>
-                <span className="font-medium">$2,400.00</span>
+                <span className="font-medium">${subtotalGross.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex items-center justify-between text-[#252925]">
-                <span>Discount (15%)</span>
-                <span className="font-medium">-$360.00</span>
+                <span>Discount ({discountPercentVal}%)</span>
+                <span className="font-medium">-${discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex items-center justify-between text-[16px] font-bold text-[#252925] pt-1 border-t border-[#d1d6cd]">
                 <span>Final Total</span>
-                <span>$2,040.00</span>
+                <span>${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
             </div>
 
@@ -311,6 +489,7 @@ export default function QuotationsPage() {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
+              onClick={() => setOpenCatalogMenu(true)}
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -318,6 +497,7 @@ export default function QuotationsPage() {
             </button>
             <button
               type="button"
+              onClick={handleSaveDraft}
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
             >
               Save Draft
@@ -331,12 +511,19 @@ export default function QuotationsPage() {
             </button>
             <button
               type="button"
+              onClick={() => {
+                toast('Total Calculated', {
+                  message: `Gross: $${subtotalGross.toFixed(2)} · Final: $${finalTotal.toFixed(2)}`,
+                  type: 'success',
+                });
+              }}
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
             >
               Calculate Total
             </button>
             <button
               type="button"
+              onClick={() => router.push('/negotiations')}
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
             >
               View Revisions

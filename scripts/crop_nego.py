@@ -17,3 +17,4 @@ crop3 = img.crop((256, 480, 1400, 768))
 crop3.save('scripts/nego_bottom.png')
 
 print("Saved negotiations crops.")
+

@@ -17,3 +17,4 @@ crop3 = img.crop((256, 520, 1400, 967))
 crop3.save('scripts/pl_bottom.png')
 
 print("Saved price lists crops.")
+

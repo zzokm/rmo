@@ -13,3 +13,4 @@ for y in range(0, h, 10):
     dark = (row[:, 0] < 100) & (row[:, 1] < 100) & (row[:, 2] < 100)
     if dark.sum() > 3:
         print(f"y={y:3d}: dark pixels={dark.sum()}")
+

@@ -13,3 +13,4 @@ if np.any(mask):
     print(f"Content in header crop: x=[{x_idx.min()}, {x_idx.max()}] y=[{y_idx.min()}, {y_idx.max()}]")
     print(f"Absolute y in screen: [{40 + y_idx.min()}, {40 + y_idx.max()}]")
     print(f"Absolute x in screen: [{350 + x_idx.min()}, {350 + x_idx.max()}]")
+

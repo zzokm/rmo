@@ -17,3 +17,4 @@ crop3 = img.crop((256, 520, 1400, 899))
 crop3.save('scripts/budget_bottom.png')
 
 print("Saved budget crops.")
+

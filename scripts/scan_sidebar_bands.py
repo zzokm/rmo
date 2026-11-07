@@ -34,3 +34,4 @@ for idx, (y1, y2) in enumerate(bands):
     if len(nonzero) > 0:
         x1, x2 = nonzero[0] + 10, nonzero[-1] + 10
         print(f"Band {idx:2d}: y=[{y1:3d}, {y2:3d}] (h={y2-y1:2d}) x=[{x1:3d}, {x2:3d}] (w={x2-x1:3d})")
+

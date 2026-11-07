@@ -18,3 +18,4 @@ for s in data['children']:
             print(f"  - {c.get('name')} [{c.get('type')}] fill={c.get('fills')} texts={sub_texts}")
         break
     break
+

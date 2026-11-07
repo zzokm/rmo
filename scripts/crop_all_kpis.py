@@ -24,3 +24,4 @@ for idx, (s, e) in enumerate(zip(starts, ends)):
         print(f"Card {idx}: x=[{s}, {e}] (w={w})")
         card = kpi_strip.crop((s-2, 0, e+2, 150))
         card.save(f"scripts/kpi_card_{idx}.png")
+

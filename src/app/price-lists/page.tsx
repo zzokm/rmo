@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
-import { Search, ChevronDown, Info } from 'lucide-react';
+import { Search, ChevronDown, Info, Check } from 'lucide-react';
 
 export default function PriceListsPage() {
   const { products, promoRules } = useRmoData();
@@ -13,6 +13,51 @@ export default function PriceListsPage() {
   const [customerTier, setCustomerTier] = useState('Trade');
   const [channel, setChannel] = useState('Approved List');
   const [category, setCategory] = useState('All categories');
+
+  const [openTierMenu, setOpenTierMenu] = useState(false);
+  const [openChannelMenu, setOpenChannelMenu] = useState(false);
+  const [openCatMenu, setOpenCatMenu] = useState(false);
+
+  const tierRef = useRef<HTMLDivElement>(null);
+  const channelRef = useRef<HTMLDivElement>(null);
+  const catRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (tierRef.current && !tierRef.current.contains(e.target as Node)) setOpenTierMenu(false);
+      if (channelRef.current && !channelRef.current.contains(e.target as Node)) setOpenChannelMenu(false);
+      if (catRef.current && !catRef.current.contains(e.target as Node)) setOpenCatMenu(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const tiers = ['Trade', 'Retail', 'Wholesale'];
+  const channels = ['Approved List', 'Direct Sales', 'E-Commerce'];
+  const categories = ['All categories', 'Apparel', 'Footwear', 'Equipment'];
+
+  // Filter products
+  const filteredProducts = products.filter((prod) => {
+    if (category !== 'All categories' && prod.category !== category) return false;
+    if (searchVal.trim()) {
+      const q = searchVal.toLowerCase();
+      if (!prod.name.toLowerCase().includes(q) && !prod.sku.toLowerCase().includes(q)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  // Filter promo rules
+  const filteredPromoRules = promoRules.filter((rule) => {
+    if (searchVal.trim()) {
+      const q = searchVal.toLowerCase();
+      if (!rule.name.toLowerCase().includes(q) && !rule.condition.toLowerCase().includes(q)) {
+        return false;
+      }
+    }
+    return true;
+  });
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
@@ -65,93 +110,178 @@ export default function PriceListsPage() {
                 type="text"
                 value={searchVal}
                 onChange={(e) => setSearchVal(e.target.value)}
-                placeholder="Search products..."
-                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] pl-9 pr-3 text-[13px] text-[#252925] outline-none placeholder:text-[#656665]"
+                placeholder="Search products by name or code..."
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] pl-9 pr-3 text-[13px] text-[#252925] outline-none placeholder:text-[#656665] focus:border-[#2a5d34]"
               />
             </div>
           </div>
 
-          <div className="col-span-2">
+          <div ref={tierRef} className="col-span-2 relative">
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Customer Tier
             </label>
-            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
+            <button
+              type="button"
+              onClick={() => setOpenTierMenu(!openTierMenu)}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
               <span>{customerTier}</span>
               <ChevronDown className="w-4 h-4 text-[#252925]" />
-            </div>
+            </button>
+            {openTierMenu && (
+              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                {tiers.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      setCustomerTier(t);
+                      setOpenTierMenu(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                      customerTier === t ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                    }`}
+                  >
+                    <span>{t}</span>
+                    {customerTier === t && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="col-span-2">
+          <div ref={channelRef} className="col-span-2 relative">
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               channel
             </label>
-            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
+            <button
+              type="button"
+              onClick={() => setOpenChannelMenu(!openChannelMenu)}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
               <span>{channel}</span>
               <ChevronDown className="w-4 h-4 text-[#252925]" />
-            </div>
+            </button>
+            {openChannelMenu && (
+              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                {channels.map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => {
+                      setChannel(ch);
+                      setOpenChannelMenu(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                      channel === ch ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                    }`}
+                  >
+                    <span>{ch}</span>
+                    {channel === ch && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="col-span-2">
+          <div ref={catRef} className="col-span-2 relative">
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Category
             </label>
-            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
+            <button
+              type="button"
+              onClick={() => setOpenCatMenu(!openCatMenu)}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
               <span>{category}</span>
               <ChevronDown className="w-4 h-4 text-[#252925]" />
-            </div>
+            </button>
+            {openCatMenu && (
+              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                {categories.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => {
+                      setCategory(c);
+                      setOpenCatMenu(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                      category === c ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                    }`}
+                  >
+                    <span>{c}</span>
+                    {category === c && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Card 1: Approved Price List */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[14px] font-bold text-[#252925]">
-              Approved Price List
-            </span>
-            <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal">
-              Marketing-sourced · Retrieved by S&RO
-            </span>
-          </div>
-
-          <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#d1d6cd]">
-              <span className="text-[14px] text-[#252925]">
-                Approved Price List · Trade 2026
+        {/* Card 1: Approved Price List (visible on Approved Prices tab or when tab is default) */}
+        {(activeTab === 'Approved Prices' || activeTab === 'Promotional Rules') && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[14px] font-bold text-[#252925]">
+                Approved Price List
+              </span>
+              <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal">
+                Marketing-sourced · Retrieved by S&RO
               </span>
             </div>
 
-            <table className="w-full text-left text-[13px]">
-              <thead>
-                <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
-                  <th className="px-4 font-medium w-72">Product</th>
-                  <th className="px-4 font-medium w-48">Approved Price</th>
-                  <th className="px-4 font-medium">Effective Date</th>
-                  <th className="px-4 font-medium text-right w-36">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                <tr className="h-[44px]">
-                  <td className="px-4 font-medium">Alpine Shell (AS-001)</td>
-                  <td className="px-4 font-medium">$120.00</td>
-                  <td className="px-4 text-[#656665]">Oct 1, 2026 – Dec 31, 2026</td>
-                  <td className="px-4 text-right text-[#2a5d34] font-medium">Approved</td>
-                </tr>
-                <tr className="h-[44px]">
-                  <td className="px-4 font-medium">Trail Pack (TP-002)</td>
-                  <td className="px-4 font-medium">$150.00</td>
-                  <td className="px-4 text-[#656665]">Oct 1, 2026 – Dec 31, 2026</td>
-                  <td className="px-4 text-right text-[#2a5d34] font-medium">Approved</td>
-                </tr>
-                <tr className="h-[44px]">
-                  <td className="px-4 font-medium">Summit Boots (SB-003)</td>
-                  <td className="px-4 font-medium">$180.00</td>
-                  <td className="px-4 text-[#656665]">Oct 1, 2026 – Dec 31, 2026</td>
-                  <td className="px-4 text-right text-[#2a5d34] font-medium">Approved</td>
-                </tr>
-              </tbody>
-            </table>
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#d1d6cd] flex items-center justify-between">
+                <span className="text-[14px] text-[#252925]">
+                  Approved Price List · {customerTier} 2026
+                </span>
+                <span className="text-[12px] text-[#656665]">
+                  {filteredProducts.length} items listed
+                </span>
+              </div>
+
+              <div className="max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-[13px]">
+                  <thead className="sticky top-0 z-10">
+                    <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                      <th className="px-4 font-medium w-72">Product</th>
+                      <th className="px-4 font-medium w-48">Approved Price</th>
+                      <th className="px-4 font-medium">Effective Date</th>
+                      <th className="px-4 font-medium text-right w-36">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                    {filteredProducts.map((p) => {
+                      const priceVal =
+                        customerTier === 'Trade'
+                          ? p.tradePrice || p.basePrice * 0.85
+                          : customerTier === 'Wholesale'
+                          ? p.basePrice * 0.75
+                          : p.basePrice;
+
+                      return (
+                        <tr key={p.sku} className="h-[44px] hover:bg-[#f4f5f4] transition-colors">
+                          <td className="px-4 font-medium">{p.name}</td>
+                          <td className="px-4 font-medium">${priceVal.toFixed(2)}</td>
+                          <td className="px-4 text-[#656665]">Oct 1, 2026 – Dec 31, 2026</td>
+                          <td className="px-4 text-right text-[#2a5d34] font-medium">Approved</td>
+                        </tr>
+                      );
+                    })}
+                    {filteredProducts.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-8 text-center text-[#656665]">
+                          No products found matching filters.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Card 2: Applicable Promotional Rules */}
         <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
@@ -176,27 +306,28 @@ export default function PriceListsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                <tr className="h-[44px]">
-                  <td className="px-4 font-medium">Winter Trade Discount</td>
-                  <td className="px-4 text-[#656665]">Trade tier · $2,500+ subtotal</td>
-                  <td className="px-4 text-[#656665]">Oct 1 – Dec 31, 2026</td>
-                  <td className="px-4 text-[#252925]">5%</td>
-                  <td className="px-4 text-right text-[#656665]">Ineligible</td>
-                </tr>
-                <tr className="h-[44px]">
-                  <td className="px-4 font-medium">Holiday Bundle</td>
-                  <td className="px-4 text-[#656665]">Alpine Shell + Trail Pack</td>
-                  <td className="px-4 text-[#656665]">Nov 15 – Dec 15, 2026</td>
-                  <td className="px-4 text-[#2a5d34] font-medium">10%</td>
-                  <td className="px-4 text-right text-[#2a5d34] font-medium">Scheduled</td>
-                </tr>
-                <tr className="h-[44px]">
-                  <td className="px-4 font-medium">Summit Launch Offer</td>
-                  <td className="px-4 text-[#656665]">Summit Boots only</td>
-                  <td className="px-4 text-[#656665]">Sep 1 – Sep 30, 2026</td>
-                  <td className="px-4 text-[#a12f2f] font-medium">5%</td>
-                  <td className="px-4 text-right text-[#a12f2f] font-medium">Expired</td>
-                </tr>
+                {filteredPromoRules.map((rule) => {
+                  const statusColor =
+                    rule.status === 'Scheduled'
+                      ? 'text-[#2a5d34] font-medium'
+                      : rule.status === 'Expired'
+                      ? 'text-[#a12f2f] font-medium'
+                      : 'text-[#656665]';
+
+                  return (
+                    <tr key={rule.id} className="h-[44px] hover:bg-[#f4f5f4] transition-colors">
+                      <td className="px-4 font-medium">{rule.name}</td>
+                      <td className="px-4 text-[#656665]">{rule.condition}</td>
+                      <td className="px-4 text-[#656665]">{rule.period}</td>
+                      <td className={`px-4 ${rule.status === 'Expired' ? 'text-[#a12f2f]' : rule.status === 'Scheduled' ? 'text-[#2a5d34]' : 'text-[#252925]'}`}>
+                        {rule.discountText}
+                      </td>
+                      <td className={`px-4 text-right ${statusColor}`}>
+                        {rule.status}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

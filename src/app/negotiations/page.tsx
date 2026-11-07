@@ -1,42 +1,58 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
-import { addNegotiationRound } from '@/lib/storage';
+import { addNegotiationRound, saveStoredQuotation, updateOpportunityStage } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, Info } from 'lucide-react';
+import { ChevronDown, Info, CheckCircle2 } from 'lucide-react';
 
 export default function NegotiationsPage() {
-  const { negotiations, auth } = useRmoData();
+  const router = useRouter();
+  const { negotiations, quotation, auth } = useRmoData();
   const { toast } = useToast();
 
   const [revisedPrice, setRevisedPrice] = useState('$1,968');
   const [contactMethod, setContactMethod] = useState('Email + phone');
   const [revisedTerms, setRevisedTerms] = useState('18% discount · $1,968 total · Net 30');
   const [feedback, setFeedback] = useState('Client requested final confirmation before proceeding.');
-  const [rounds, setRounds] = useState([
-    {
-      round: 1,
-      price: '$2,160',
-      terms: '$2,400 subtotal · 10% discount',
-      feedback: 'Client requested bulk expedition pricing.',
-      date: 'Oct 27, 2026',
-    },
-    {
-      round: 2,
-      price: '$2,040',
-      terms: '$2,400 subtotal · 15% discount',
-      feedback: 'Client requested final offer confirmation.',
-      date: 'Oct 29, 2026',
-    },
-  ]);
+  const [rounds, setRounds] = useState(
+    negotiations && negotiations.length > 0
+      ? negotiations.map((n) => ({
+          round: n.round,
+          price: `$${n.offeredPrice.toLocaleString()}`,
+          terms: n.terms,
+          feedback: n.clientFeedback,
+          date: n.date,
+        }))
+      : [
+          {
+            round: 1,
+            price: '$2,160',
+            terms: '$2,400 subtotal · 10% discount',
+            feedback: 'Client requested bulk expedition pricing.',
+            date: 'Oct 27, 2026',
+          },
+          {
+            round: 2,
+            price: '$2,040',
+            terms: '$2,400 subtotal · 15% discount',
+            feedback: 'Client requested final offer confirmation.',
+            date: 'Oct 29, 2026',
+          },
+        ]
+  );
+  const [isAccepted, setIsAccepted] = useState(quotation?.status === 'Accepted');
+
+  const nextRevisionNum = rounds.length + 1;
 
   const handleSaveRevision = (e: React.FormEvent) => {
     e.preventDefault();
-    const newRoundNum = rounds.length + 1;
+    const numPrice = parseFloat(revisedPrice.replace('$', '').replace(',', '')) || 1968;
+
     const newRound = {
-      round: newRoundNum,
+      round: nextRevisionNum,
       price: revisedPrice,
       terms: revisedTerms,
       feedback: feedback || 'Client accepted revised terms.',
@@ -44,8 +60,34 @@ export default function NegotiationsPage() {
     };
 
     setRounds([...rounds, newRound]);
+
+    addNegotiationRound({
+      round: nextRevisionNum,
+      offeredPrice: numPrice,
+      terms: revisedTerms,
+      clientFeedback: feedback,
+      date: 'Oct 30, 2026',
+      contactMethod,
+      status: 'Completed',
+    });
+
     toast('Revision Recorded', {
-      message: `Revision ${newRoundNum} created. Quotation QUO-001 updated to ${revisedPrice}.`,
+      message: `Revision ${nextRevisionNum} created. Quotation QUO-001 updated to ${revisedPrice}.`,
+      type: 'success',
+    });
+  };
+
+  const handleMarkAccepted = () => {
+    setIsAccepted(true);
+    saveStoredQuotation({
+      ...quotation,
+      status: 'Accepted',
+      finalTotal: parseFloat(revisedPrice.replace('$', '').replace(',', '')) || 2040,
+    });
+    updateOpportunityStage('OPP-001', 'Closed Won');
+
+    toast('Terms Accepted', {
+      message: 'Quotation QUO-001 accepted by customer. OPP-001 moved to Closed Won.',
       type: 'success',
     });
   };
@@ -64,7 +106,7 @@ export default function NegotiationsPage() {
             Negotiation Management
           </h1>
           <p className="text-[13px] text-[#656665] mt-0.5">
-            Linked Quotation: QUO-001 · OPP-001 Summit Adventures &nbsp;·&nbsp; Active revision: 2 · Save creates revision 3
+            Linked Quotation: QUO-001 · OPP-001 Summit Adventures &nbsp;·&nbsp; Active revision: {rounds.length} · Save creates revision {nextRevisionNum}
           </p>
         </div>
 
@@ -117,9 +159,16 @@ export default function NegotiationsPage() {
 
               <div className="flex items-center gap-2 text-[13px]">
                 <span className="text-[#252925] font-medium">Sales Manager Review:</span>
-                <span className="px-2.5 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[12px] font-medium">
-                  Pending · Morgan Ellis (MGR-001)
-                </span>
+                {isAccepted ? (
+                  <span className="px-2.5 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Approved & Closing Authorized · Morgan Ellis (MGR-001)
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[12px] font-medium">
+                    Pending · Morgan Ellis (MGR-001)
+                  </span>
+                )}
               </div>
 
               {/* Legal Boundary Box */}
@@ -133,11 +182,11 @@ export default function NegotiationsPage() {
             </div>
           </div>
 
-          {/* Right: Record Revision 3 Card */}
+          {/* Right: Record Revision Card */}
           <div className="col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 space-y-3.5">
             <div>
               <h3 className="text-[18px] font-bold text-[#252925]">
-                Record Revision 3
+                Record Revision {nextRevisionNum}
               </h3>
               <p className="text-[12px] text-[#656665] mt-1 leading-normal">
                 Saving creates a new revision; previous revisions remain read-only. Discount decisions stay within S&RO.
@@ -153,7 +202,8 @@ export default function NegotiationsPage() {
                   type="text"
                   value={revisedPrice}
                   onChange={(e) => setRevisedPrice(e.target.value)}
-                  className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+                  className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                  required
                 />
               </div>
 
@@ -165,11 +215,11 @@ export default function NegotiationsPage() {
                   <select
                     value={contactMethod}
                     onChange={(e) => setContactMethod(e.target.value)}
-                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer"
+                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
                   >
                     <option value="Email + phone">Email + phone</option>
                     <option value="In-person meeting">In-person meeting</option>
-                    <option value="Portal portal">Customer Portal</option>
+                    <option value="Customer Portal">Customer Portal</option>
                   </select>
                   <ChevronDown className="w-4 h-4 text-[#252925] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
@@ -183,7 +233,8 @@ export default function NegotiationsPage() {
                   type="text"
                   value={revisedTerms}
                   onChange={(e) => setRevisedTerms(e.target.value)}
-                  className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+                  className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                  required
                 />
               </div>
 
@@ -195,7 +246,8 @@ export default function NegotiationsPage() {
                   rows={2}
                   value={feedback}
                   onChange={(e) => setFeedback(e.target.value)}
-                  className="w-full bg-white border border-[#d1d6cd] rounded-[8px] p-2.5 text-[13px] text-[#252925] outline-none resize-none leading-relaxed"
+                  className="w-full bg-white border border-[#d1d6cd] rounded-[8px] p-2.5 text-[13px] text-[#252925] outline-none resize-none leading-relaxed focus:border-[#2a5d34]"
+                  required
                 />
                 <span className="block text-[11px] text-[#656665] mt-1">
                   Feedback is appended to this version; saved entries cannot be deleted.
@@ -207,10 +259,11 @@ export default function NegotiationsPage() {
                   type="submit"
                   className="flex-1 h-[36px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer"
                 >
-                  Save Revision 3
+                  Save Revision {nextRevisionNum}
                 </button>
                 <button
                   type="button"
+                  onClick={() => router.push('/quotations')}
                   className="px-4 h-[36px] bg-white border border-[#252925] hover:bg-[#f4f5f4] text-[#252925] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
                 >
                   Cancel
@@ -220,10 +273,15 @@ export default function NegotiationsPage() {
               <div>
                 <button
                   type="button"
-                  disabled
-                  className="w-full h-[36px] bg-[#e1e3de] text-[#828c6f] rounded-[6px] text-[13px] font-medium cursor-not-allowed"
+                  onClick={handleMarkAccepted}
+                  disabled={rounds.length < 3 && !isAccepted}
+                  className={`w-full h-[36px] rounded-[6px] text-[13px] font-medium transition-colors ${
+                    rounds.length >= 3 || isAccepted
+                      ? 'bg-[#2a5d34] hover:bg-[#224b2a] text-white cursor-pointer'
+                      : 'bg-[#e1e3de] text-[#828c6f] cursor-not-allowed'
+                  }`}
                 >
-                  Mark Accepted and Send to Closing
+                  {isAccepted ? '✓ Accepted and Sent to Closing' : 'Mark Accepted and Send to Closing'}
                 </button>
               </div>
             </form>

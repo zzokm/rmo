@@ -19,3 +19,4 @@ for s in data['children']:
                                         for ch in n.get('children', []):
                                             dump(ch, d+1)
                                     dump(card)
+

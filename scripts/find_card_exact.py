@@ -27,3 +27,4 @@ for y in range(157, 577):
         print(f"Input border at y={y}")
     if btn.sum() > 50:
         print(f"Button at y={y}")
+

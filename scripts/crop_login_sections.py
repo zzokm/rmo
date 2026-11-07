@@ -9,3 +9,4 @@ crop2 = img.crop((355, 155, 745, 580))
 crop2.save('scripts/login_card_crop.png')
 
 print("Cropped login sections.")
+

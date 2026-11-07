@@ -17,3 +17,4 @@ for path, w, h in [('login', 1100, 620), ('', 1400, 977)]:
     ]
     subprocess.run(cmd, capture_output=True, timeout=20)
     print(f"Captured {fname} from {url}")
+

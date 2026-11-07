@@ -39,3 +39,4 @@ y_rc, x_rc = np.where(ref_card_mask)
 y_nc, x_nc = np.where(ren_card_mask)
 print(f"Ref card: x=[{x_rc.min()}, {x_rc.max()}], y=[{150+y_rc.min()}, {150+y_rc.max()}]")
 print(f"Ren card: x=[{x_nc.min()}, {x_nc.max()}], y=[{150+y_nc.min()}, {150+y_nc.max()}]")
+

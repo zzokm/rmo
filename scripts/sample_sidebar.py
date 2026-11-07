@@ -7,3 +7,4 @@ arr = np.array(img)
 for y in range(0, 977, 40):
     c = arr[y, 128]
     print(f"y={y:3d}: #{c[0]:02x}{c[1]:02x}{c[2]:02x}")
+

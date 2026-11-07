@@ -8,3 +8,4 @@ try:
     print(text)
 except Exception as e:
     print("pytesseract error:", e)
+

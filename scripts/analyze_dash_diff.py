@@ -20,3 +20,4 @@ for name, y1, y2 in sections:
     sub_mis = mismatch[y1:y2, 256:]
     pct = (sub_mis.sum() / sub_mis.size) * 100
     print(f"{name:30s}: mismatch={pct:5.2f}% ({sub_mis.sum()} px)")
+

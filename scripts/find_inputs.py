@@ -25,3 +25,4 @@ for i in range(1, num_features+1):
         ymin, xmin = pts.min(axis=0)
         ymax, xmax = pts.max(axis=0)
         print(f"Component {i}: x=[{xmin}, {xmax}] (w={xmax-xmin+1}) y=[{ymin}, {ymax}] (h={ymax-ymin+1})")
+

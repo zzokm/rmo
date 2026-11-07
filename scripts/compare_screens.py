@@ -126,3 +126,4 @@ if __name__ == "__main__":
     for p in PAGES:
         if filter_arg is None or filter_arg in p["name"].lower() or filter_arg in p["path"].lower():
             compare(p)
+

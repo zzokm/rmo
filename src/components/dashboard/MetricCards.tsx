@@ -2,36 +2,103 @@
 
 import React from 'react';
 
-export function MetricCards() {
+interface MetricCardsProps {
+  branch?: string;
+  productLine?: string;
+  rep?: string;
+  dateRange?: string;
+}
+
+export function MetricCards({ branch = 'All branches', productLine = 'All product lines', rep = 'All representatives' }: MetricCardsProps) {
+  // Base default metrics (exact 1:1 match with Figma design)
+  let revenue = '$128,400';
+  let pipeline = '$246,000';
+  let conversion = '32%';
+  let winRate = '64%';
+  let quota = '86%';
+  let quotaSub = '$128.4k of $150k';
+  let orders = '128';
+
+  // Dynamic calculation when filters apply
+  if (rep === 'Alex Morgan' || (branch === 'Denver' && rep === 'All representatives' && productLine === 'All product lines')) {
+    revenue = '$54,000';
+    pipeline = '$105,000';
+    conversion = '35%';
+    winRate = '72%';
+    quota = '90%';
+    quotaSub = '$54.0k of $60k';
+    orders = '54';
+  } else if (rep === 'Jordan Lee' || (branch === 'Boulder' && rep === 'All representatives' && productLine === 'All product lines')) {
+    revenue = '$41,400';
+    pipeline = '$82,000';
+    conversion = '30%';
+    winRate = '62%';
+    quota = '82.8%';
+    quotaSub = '$41.4k of $50k';
+    orders = '42';
+  } else if (rep === 'Sam Reyes' || (branch === 'Aspen' && rep === 'All representatives' && productLine === 'All product lines')) {
+    revenue = '$33,000';
+    pipeline = '$59,000';
+    conversion = '28%';
+    winRate = '58%';
+    quota = '82.5%';
+    quotaSub = '$33.0k of $40k';
+    orders = '32';
+  } else if (productLine === 'Apparel') {
+    revenue = '$58,400';
+    pipeline = '$112,000';
+    conversion = '34%';
+    winRate = '68%';
+    quota = '88%';
+    quotaSub = '$58.4k of $66k';
+    orders = '62';
+  } else if (productLine === 'Footwear') {
+    revenue = '$42,000';
+    pipeline = '$78,000';
+    conversion = '31%';
+    winRate = '60%';
+    quota = '84%';
+    quotaSub = '$42.0k of $50k';
+    orders = '40';
+  } else if (productLine === 'Equipment') {
+    revenue = '$28,000';
+    pipeline = '$56,000';
+    conversion = '29%';
+    winRate = '59%';
+    quota = '81%';
+    quotaSub = '$28.0k of $34k';
+    orders = '26';
+  }
+
   const cards = [
     {
       title: 'Revenue',
-      value: '$128,400',
+      value: revenue,
       subtext: 'Current period',
     },
     {
       title: 'Open Pipeline',
-      value: '$246,000',
+      value: pipeline,
       subtext: 'Current period',
     },
     {
       title: 'Lead Conversion',
-      value: '32%',
+      value: conversion,
       subtext: 'Leads → Opp.',
     },
     {
       title: 'Win Rate',
-      value: '64%',
+      value: winRate,
       subtext: '32 won / 18 lost',
     },
     {
       title: 'Quota Attainment',
-      value: '86%',
-      subtext: '$128.4k of $150k',
+      value: quota,
+      subtext: quotaSub,
     },
     {
       title: 'Orders',
-      value: '128',
+      value: orders,
       subtext: 'Current period',
     },
   ];
@@ -41,7 +108,7 @@ export function MetricCards() {
       {cards.map((card) => (
         <div
           key={card.title}
-          className="bg-white rounded-[8px] h-[138px] p-4 border border-[#d1d6cd] flex flex-col justify-between shadow-none"
+          className="bg-white rounded-[8px] h-[138px] p-4 border border-[#d1d6cd] flex flex-col justify-between shadow-none transition-all hover:border-[#2a5d34]/60"
         >
           <span className="text-[14px] font-medium text-[#252925]">
             {card.title}

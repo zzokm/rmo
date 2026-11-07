@@ -22,3 +22,4 @@ for name, y1, y2 in items:
     crop = img.crop((0, y1, 256, y2))
     crop.save(f"scripts/sidebar_{name.replace(' ', '_').lower()}.png")
 print("Saved sidebar item crops.")
+

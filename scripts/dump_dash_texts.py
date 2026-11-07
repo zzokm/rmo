@@ -16,3 +16,4 @@ for s in data['children']:
         texts = collect_texts(s)
         for t in texts:
             print(f"{t[0]}: {t[1]} (size={t[2]})")
+

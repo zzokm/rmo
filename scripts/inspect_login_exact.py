@@ -27,3 +27,4 @@ logo_mask = (arr[:, :, 0] < 50) & (arr[:, :, 1] > 60) & (arr[:, :, 1] < 120) & (
 y_logo, x_logo = np.where(logo_mask)
 if len(y_logo) > 0:
     print(f"Green pixels in Login.png: y=[{y_logo.min()}, {y_logo.max()}], x=[{x_logo.min()}, {x_logo.max()}]")
+

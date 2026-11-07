@@ -13,3 +13,4 @@ c2 = kpi.crop((205, 0, 395, h))
 c2.save('scripts/kpi_2.png')
 
 print("Saved kpi crops.")
+

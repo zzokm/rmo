@@ -17,3 +17,4 @@ for y in range(0, h, 10):
         c_min, c_max = indices[0], indices[-1]
         sample = row[w//2]
         print(f"y_rel={y:3d} (y_abs={155+y:3d}): x=[{c_min:3d}, {c_max:3d}] (w={c_max-c_min+1:3d}) center_color=#{sample[0]:02x}{sample[1]:02x}{sample[2]:02x}")
+

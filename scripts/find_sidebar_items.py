@@ -28,3 +28,4 @@ for idx, (y1, y2) in enumerate(spans):
     cols = np.where(sub.any(axis=0))[0]
     x1, x2 = cols[0] + 20, cols[-1] + 20
     print(f"Item {idx:2d}: y=[{y1:3d}, {y2:3d}] (h={y2-y1:2d}) x=[{x1:3d}, {x2:3d}]")
+

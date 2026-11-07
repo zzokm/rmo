@@ -19,3 +19,4 @@ search_pixels = (np.abs(arr[:, 600:1100, 0] - 0xf4) < 5) & (np.abs(arr[:, 600:11
 y_s, x_s = np.where(search_pixels)
 if len(x_s) > 0:
     print(f"Search bar relative to workspace: x=[{600+x_s.min()}, {600+x_s.max()}], y=[{y_s.min()}, {y_s.max()}]")
+

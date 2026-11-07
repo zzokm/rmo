@@ -18,3 +18,4 @@ c3 = img.crop((710, 0, w, h))
 c3.save('scripts/chart_c3.png')
 
 print("Saved chart cards.")
+

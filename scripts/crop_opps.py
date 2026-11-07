@@ -17,3 +17,4 @@ crop3 = img.crop((256, 480, 1400, 804))
 crop3.save('scripts/opps_bottom.png')
 
 print("Saved opportunities crops.")
+

@@ -1,15 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
 import { addLead, updateLead } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, ArrowRight } from 'lucide-react';
+import { ChevronDown, Check } from 'lucide-react';
+import { Lead } from '@/types';
 
 export default function LeadsPage() {
-  const { leads } = useRmoData();
+  const { leads, auth } = useRmoData();
   const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState('All');
@@ -17,6 +18,12 @@ export default function LeadsPage() {
   const [selectedSource, setSelectedSource] = useState('All approved sources');
   const [selectedOwner, setSelectedOwner] = useState('All representatives');
   const [selectedLeadId, setSelectedLeadId] = useState('LEAD-001');
+
+  // Dropdown menus
+  const [openSourceMenu, setOpenSourceMenu] = useState(false);
+  const [openOwnerMenu, setOpenOwnerMenu] = useState(false);
+  const [openFormSourceMenu, setOpenFormSourceMenu] = useState(false);
+  const [openAssignMenu, setOpenAssignMenu] = useState(false);
 
   // Capture form state matching Figma
   const [leadName, setLeadName] = useState('Nora Patel');
@@ -26,9 +33,53 @@ export default function LeadsPage() {
   const [initialInterest, setInitialInterest] = useState('Winter team equipment');
   const [estValue, setEstValue] = useState('$3,600');
 
+  const sourceDropdownRef = useRef<HTMLDivElement>(null);
+  const ownerDropdownRef = useRef<HTMLDivElement>(null);
+  const formSourceRef = useRef<HTMLDivElement>(null);
+  const assignRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (sourceDropdownRef.current && !sourceDropdownRef.current.contains(e.target as Node)) {
+        setOpenSourceMenu(false);
+      }
+      if (ownerDropdownRef.current && !ownerDropdownRef.current.contains(e.target as Node)) {
+        setOpenOwnerMenu(false);
+      }
+      if (formSourceRef.current && !formSourceRef.current.contains(e.target as Node)) {
+        setOpenFormSourceMenu(false);
+      }
+      if (assignRef.current && !assignRef.current.contains(e.target as Node)) {
+        setOpenAssignMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const sources = ['All approved sources', 'Web enquiry', 'Referral', 'Event', 'Partner', 'Direct'];
+  const owners = ['All representatives', 'Alex Morgan', 'Jordan Lee', 'Sam Reyes', 'Unassigned'];
+  const reps = ['Alex Morgan', 'Jordan Lee', 'Sam Reyes'];
+
+  // Filtered Leads
+  const filteredLeads = leads.filter((lead) => {
+    if (activeTab !== 'All' && lead.status !== activeTab) return false;
+    if (selectedSource !== 'All approved sources' && lead.source !== selectedSource) return false;
+    if (selectedOwner !== 'All representatives' && lead.assignedTo !== selectedOwner) return false;
+    if (searchVal.trim()) {
+      const q = searchVal.toLowerCase();
+      const matchId = lead.id.toLowerCase().includes(q);
+      const matchName = lead.name.toLowerCase().includes(q);
+      const matchEmail = lead.email.toLowerCase().includes(q);
+      const matchNeed = lead.customerNeed.toLowerCase().includes(q);
+      if (!matchId && !matchName && !matchEmail && !matchNeed) return false;
+    }
+    return true;
+  });
+
   const selectedLead = leads.find((l) => l.id === selectedLeadId) || leads[0];
 
-  const isValidContact = contactInfo.includes('@') && contactInfo.split('@')[1]?.length > 2;
+  const isValidContact = contactInfo.includes('@') && contactInfo.split('@')[1]?.length >= 2;
 
   const handleCreateLead = (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,29 +92,61 @@ export default function LeadsPage() {
     }
 
     const nextId = `LEAD-${String(leads.length + 1).padStart(3, '0')}`;
-    addLead({
+    const numericVal = parseFloat(estValue.replace('$', '').replace(',', '')) || 3600;
+
+    const newLead: Lead = {
       id: nextId,
       name: leadName,
       email: contactInfo,
-      source: 'Web enquiry',
+      source: (leadSource as any) || 'Web enquiry',
       sourceRef,
       assignedTo: 'Unassigned',
       assignedStatus: 'Active',
       customerNeed: initialInterest,
-      estimatedValue: parseFloat(estValue.replace('$', '').replace(',', '')) || 3600,
-      capturedAt: 'Auto (system time)',
+      estimatedValue: numericVal,
+      capturedAt: 'Just now (auto)',
       status: 'New',
       timeline: [
         {
           date: 'Just now',
-          action: 'Captured → New · SYSTEM',
-          actor: 'SYSTEM',
+          action: `Captured → New · ${auth?.role === 'Sales Representative' ? 'REP-001' : 'SYSTEM'}`,
+          actor: auth?.name || 'SYSTEM',
         },
       ],
-    });
+    };
+
+    addLead(newLead);
+    setSelectedLeadId(nextId);
 
     toast('Lead Created', {
-      message: `${nextId} recorded successfully.`,
+      message: `${nextId} recorded successfully as New.`,
+      type: 'success',
+    });
+  };
+
+  const handleReassign = (repName: string) => {
+    if (!selectedLead) return;
+    const now = new Date();
+    const timeStr = `${now.getDate()} Oct ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    const updatedTimeline = [
+      ...(selectedLead.timeline || []),
+      {
+        date: timeStr,
+        action: `Assigned to ${repName} · ${auth?.name || 'MGR-001'}`,
+        actor: auth?.name || 'MGR-001',
+      },
+    ];
+
+    updateLead(selectedLead.id, {
+      assignedTo: repName,
+      status: selectedLead.status === 'New' ? 'Assigned' : selectedLead.status,
+      timeline: updatedTimeline,
+    });
+
+    setOpenAssignMenu(false);
+    toast('Lead Assigned', {
+      message: `${selectedLead.id} assigned to ${repName}.`,
       type: 'success',
     });
   };
@@ -91,19 +174,23 @@ export default function LeadsPage() {
 
         {/* Tab Filter Row */}
         <div className="flex items-center gap-1 text-[13px] font-medium text-[#252925] pb-1">
-          {['All', 'New', 'Assigned', 'Qualified', 'Converted'].map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-3 py-1 rounded-[6px] transition-colors cursor-pointer ${
-                activeTab === tab
-                  ? 'bg-[#e1e3de] font-semibold text-[#252925]'
-                  : 'hover:bg-[#e8eae5] text-[#252925]'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+          {['All', 'New', 'Assigned', 'Qualified', 'Converted'].map((tab) => {
+            const count = tab === 'All' ? leads.length : leads.filter((l) => l.status === tab).length;
+            return (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`px-3 py-1 rounded-[6px] transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === tab
+                    ? 'bg-[#e1e3de] font-semibold text-[#252925]'
+                    : 'hover:bg-[#e8eae5] text-[#252925]'
+                }`}
+              >
+                <span>{tab}</span>
+                <span className="text-[11px] opacity-70">({count})</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Filter inputs row */}
@@ -116,29 +203,77 @@ export default function LeadsPage() {
               type="text"
               value={searchVal}
               onChange={(e) => setSearchVal(e.target.value)}
-              placeholder="Search leads"
-              className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none placeholder:text-[#656665]"
+              placeholder="Search leads by name, email, or need"
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none placeholder:text-[#656665] focus:border-[#2a5d34]"
             />
           </div>
 
-          <div>
+          <div ref={sourceDropdownRef} className="relative">
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Source
             </label>
-            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
+            <button
+              type="button"
+              onClick={() => setOpenSourceMenu(!openSourceMenu)}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
               <span>{selectedSource}</span>
               <ChevronDown className="w-4 h-4 text-[#252925]" />
-            </div>
+            </button>
+            {openSourceMenu && (
+              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                {sources.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSource(s);
+                      setOpenSourceMenu(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                      selectedSource === s ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                    }`}
+                  >
+                    <span>{s}</span>
+                    {selectedSource === s && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div>
+          <div ref={ownerDropdownRef} className="relative">
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Owner
             </label>
-            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
+            <button
+              type="button"
+              onClick={() => setOpenOwnerMenu(!openOwnerMenu)}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
               <span>{selectedOwner}</span>
               <ChevronDown className="w-4 h-4 text-[#252925]" />
-            </div>
+            </button>
+            {openOwnerMenu && (
+              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                {owners.map((o) => (
+                  <button
+                    key={o}
+                    type="button"
+                    onClick={() => {
+                      setSelectedOwner(o);
+                      setOpenOwnerMenu(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                      selectedOwner === o ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                    }`}
+                  >
+                    <span>{o}</span>
+                    {selectedOwner === o && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -148,61 +283,66 @@ export default function LeadsPage() {
           <div className="col-span-8 space-y-4">
             {/* Lead records table card */}
             <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#d1d6cd]">
+              <div className="px-4 py-3 border-b border-[#d1d6cd] flex items-center justify-between">
                 <h3 className="text-[14px] font-medium text-[#252925]">
                   Lead records
                 </h3>
+                <span className="text-[12px] text-[#656665]">
+                  Showing {filteredLeads.length} of {leads.length} leads
+                </span>
               </div>
 
-              <table className="w-full text-left text-[13px]">
-                <thead>
-                  <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
-                    <th className="px-4 font-medium">ID</th>
-                    <th className="px-4 font-medium">Source</th>
-                    <th className="px-4 font-medium">Status</th>
-                    <th className="px-4 font-medium">Owner</th>
-                    <th className="px-4 font-medium">Last Activity</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                  <tr
-                    onClick={() => setSelectedLeadId('LEAD-001')}
-                    className={`h-[42px] cursor-pointer hover:bg-[#f4f5f4] ${
-                      selectedLeadId === 'LEAD-001' ? 'bg-[#f4f5f4]/60' : ''
-                    }`}
-                  >
-                    <td className="px-4 font-medium">LEAD-001</td>
-                    <td className="px-4">Web enquiry</td>
-                    <td className="px-4 text-[#2a5d34] font-medium">Converted</td>
-                    <td className="px-4">Alex Morgan</td>
-                    <td className="px-4 text-[#656665]">28 Oct 2026, 09:42</td>
-                  </tr>
-                  <tr
-                    onClick={() => setSelectedLeadId('LEAD-002')}
-                    className={`h-[42px] cursor-pointer hover:bg-[#f4f5f4] ${
-                      selectedLeadId === 'LEAD-002' ? 'bg-[#f4f5f4]/60' : ''
-                    }`}
-                  >
-                    <td className="px-4 font-medium">LEAD-002</td>
-                    <td className="px-4">Referral</td>
-                    <td className="px-4">Assigned</td>
-                    <td className="px-4">Jordan Lee</td>
-                    <td className="px-4 text-[#656665]">28 Oct 2026, 16:18</td>
-                  </tr>
-                  <tr
-                    onClick={() => setSelectedLeadId('LEAD-003')}
-                    className={`h-[42px] cursor-pointer hover:bg-[#f4f5f4] ${
-                      selectedLeadId === 'LEAD-003' ? 'bg-[#f4f5f4]/60' : ''
-                    }`}
-                  >
-                    <td className="px-4 font-medium">LEAD-003</td>
-                    <td className="px-4">Web enquiry</td>
-                    <td className="px-4">New</td>
-                    <td className="px-4">Unassigned</td>
-                    <td className="px-4 text-[#656665]">30 Oct 2026, 08:05</td>
-                  </tr>
-                </tbody>
-              </table>
+              <div className="max-h-[360px] overflow-y-auto">
+                <table className="w-full text-left text-[13px]">
+                  <thead className="sticky top-0 z-10">
+                    <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
+                      <th className="px-4 font-medium">ID</th>
+                      <th className="px-4 font-medium">Source</th>
+                      <th className="px-4 font-medium">Status</th>
+                      <th className="px-4 font-medium">Owner</th>
+                      <th className="px-4 font-medium">Last Activity</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                    {filteredLeads.map((lead) => {
+                      const isSelected = selectedLead?.id === lead.id;
+                      const statusColor =
+                        lead.status === 'Converted'
+                          ? 'text-[#2a5d34] font-medium'
+                          : lead.status === 'Qualified'
+                          ? 'text-[#2a5d34]'
+                          : lead.status === 'Disqualified'
+                          ? 'text-[#a12f2f]'
+                          : 'text-[#252925]';
+
+                      return (
+                        <tr
+                          key={lead.id}
+                          onClick={() => setSelectedLeadId(lead.id)}
+                          className={`h-[42px] cursor-pointer hover:bg-[#f4f5f4] transition-colors ${
+                            isSelected ? 'bg-[#e5ede1]/60 font-medium' : ''
+                          }`}
+                        >
+                          <td className="px-4 font-medium">{lead.id}</td>
+                          <td className="px-4">{lead.source}</td>
+                          <td className={`px-4 ${statusColor}`}>{lead.status}</td>
+                          <td className="px-4">{lead.assignedTo}</td>
+                          <td className="px-4 text-[#656665]">
+                            {lead.timeline?.[lead.timeline.length - 1]?.date || lead.capturedAt}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {filteredLeads.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-8 text-center text-[#656665]">
+                          No leads matching current filters.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             {/* Capture a new lead card */}
@@ -222,11 +362,12 @@ export default function LeadsPage() {
                       type="text"
                       value={leadName}
                       onChange={(e) => setLeadName(e.target.value)}
-                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      required
                     />
                   </div>
 
-                  {/* Contact Information (with intentional validation state) */}
+                  {/* Contact Information (with validation state) */}
                   <div>
                     <label className="block text-[13px] font-medium text-[#252925] mb-1">
                       Contact Information *
@@ -235,9 +376,11 @@ export default function LeadsPage() {
                       type="text"
                       value={contactInfo}
                       onChange={(e) => setContactInfo(e.target.value)}
-                      className={`w-full h-[38px] bg-white rounded-[8px] px-3 text-[13px] text-[#252925] outline-none border ${
-                        !isValidContact ? 'border-[#a12f2f]' : 'border-[#d1d6cd]'
+                      className={`w-full h-[38px] bg-white rounded-[8px] px-3 text-[13px] text-[#252925] outline-none border transition-colors ${
+                        !isValidContact ? 'border-[#a12f2f]' : 'border-[#d1d6cd] focus:border-[#2a5d34]'
                       }`}
+                      placeholder="e.g. name@domain.com"
+                      required
                     />
                     {!isValidContact && (
                       <span className="block text-[11px] text-[#a12f2f] mt-1">
@@ -249,14 +392,38 @@ export default function LeadsPage() {
 
                 <div className="grid grid-cols-2 gap-4">
                   {/* Lead Source */}
-                  <div>
+                  <div ref={formSourceRef} className="relative">
                     <label className="block text-[13px] font-medium text-[#252925] mb-1">
                       Lead Source *
                     </label>
-                    <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFormSourceMenu(!openFormSourceMenu)}
+                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left"
+                    >
                       <span>{leadSource}</span>
                       <ChevronDown className="w-4 h-4 text-[#252925]" />
-                    </div>
+                    </button>
+                    {openFormSourceMenu && (
+                      <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                        {['Web enquiry', 'Referral', 'Event', 'Partner', 'Direct'].map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => {
+                              setLeadSource(s);
+                              setOpenFormSourceMenu(false);
+                            }}
+                            className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                              leadSource === s ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                            }`}
+                          >
+                            <span>{s}</span>
+                            {leadSource === s && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* Source reference */}
@@ -268,7 +435,8 @@ export default function LeadsPage() {
                       type="text"
                       value={sourceRef}
                       onChange={(e) => setSourceRef(e.target.value)}
-                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      required
                     />
                   </div>
                 </div>
@@ -283,7 +451,8 @@ export default function LeadsPage() {
                       type="text"
                       value={initialInterest}
                       onChange={(e) => setInitialInterest(e.target.value)}
-                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      required
                     />
                   </div>
 
@@ -296,7 +465,8 @@ export default function LeadsPage() {
                       type="text"
                       value={estValue}
                       onChange={(e) => setEstValue(e.target.value)}
-                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      required
                     />
                   </div>
 
@@ -341,47 +511,85 @@ export default function LeadsPage() {
                 Lead Details
               </h3>
               <div className="text-[14px] font-bold text-[#252925] mt-1">
-                LEAD-001
+                {selectedLead?.id || 'LEAD-001'}
               </div>
             </div>
 
             <div className="space-y-1.5 text-[13px] text-[#252925] leading-relaxed">
-              <div>Maya Chen · maya@gmail.com</div>
-              <div>Source: Web enquiry(WEB-2026-1026)</div>
-              <div>Assigned: Alex Morgan · Active</div>
-              <div>Customer need: Expedition equipment · Est. value $2,400</div>
-              <div className="text-[#656665]">Captured 26 Oct 2026, 08:30 (auto)</div>
+              <div>{selectedLead?.name} · {selectedLead?.email}</div>
+              <div>Source: {selectedLead?.source} ({selectedLead?.sourceRef})</div>
+              <div>Assigned: {selectedLead?.assignedTo} · {selectedLead?.assignedStatus || 'Active'}</div>
+              <div>Customer need: {selectedLead?.customerNeed} · Est. value ${selectedLead?.estimatedValue?.toLocaleString()}</div>
+              <div className="text-[#656665]">Captured {selectedLead?.capturedAt}</div>
             </div>
 
             <div className="flex items-center gap-2 pt-1">
-              <span className="px-2.5 py-1 bg-[#e5ede1] text-[#2a5d34] rounded-[6px] text-[12px] font-medium">
-                Converted · read-only
+              <span className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
+                selectedLead?.status === 'Converted'
+                  ? 'bg-[#e5ede1] text-[#2a5d34]'
+                  : selectedLead?.status === 'Disqualified'
+                  ? 'bg-[#f9e9e6] text-[#a12f2f]'
+                  : 'bg-[#e1e3de] text-[#252925]'
+              }`}>
+                {selectedLead?.status} {selectedLead?.status === 'Converted' ? '· read-only' : ''}
               </span>
-              <Link
-                href="/opportunities"
-                className="text-[12px] text-[#252925] hover:underline flex items-center gap-1 font-medium"
-              >
-                Opportunity OPP-001 →
-              </Link>
+              {selectedLead?.opportunityId && (
+                <Link
+                  href="/opportunities"
+                  className="text-[12px] text-[#252925] hover:underline flex items-center gap-1 font-medium"
+                >
+                  Opportunity {selectedLead.opportunityId} →
+                </Link>
+              )}
             </div>
 
-            <div>
+            {/* Assign / Reassign Button with dropdown */}
+            <div ref={assignRef} className="relative">
               <button
                 type="button"
-                className="w-full h-[38px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
+                onClick={() => setOpenAssignMenu(!openAssignMenu)}
+                className="w-full h-[38px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer flex items-center justify-center gap-1"
               >
-                Assign / Reassign ▾
+                <span>Assign / Reassign</span>
+                <span className="text-[10px]">▾</span>
               </button>
+              {openAssignMenu && (
+                <div className="absolute top-[42px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                  <div className="px-3 py-1 text-[11px] font-bold text-[#656665] border-b border-[#d1d6cd]">
+                    Assign to Representative
+                  </div>
+                  {reps.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => handleReassign(r)}
+                      className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                        selectedLead?.assignedTo === r ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                      }`}
+                    >
+                      <span>{r}</span>
+                      {selectedLead?.assignedTo === r && <Check className="w-3.5 h-3.5 text-[#2a5d34]" />}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
+            {/* Status Log */}
             <div className="pt-2 border-t border-[#d1d6cd] space-y-2">
               <h4 className="text-[14px] font-bold text-[#252925]">
                 Status Log
               </h4>
-              <div className="space-y-1 text-[12px] text-[#656665]">
-                <div>26 Oct 08:30 · Captured → New · REP-001</div>
-                <div>26 Oct 09:00 · Assigned to Alex Morgan · MGR-001</div>
-                <div>27 Oct 10:15 · Qualified → Converted (OPP-001) · REP-001</div>
+              <div className="space-y-1.5 text-[12px] text-[#656665]">
+                {selectedLead?.timeline && selectedLead.timeline.length > 0 ? (
+                  selectedLead.timeline.map((t, idx) => (
+                    <div key={idx}>
+                      {t.date} · {t.action}
+                    </div>
+                  ))
+                ) : (
+                  <div>26 Oct 08:30 · Captured → New · SYSTEM</div>
+                )}
               </div>
               <div className="text-[11px] text-[#656665] pt-2">
                 Inactive representatives cannot be assigned.

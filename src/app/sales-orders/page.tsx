@@ -3,16 +3,116 @@
 import React, { useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
+import { addCancellation, addSalesOrder } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { AlertCircle, ChevronDown, RotateCcw, Info } from 'lucide-react';
+import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2 } from 'lucide-react';
+import { CancellationRefundRequest, SalesOrder } from '@/types';
 
 export default function SalesOrdersPage() {
-  const { salesOrders, cancellations, auth } = useRmoData();
+  const { salesOrders, cancellations, quotation, auth } = useRmoData();
   const { toast } = useToast();
 
   const [requestType, setRequestType] = useState('Cancellation');
   const [reason, setReason] = useState('Customer requested cancellation before shipment.');
   const [activeTab, setActiveTab] = useState<'Previous Requests' | 'Order History'>('Previous Requests');
+  const [isSubmittingReq, setIsSubmittingReq] = useState(false);
+
+  // Prerequisites checklist states
+  const [customerAccepted, setCustomerAccepted] = useState(false);
+  const [stockReserved, setStockReserved] = useState(false);
+  const [discountApproved, setDiscountApproved] = useState(false);
+  const [legalReview, setLegalReview] = useState(true);
+
+  // Fulfillment handover state
+  const [fulfillmentSent, setFulfillmentSent] = useState(false);
+  const [createdOrder, setCreatedOrder] = useState<SalesOrder | null>(null);
+
+  const allPrerequisitesMet = customerAccepted && stockReserved && discountApproved && legalReview;
+
+  const handleResolvePrerequisite = (key: 'customer' | 'stock' | 'discount') => {
+    if (key === 'customer') {
+      setCustomerAccepted(true);
+      toast('Customer Acceptance Confirmed', {
+        message: 'Summit Adventures customer signature recorded on QUO-001.',
+        type: 'success',
+      });
+    } else if (key === 'stock') {
+      setStockReserved(true);
+      toast('Stock Reserved via SCM', {
+        message: 'Denver HQ warehouse inventory locked for quotation line items.',
+        type: 'success',
+      });
+    } else if (key === 'discount') {
+      setDiscountApproved(true);
+      toast('Discount Approved', {
+        message: '15% commercial discount approved by S&RO Sales Manager.',
+        type: 'success',
+      });
+    }
+  };
+
+  const handleConvertAndConfirm = () => {
+    if (!allPrerequisitesMet) return;
+    const newOrderId = `SO-${String(salesOrders.length + 2).padStart(3, '0')}`;
+    const newOrder: SalesOrder = {
+      id: newOrderId,
+      quoteId: 'QUO-001',
+      opportunityId: 'OPP-001',
+      customerName: 'Summit Adventures',
+      orderTotal: quotation?.finalTotal || 2040.0,
+      status: 'Confirmed',
+      createdAt: 'Just now',
+      customerAccepted: true,
+      stockReserved: true,
+      discountApproved: true,
+      legalApproved: true,
+    };
+
+    addSalesOrder(newOrder);
+    setCreatedOrder(newOrder);
+    toast('Order Confirmed', {
+      message: `${newOrderId} created from QUO-001. Ready for Warehousing handover.`,
+      type: 'success',
+    });
+  };
+
+  const handleSendFulfillment = () => {
+    setFulfillmentSent(true);
+    toast('Handover Sent to Warehousing', {
+      message: 'External Warehousing acknowledged receipt. Packing started.',
+      type: 'success',
+    });
+  };
+
+  const handleSubmitCancellation = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reason.trim()) {
+      toast('Reason Required', { message: 'Please specify reason for cancellation.', type: 'error' });
+      return;
+    }
+
+    setIsSubmittingReq(true);
+    setTimeout(() => {
+      const nextReqId = `REQ-${String(cancellations.length + 14).padStart(3, '0')}`;
+      const newReq: CancellationRefundRequest = {
+        id: nextReqId,
+        orderId: 'SO-002',
+        reason,
+        requestedAt: '30 Oct 2026, 11:05',
+        financeNotified: 'Finance notified · Just now',
+        status: 'Pending Finance',
+        details: `${requestType} logged by ${auth?.name || 'REP-001'}. Warehousing notified.`,
+      };
+
+      addCancellation(newReq);
+      setIsSubmittingReq(false);
+      setActiveTab('Previous Requests');
+      toast(`${requestType} Logged`, {
+        message: `${nextReqId} submitted. Finance and Warehousing notified.`,
+        type: 'success',
+      });
+    }, 400);
+  };
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
@@ -29,9 +129,16 @@ export default function SalesOrdersPage() {
           </h1>
 
           <div className="flex items-center gap-2">
-            <span className="px-3 py-1.5 bg-[#f0e7d8] text-[#735020] rounded-[6px] text-[12px] font-medium">
-              Conversion blocked — QUO-001 draft
-            </span>
+            {!allPrerequisitesMet ? (
+              <span className="px-3 py-1.5 bg-[#f0e7d8] text-[#735020] rounded-[6px] text-[12px] font-medium">
+                Conversion blocked — QUO-001 draft
+              </span>
+            ) : (
+              <span className="px-3 py-1.5 bg-[#e5ede1] text-[#2a5d34] rounded-[6px] text-[12px] font-medium flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Prerequisites Cleared — Ready to Convert
+              </span>
+            )}
             <span className="px-3.5 py-1.5 bg-[#2a5d34] text-white rounded-[6px] text-[12px] font-semibold">
               SO-002 Confirmed · Packing
             </span>
@@ -47,7 +154,7 @@ export default function SalesOrdersPage() {
             <input
               type="text"
               disabled
-              value="Not created"
+              value={createdOrder ? createdOrder.id : 'Not created'}
               className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
             />
           </div>
@@ -71,8 +178,16 @@ export default function SalesOrdersPage() {
             <input
               type="text"
               disabled
-              value="Conversion blocked"
-              className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+              value={
+                createdOrder
+                  ? 'Confirmed'
+                  : allPrerequisitesMet
+                  ? 'Ready for Confirmation'
+                  : 'Conversion blocked'
+              }
+              className={`w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] font-medium outline-none ${
+                allPrerequisitesMet ? 'text-[#2a5d34]' : 'text-[#252925]'
+              }`}
             />
           </div>
         </div>
@@ -87,41 +202,91 @@ export default function SalesOrdersPage() {
                 <h3 className="text-[18px] font-bold text-[#252925]">
                   Order Confirmation
                 </h3>
-                <span className="px-2.5 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[12px] font-medium">
-                  Blocked
+                <span className={`px-2.5 py-0.5 rounded-[4px] text-[12px] font-medium ${
+                  allPrerequisitesMet ? 'bg-[#e5ede1] text-[#2a5d34]' : 'bg-[#f0e7d8] text-[#735020]'
+                }`}>
+                  {allPrerequisitesMet ? 'Ready' : 'Blocked'}
                 </span>
               </div>
 
               {/* 4 Alert Banners */}
               <div className="space-y-2.5">
-                {/* 1. Customer Acceptance (Red) */}
-                <div className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f]">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div className="text-[12px]">
-                    <div className="font-bold text-[13px]">Customer Acceptance</div>
-                    <div>Draft — customer acceptance required</div>
+                {/* 1. Customer Acceptance */}
+                {!customerAccepted ? (
+                  <div
+                    onClick={() => handleResolvePrerequisite('customer')}
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">Customer Acceptance</div>
+                        <div>Draft — customer acceptance required</div>
+                      </div>
+                    </div>
+                    <span className="text-[11px] underline font-medium mt-0.5">Click to Record Acceptance</span>
                   </div>
-                </div>
-
-                {/* 2. Stock Reserved (SCM) (Red) */}
-                <div className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f]">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div className="text-[12px]">
-                    <div className="font-bold text-[13px]">Stock Reserved (SCM)</div>
-                    <div>Stock reservation not verified by SCM</div>
+                ) : (
+                  <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Customer Acceptance</div>
+                      <div>Verified — customer signature confirmed on QUO-001</div>
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {/* 3. Finance Discount approval (Tan) */}
-                <div className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#735020]">
-                  <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div className="text-[12px]">
-                    <div className="font-bold text-[13px]">Finance Discount approval</div>
-                    <div>Approval status not recorded — handled within S&RO.</div>
+                {/* 2. Stock Reserved (SCM) */}
+                {!stockReserved ? (
+                  <div
+                    onClick={() => handleResolvePrerequisite('stock')}
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">Stock Reserved (SCM)</div>
+                        <div>Stock reservation not verified by SCM</div>
+                      </div>
+                    </div>
+                    <span className="text-[11px] underline font-medium mt-0.5">Click to Reserve Stock</span>
                   </div>
-                </div>
+                ) : (
+                  <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Stock Reserved (SCM)</div>
+                      <div>Verified — Denver WH items locked</div>
+                    </div>
+                  </div>
+                )}
 
-                {/* 4. Legal Review (Grey) */}
+                {/* 3. Finance Discount approval */}
+                {!discountApproved ? (
+                  <div
+                    onClick={() => handleResolvePrerequisite('discount')}
+                    className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#735020] cursor-pointer hover:bg-[#ede0ce] transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">Finance Discount approval</div>
+                        <div>Approval status not recorded — handled within S&RO.</div>
+                      </div>
+                    </div>
+                    <span className="text-[11px] underline font-medium mt-0.5">Click to Approve</span>
+                  </div>
+                ) : (
+                  <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Finance Discount approval</div>
+                      <div>Approved by S&RO Sales Manager</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 4. Legal Review */}
                 <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#495d43]">
                   <Info className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="text-[12px]">
@@ -135,13 +300,22 @@ export default function SalesOrdersPage() {
               <div className="pt-1 flex items-center gap-3">
                 <button
                   type="button"
-                  disabled
-                  className="px-4 py-2 bg-[#e1e3de] text-[#828c6f] rounded-[6px] text-[13px] font-medium cursor-not-allowed"
+                  onClick={handleConvertAndConfirm}
+                  disabled={!allPrerequisitesMet || !!createdOrder}
+                  className={`px-4 py-2 rounded-[6px] text-[13px] font-medium transition-colors ${
+                    allPrerequisitesMet && !createdOrder
+                      ? 'bg-[#2a5d34] hover:bg-[#224b2a] text-white cursor-pointer'
+                      : 'bg-[#e1e3de] text-[#828c6f] cursor-not-allowed'
+                  }`}
                 >
-                  Convert & Confirm
+                  {createdOrder ? 'Order Confirmed' : 'Convert & Confirm'}
                 </button>
-                <span className="text-[12px] text-[#a12f2f] font-normal">
-                  Order confirmation blocked — resolve prerequisites above.
+                <span className={`text-[12px] font-normal ${allPrerequisitesMet ? 'text-[#2a5d34]' : 'text-[#a12f2f]'}`}>
+                  {createdOrder
+                    ? 'Sales order successfully generated and recorded.'
+                    : allPrerequisitesMet
+                    ? 'All requirements satisfied. Click to confirm order.'
+                    : 'Order confirmation blocked — resolve prerequisites above.'}
                 </span>
               </div>
             </div>
@@ -152,8 +326,10 @@ export default function SalesOrdersPage() {
                 <h3 className="text-[18px] font-bold text-[#252925]">
                   Order Fulfillment Handover
                 </h3>
-                <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#656665] rounded-[4px] text-[12px] font-medium">
-                  Not sent
+                <span className={`px-2.5 py-0.5 rounded-[4px] text-[12px] font-medium ${
+                  fulfillmentSent ? 'bg-[#e5ede1] text-[#2a5d34]' : 'bg-[#e1e3de] text-[#656665]'
+                }`}>
+                  {fulfillmentSent ? 'Sent & Acknowledged' : 'Not sent'}
                 </span>
               </div>
 
@@ -163,20 +339,29 @@ export default function SalesOrdersPage() {
 
               <div className="bg-[#e1e3de] rounded-[6px] px-3 py-2 flex items-center gap-2 text-[12px] text-[#252925]">
                 <Info className="w-4 h-4 text-[#656665] shrink-0" />
-                <span>QUO-001 · Cannot send to Warehousing until order is Confirmed.</span>
+                <span>
+                  {createdOrder
+                    ? `${createdOrder.id} confirmed · Ready for Warehousing fulfillment transmission.`
+                    : 'QUO-001 · Cannot send to Warehousing until order is Confirmed.'}
+                </span>
               </div>
 
               <div className="flex items-center gap-3 pt-1">
                 <button
                   type="button"
-                  disabled
-                  className="px-3.5 py-1.5 bg-white border border-[#d1d6cd] text-[#828c6f] rounded-[6px] text-[13px] font-medium flex items-center gap-1.5 cursor-not-allowed"
+                  onClick={handleSendFulfillment}
+                  disabled={!createdOrder || fulfillmentSent}
+                  className={`px-3.5 py-1.5 rounded-[6px] text-[13px] font-medium flex items-center gap-1.5 transition-colors ${
+                    createdOrder && !fulfillmentSent
+                      ? 'bg-[#2a5d34] text-white hover:bg-[#224b2a] cursor-pointer'
+                      : 'bg-white border border-[#d1d6cd] text-[#828c6f] cursor-not-allowed'
+                  }`}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Retry</span>
+                  <span>{fulfillmentSent ? 'Handover Complete' : 'Transmit to Warehousing'}</span>
                 </button>
                 <span className="text-[12px] text-[#656665]">
-                  Retry becomes available only after a failed transmission.
+                  {fulfillmentSent ? 'Acknowledged in 1.2s' : 'Retry becomes available only after a failed transmission.'}
                 </span>
               </div>
             </div>
@@ -197,7 +382,7 @@ export default function SalesOrdersPage() {
               Submit a cancellation or refund request. Finance may receive relevant notifications. No payment execution via this form.
             </p>
 
-            <div className="space-y-3">
+            <form onSubmit={handleSubmitCancellation} className="space-y-3">
               <div>
                 <label className="block text-[13px] font-medium text-[#252925] mb-1">
                   Confirmed Order
@@ -218,7 +403,7 @@ export default function SalesOrdersPage() {
                   <select
                     value={requestType}
                     onChange={(e) => setRequestType(e.target.value)}
-                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer"
+                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
                   >
                     <option value="Cancellation">Cancellation</option>
                     <option value="Refund">Refund</option>
@@ -235,7 +420,8 @@ export default function SalesOrdersPage() {
                   rows={2}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full bg-white border border-[#d1d6cd] rounded-[8px] p-2.5 text-[13px] text-[#252925] outline-none resize-none leading-relaxed"
+                  className="w-full bg-white border border-[#d1d6cd] rounded-[8px] p-2.5 text-[13px] text-[#252925] outline-none resize-none leading-relaxed focus:border-[#2a5d34]"
+                  required
                 />
               </div>
 
@@ -248,14 +434,14 @@ export default function SalesOrdersPage() {
 
               <div>
                 <button
-                  type="button"
-                  disabled
-                  className="w-full h-[36px] bg-[#e1e3de] border border-[#d1d6cd] text-[#656665] rounded-[6px] text-[13px] font-medium cursor-not-allowed"
+                  type="submit"
+                  disabled={isSubmittingReq}
+                  className="w-full h-[36px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
                 >
-                  Request submitted
+                  {isSubmittingReq ? 'Submitting…' : 'Submit Cancellation Request'}
                 </button>
               </div>
-            </div>
+            </form>
 
             {/* Tabs & History Box */}
             <div className="pt-2 border-t border-[#d1d6cd] space-y-2.5">
@@ -282,16 +468,43 @@ export default function SalesOrdersPage() {
                 </button>
               </div>
 
-              <div className="p-3 bg-[#f4f5f4] rounded-[6px] border border-[#d1d6cd] text-[12px] space-y-1">
-                <div className="flex items-center justify-between font-bold text-[#252925]">
-                  <span>REQ-014 · SO-002</span>
-                  <span className="px-2 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[11px] font-normal">
-                    Pending Review
-                  </span>
+              {activeTab === 'Previous Requests' ? (
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {cancellations.map((c) => (
+                    <div
+                      key={c.id}
+                      className="p-3 bg-[#f4f5f4] rounded-[6px] border border-[#d1d6cd] text-[12px] space-y-1"
+                    >
+                      <div className="flex items-center justify-between font-bold text-[#252925]">
+                        <span>{c.id} · {c.orderId}</span>
+                        <span className="px-2 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[11px] font-normal">
+                          {c.status}
+                        </span>
+                      </div>
+                      <div className="text-[#656665]">{c.financeNotified || c.requestedAt}</div>
+                      <div className="text-[#252925]">{c.reason || c.details}</div>
+                    </div>
+                  ))}
                 </div>
-                <div className="text-[#656665]">Finance notified · 30 Oct, 10:35</div>
-                <div className="text-[#252925]">Warehousing and S&RO notified of cancellation request.</div>
-              </div>
+              ) : (
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {salesOrders.map((so) => (
+                    <div
+                      key={so.id}
+                      className="p-3 bg-[#f4f5f4] rounded-[6px] border border-[#d1d6cd] text-[12px] space-y-1"
+                    >
+                      <div className="flex items-center justify-between font-bold text-[#252925]">
+                        <span>{so.id} · {so.customerName}</span>
+                        <span className="px-2 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[11px] font-medium">
+                          {so.status}
+                        </span>
+                      </div>
+                      <div className="text-[#656665]">Total: ${so.orderTotal?.toLocaleString()} · {so.createdAt}</div>
+                      <div className="text-[#252925]">{so.warehouseAcknowledgedTime || 'Dispatched via Denver'}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

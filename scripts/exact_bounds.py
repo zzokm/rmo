@@ -33,3 +33,4 @@ print(f"Password input: x=[{358+x_i2.min()}, {358+x_i2.max()}] (w={x_i2.max()-x_
 mask_btn = (np.abs(arr[461:509, 358:742, 0] - 0x34) < 10) & (np.abs(arr[461:509, 358:742, 1] - 0x61) < 10)
 y_b, x_b = np.where(mask_btn)
 print(f"Button: x=[{358+x_b.min()}, {358+x_b.max()}] (w={x_b.max()-x_b.min()+1}), y=[{461+y_b.min()}, {461+y_b.max()}] (h={y_b.max()-y_b.min()+1})")
+

@@ -43,10 +43,10 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="w-[256px] min-w-[256px] max-w-[256px] bg-[#2a5d34] text-white flex flex-col justify-between shrink-0 select-none z-30 font-sans border-r border-[#234d2b] min-h-screen">
-      <div>
+    <aside className="w-[256px] min-w-[256px] max-w-[256px] h-screen bg-[#2a5d34] text-white flex flex-col justify-between shrink-0 select-none z-30 font-sans border-r border-[#234d2b] overflow-hidden">
+      <div className="flex flex-col flex-1 overflow-y-auto">
         {/* Top Header: Logo + Hamburger */}
-        <div className="h-[96px] flex items-center justify-between px-5 pt-2">
+        <div className="h-[96px] shrink-0 flex items-center justify-between px-5 pt-2">
           <Link href="/" className="flex items-center">
             <Image
               src="/rmo-logo-white.png"
@@ -67,7 +67,7 @@ export function Sidebar() {
         </div>
 
         {/* Navigation items */}
-        <nav className="px-4 space-y-1 mt-1">
+        <nav className="px-4 space-y-1 mt-1 flex-1">
           {NAV_ITEMS.map((item) => {
             const isActive = pathname === item.href;
             const Icon = item.icon;
@@ -91,7 +91,7 @@ export function Sidebar() {
       </div>
 
       {/* Bottom User Area */}
-      <div className="p-4 border-t border-[#234d2b]">
+      <div className="p-4 border-t border-[#234d2b] shrink-0 bg-[#2a5d34]">
         <div className="flex items-center justify-between group">
           <div className="flex items-center gap-2.5 overflow-hidden">
             <div className="w-8 h-8 rounded-full bg-[#1c3e23] flex items-center justify-center shrink-0 border border-[#3b7a48]">

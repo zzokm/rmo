@@ -17,3 +17,4 @@ crop3 = img.crop((256, 520, 1400, 766))
 crop3.save('scripts/quotes_bottom.png')
 
 print("Saved quotations crops.")
+

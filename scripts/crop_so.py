@@ -17,3 +17,4 @@ crop3 = img.crop((256, 680, 1400, 1002))
 crop3.save('scripts/so_bottom.png')
 
 print("Saved sales orders crops.")
+

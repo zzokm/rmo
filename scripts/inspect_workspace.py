@@ -13,3 +13,4 @@ for s in data['children']:
                         print("   SUB:", sub.get('name'), sub.get('width'), sub.get('height'))
                         for sub2 in sub.get('children', []):
                             print("      SUB2:", sub2.get('name'), sub2.get('width'), sub2.get('height'))
+
