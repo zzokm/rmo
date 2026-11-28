@@ -13,6 +13,7 @@ import {
   upsertOrderFeedback,
 } from '@/lib/storage';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
+import { getEffectiveQuotationStatus, isQuotationExpired } from '@/lib/quotations';
 import { useToast } from '@/components/ui/Toast';
 import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { CancellationRefundRequest, FeedbackRating, SalesOrder } from '@/types';
@@ -80,13 +81,27 @@ export default function SalesOrdersPage() {
     quotation?.discountAmount ?? 360,
     budget
   );
+  const isExpired = quotation ? isQuotationExpired(quotation) : false;
+  const effectiveQuotationStatus = quotation ? getEffectiveQuotationStatus(quotation) : 'Draft';
   const requiresLegalReview = Boolean(quotation?.nonStandardLegalTerms);
   const legalReview = !requiresLegalReview || quotation?.legalReviewStatus === 'Approved';
   const allPrerequisitesMet =
-    customerAccepted && stockReserved && discountApproved && legalReview && !policy.exceedsBudget;
+    !isExpired &&
+    customerAccepted &&
+    stockReserved &&
+    discountApproved &&
+    legalReview &&
+    !policy.exceedsBudget;
 
   const handleResolvePrerequisite = (key: 'customer' | 'stock' | 'discount' | 'legal') => {
     if (!quotation) return;
+    if (isExpired && key === 'customer') {
+      toast('Quotation Expired', {
+        message: `${quotation.id} expired on ${quotation.validUntil} and cannot be accepted or converted.`,
+        type: 'error',
+      });
+      return;
+    }
     if (key === 'customer') {
       setCustomerAccepted(true);
       toast('Customer Acceptance Confirmed', {
@@ -126,7 +141,7 @@ export default function SalesOrdersPage() {
   };
 
   const handleConvertAndConfirm = () => {
-    if (!allPrerequisitesMet || !quotation) return;
+    if (!allPrerequisitesMet || !quotation || isQuotationExpired(quotation)) return;
     const newOrderId = `SO-${String(salesOrders.length + 2).padStart(3, '0')}`;
     const newOrder: SalesOrder = {
       id: newOrderId,
@@ -210,7 +225,7 @@ export default function SalesOrdersPage() {
           <div className="flex flex-wrap items-center gap-2">
             {!allPrerequisitesMet ? (
               <span className="px-3 py-1.5 bg-[#f0e7d8] text-[#735020] rounded-[6px] text-[12px] font-medium">
-                Conversion blocked — {quotation?.id || 'Quotation'} {quotation?.status?.toLowerCase() || 'draft'}
+                Conversion blocked — {quotation?.id || 'Quotation'} {effectiveQuotationStatus.toLowerCase()}
               </span>
             ) : (
               <span className="px-3 py-1.5 bg-[#e5ede1] text-[#2a5d34] rounded-[6px] text-[12px] font-medium flex items-center gap-1">
@@ -254,6 +269,7 @@ export default function SalesOrdersPage() {
                 {quotations.map((q) => (
                   <option key={q.id} value={q.id}>
                     {q.id} rev{q.revisionNumber} · {q.customerName}
+                    {isQuotationExpired(q) ? ' (Expired)' : ''}
                   </option>
                 ))}
               </select>
@@ -301,6 +317,21 @@ export default function SalesOrdersPage() {
 
               {/* 4 Alert Banners */}
               <div className="space-y-2.5">
+                {isExpired && quotation && (
+                  <div
+                    data-testid="sales-order-expired-blocked"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Quotation Expired</div>
+                      <div>
+                        {quotation.id} expired on {quotation.validUntil}. Expired quotations cannot be accepted or converted to a sales order.
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* 1. Customer Acceptance */}
                 {!customerAccepted ? (
                   <div
