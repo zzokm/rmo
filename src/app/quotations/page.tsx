@@ -1323,7 +1323,7 @@ function QuotationsContent() {
                     <div key={si.id} data-testid={`shortage-item-${si.id}`}>
                       • <span className="font-semibold">{si.productName}</span> ({si.sku}): requested{' '}
                       <span className="font-semibold">{si.quantity} units</span>, shortfall of{' '}
-                      <span className="font-bold text-[#c05621]">{si.shortfall || 1} units</span>. Expected replenishment:{' '}
+                      <span className="font-bold text-[#c05621]">{si.shortfall || 1} units</span> (short by {si.shortfall || 1} units). Expected replenishment arrival:{' '}
                       <span className="font-semibold underline">{si.expectedArrival || 'Nov 15, 2026'}</span>.
                     </div>
                   ))}

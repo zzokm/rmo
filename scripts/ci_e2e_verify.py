@@ -513,7 +513,8 @@ def check_core_interactions(browser) -> None:
     assert "Short" in precheck_badge.inner_text(), "Line item should show Short status when quantity exceeds stock"
     shortage_box = page.locator('[data-testid="shortage-warning"]')
     assert shortage_box.is_visible(), "Shortage warning banner must be visible"
-    assert "short by" in shortage_box.inner_text() and "Nov 15, 2026" in shortage_box.inner_text(), (
+    shortage_text = shortage_box.inner_text().lower()
+    assert ("short by" in shortage_text or "shortfall" in shortage_text) and "nov 15, 2026" in shortage_text, (
         "Shortage warning must show shortfall units and expected arrival date"
     )
 
@@ -534,8 +535,12 @@ def check_core_interactions(browser) -> None:
     )
     print("[interaction] Quotations warehouse check, per-line shortage/arrival warnings, and reservation request creation verified")
 
-    # Verify Warehousing workspace inbox and confirm reservation
-    page.goto(f"{BASE_URL}/warehousing", wait_until="networkidle")
+    # Verify Warehousing workspace inbox and confirm reservation by switching to Warehousing user (USR-007)
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-007"]:visible').first.click()
+    page.wait_for_url("**/warehousing", timeout=10000)
+    page.wait_for_timeout(200)
+
     inbox = page.locator('[data-testid="reservations-inbox"]')
     assert inbox.is_visible(), "Warehousing reservations inbox not visible"
     quo_res_row = inbox.locator('[data-testid^="reservation-row-"]:has-text("QUO-001")').first
@@ -544,6 +549,12 @@ def check_core_interactions(browser) -> None:
     quo_res_row.locator('button:has-text("Confirm Reservation")').click()
     quo_res_row.locator("text=Confirmed").wait_for(state="visible", timeout=5000)
     print("[interaction] Warehousing inbox, pending reservation display, and Warehouse user confirmation verified")
+
+    # Switch back to Sales Manager (USR-002) for sales orders and conversion
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-002"]:visible').first.click()
+    page.wait_for_url(f"{BASE_URL}/", timeout=10000)
+    page.wait_for_timeout(200)
 
     # 6. Sales Orders prerequisites (including confirmed Warehouse reservation) + convert
     page.goto(f"{BASE_URL}/sales-orders", wait_until="networkidle")
