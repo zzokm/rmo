@@ -15,6 +15,7 @@ import {
   INITIAL_BUDGET,
   INITIAL_NOTIFICATIONS,
   INITIAL_DAILY_SUMMARIES,
+  INITIAL_FEEDBACKS,
 } from './mock-data';
 import {
   getStoredAuth,
@@ -31,6 +32,7 @@ import {
   getStoredBudget,
   getStoredNotifications,
   getStoredDailySummaries,
+  getStoredFeedbacks,
 } from './storage';
 
 function readClientSnapshot() {
@@ -51,6 +53,7 @@ function readClientSnapshot() {
     budget: getStoredBudget(),
     notifications: getStoredNotifications(),
     dailySummaries: getStoredDailySummaries(),
+    feedbacks: getStoredFeedbacks(),
   };
 }
 
@@ -74,6 +77,7 @@ const SERVER_SNAPSHOT: RmoSnapshot = {
   budget: INITIAL_BUDGET,
   notifications: INITIAL_NOTIFICATIONS,
   dailySummaries: INITIAL_DAILY_SUMMARIES,
+  feedbacks: INITIAL_FEEDBACKS,
 };
 
 let cachedClientSnapshot: RmoSnapshot | null = null;
