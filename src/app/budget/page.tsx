@@ -8,7 +8,7 @@ import { useToast } from '@/components/ui/Toast';
 import { RotateCcw, AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
 
 export default function BudgetPage() {
-  const { budget, auth } = useRmoData();
+  const { budget } = useRmoData();
   const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'Budget Request' | 'Approval Status' | 'Approval Details'>('Budget Request');

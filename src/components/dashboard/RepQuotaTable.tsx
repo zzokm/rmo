@@ -3,7 +3,6 @@
 import React from 'react';
 import { useToast } from '@/components/ui/Toast';
 import { exportScmDemandForecast } from '@/lib/export-scm';
-import { Download } from 'lucide-react';
 
 interface RepQuotaTableProps {
   rep?: string;

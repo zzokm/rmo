@@ -10,7 +10,7 @@ import { ChevronDown, Info, CheckCircle2 } from 'lucide-react';
 
 export default function NegotiationsPage() {
   const router = useRouter();
-  const { negotiations, quotation, auth } = useRmoData();
+  const { negotiations, quotation } = useRmoData();
   const { toast } = useToast();
 
   const [revisedPrice, setRevisedPrice] = useState('$1,968');
