@@ -1,4 +1,4 @@
-import { UserRole } from '@/types';
+import { AuthUser, UserRole } from '@/types';
 import { isValidUserRole } from './auth';
 
 export type PermissionAction =
@@ -164,4 +164,19 @@ export function canAccessRoute(role: string | null | undefined, pathname: string
     return true;
   }
   return ROLE_NAV_ITEMS[role].some((item) => item.href === cleanPath);
+}
+
+/**
+ * Lead status can only be updated by the assigned Sales Representative or a Sales Manager.
+ */
+export function canUpdateLeadStatus(
+  auth: Pick<AuthUser, 'role' | 'name'> | null | undefined,
+  assignedTo: string
+): boolean {
+  if (!auth || !isValidUserRole(auth.role)) return false;
+  if (auth.role === 'Sales Manager') return true;
+  if (auth.role === 'Sales Representative') {
+    return assignedTo === auth.name;
+  }
+  return false;
 }
