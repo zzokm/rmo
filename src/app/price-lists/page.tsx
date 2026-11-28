@@ -185,9 +185,9 @@ export default function PriceListsPage() {
       const q = searchVal.trim().toLowerCase();
       const matchesRule =
         rule.name.toLowerCase().includes(q) ||
-        (rule.condition || '').toLowerCase().includes(q) ||
-        (rule.scope || '').toLowerCase().includes(q) ||
-        (rule.code || '').toLowerCase().includes(q) ||
+        (rule.condition ? rule.condition.toLowerCase().includes(q) : false) ||
+        (rule.scope ? rule.scope.toLowerCase().includes(q) : false) ||
+        (rule.code ? rule.code.toLowerCase().includes(q) : false) ||
         rule.id.toLowerCase().includes(q) ||
         ruleCategories.some((c) => c.toLowerCase().includes(q));
       if (!matchesRule) return false;
