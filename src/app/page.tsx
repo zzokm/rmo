@@ -11,7 +11,7 @@ import { useRmoData } from '@/lib/useStorage';
 import { computeDashboardMetrics, DEFAULT_DATE_RANGE } from '@/lib/metrics';
 
 export default function DashboardPage() {
-  const { leads, opportunities, quotation, salesOrders, feedbacks } = useRmoData();
+  const { leads, opportunities, quotations, quotation, salesOrders, feedbacks } = useRmoData();
   const [dateRange, setDateRange] = useState(DEFAULT_DATE_RANGE);
   const [branch, setBranch] = useState('All branches');
   const [productLine, setProductLine] = useState('All product lines');
@@ -20,10 +20,10 @@ export default function DashboardPage() {
   const metrics = useMemo(
     () =>
       computeDashboardMetrics(
-        { leads, opportunities, quotation, salesOrders, feedbacks },
+        { leads, opportunities, quotations, quotation, salesOrders, feedbacks },
         { dateRange, branch, productLine, rep }
       ),
-    [leads, opportunities, quotation, salesOrders, feedbacks, dateRange, branch, productLine, rep]
+    [leads, opportunities, quotations, quotation, salesOrders, feedbacks, dateRange, branch, productLine, rep]
   );
 
   return (

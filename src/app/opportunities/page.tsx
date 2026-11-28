@@ -2,16 +2,24 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
-import { updateOpportunity, updateOpportunityStage } from '@/lib/storage';
+import {
+  createQuotationForOpportunity,
+  setSelectedQuotationId,
+  updateOpportunity,
+  updateOpportunityStage,
+} from '@/lib/storage';
+import { isQuotationActiveForOpportunity } from '@/lib/quotations';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, Calendar, Search } from 'lucide-react';
+import { ChevronDown, Calendar, Search, FileSpreadsheet } from 'lucide-react';
 import { OpportunityStage } from '@/types';
 
 export default function OpportunitiesPage() {
-  const { opportunities, auth } = useRmoData();
+  const router = useRouter();
+  const { opportunities, quotations, auth } = useRmoData();
   const { toast } = useToast();
 
   const [selectedOppId, setSelectedOppId] = useState(() => {
@@ -33,6 +41,11 @@ export default function OpportunitiesPage() {
   const [draggedOppId, setDraggedOppId] = useState<string | null>(null);
 
   const selectedOpp = opportunities.find((o) => o.id === selectedOppId) || opportunities[0];
+  const activeQuoteForSelectedOpp = selectedOpp
+    ? quotations.find(
+        (q) => q.opportunityId === selectedOpp.id && isQuotationActiveForOpportunity(q)
+      )
+    : undefined;
   const currentStage: OpportunityStage = selectedOpp?.stage ?? 'Negotiation';
   const dealValue =
     draftDealValue?.oppId === selectedOppId
@@ -228,7 +241,7 @@ export default function OpportunitiesPage() {
                   <div className="p-2 flex-1 space-y-2">
                     {oppsInStage.map((opp) => {
                       const isSelected = opp.id === selectedOppId;
-                      const isHighlightGold = opp.id === 'OPP-001' || (isSelected && stage === 'Negotiation');
+                      const isHighlightGold = isSelected && stage === 'Negotiation';
                       const formattedDate = formatOppDate(opp.expectedCloseDate);
 
                       const dateText =
@@ -341,9 +354,53 @@ export default function OpportunitiesPage() {
 
         {/* Opportunity Details Panel */}
         <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-4 shadow-xs">
-          <h2 className="text-[18px] font-bold text-[#252925]">
-            Opportunity Details — {selectedOppId}
-          </h2>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 className="text-[18px] font-bold text-[#252925]">
+              Opportunity Details — {selectedOpp?.id || selectedOppId}
+            </h2>
+            {selectedOpp && (
+              <div className="flex flex-wrap items-center gap-2">
+                {activeQuoteForSelectedOpp ? (
+                  <button
+                    type="button"
+                    data-testid="opportunity-open-quotation-btn"
+                    onClick={() => {
+                      setSelectedQuotationId(activeQuoteForSelectedOpp.id);
+                      router.push(`/quotations?quotationId=${activeQuoteForSelectedOpp.id}`);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[6px] bg-[#e5ede1] border border-[#2a5d34] text-[#2a5d34] hover:bg-[#d5e5ce] text-[13px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Open Quotation ({activeQuoteForSelectedOpp.id})</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="opportunity-create-quotation-btn"
+                    onClick={() => {
+                      const result = createQuotationForOpportunity(
+                        selectedOpp.id,
+                        auth?.name || 'Alex Morgan'
+                      );
+                      if (!result) return;
+                      toast(
+                        result.created ? 'Quotation Created' : 'Existing Quotation Opened',
+                        {
+                          message: `${result.quotation.id} linked to ${selectedOpp.id} (${selectedOpp.customerName}).`,
+                          type: 'success',
+                        }
+                      );
+                      router.push(`/quotations?quotationId=${result.quotation.id}`);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[6px] bg-[#2a5d34] hover:bg-[#224b2a] text-white text-[13px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Create Quotation</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Form row 1: 4 fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
