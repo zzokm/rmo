@@ -47,6 +47,7 @@ import {
   INITIAL_APPROVALS,
   INITIAL_CUSTOMERS_LOYALTY,
   INITIAL_FORECASTS,
+  INITIAL_LEGAL_REVIEWS,
 } from './mock-data';
 import {
   buildInitialLineItemsForOpportunity,
@@ -1070,17 +1071,18 @@ export const markAllNotificationsRead = (role?: string): NotificationItem[] => {
 
 export const getStoredLegalReviews = (): LegalReview[] => {
   if (typeof window === 'undefined') {
-    return [];
+    return INITIAL_LEGAL_REVIEWS;
   }
   const val = localStorage.getItem(STORAGE_KEYS.LEGAL_REVIEWS);
   if (!val) {
-    return [];
+    saveStoredLegalReviews(INITIAL_LEGAL_REVIEWS);
+    return INITIAL_LEGAL_REVIEWS;
   }
   try {
     const parsed = JSON.parse(val);
-    return Array.isArray(parsed) ? (parsed as LegalReview[]) : [];
+    return Array.isArray(parsed) ? (parsed as LegalReview[]) : INITIAL_LEGAL_REVIEWS;
   } catch {
-    return [];
+    return INITIAL_LEGAL_REVIEWS;
   }
 };
 
@@ -1777,7 +1779,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.PROMO_RULES, JSON.stringify(INITIAL_PROMO_RULES));
     localStorage.setItem(STORAGE_KEYS.BUDGET, JSON.stringify(INITIAL_BUDGET));
     localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
-    localStorage.setItem(STORAGE_KEYS.LEGAL_REVIEWS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.LEGAL_REVIEWS, JSON.stringify(INITIAL_LEGAL_REVIEWS));
     localStorage.setItem(STORAGE_KEYS.SUMMARIES, JSON.stringify(INITIAL_DAILY_SUMMARIES));
     localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
     localStorage.setItem(STORAGE_KEYS.RESERVATIONS, JSON.stringify(INITIAL_RESERVATIONS));

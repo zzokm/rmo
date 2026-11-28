@@ -300,7 +300,7 @@ def check_core_interactions(browser) -> None:
     rev_val = page.locator('[data-testid="kpi-card-revenue-value"]').inner_text().strip()
     csat_val = page.locator('[data-testid="kpi-card-csat-value"]').inner_text().strip()
     stage_conv_val = page.locator('[data-testid="kpi-card-stage-conversion-value"]').inner_text().strip()
-    assert rev_val == "$8,750", f"Expected computed Revenue $8,750, got {rev_val}"
+    assert rev_val == "$25,230", f"Expected computed Revenue $25,230, got {rev_val}"
     assert csat_val == "90.0%", f"Expected seeded CSAT 90.0%, got {csat_val}"
     assert stage_conv_val == "25.0%", f"Expected Stage Conversion 25.0%, got {stage_conv_val}"
     assert "Target ≥25%" in page.locator('[data-testid="kpi-card-stage-conversion"]').inner_text()
@@ -596,7 +596,7 @@ def check_core_interactions(browser) -> None:
     create_quote_btn.click()
     page.wait_for_url("**/quotations?quotationId=QUO-*", timeout=10000)
     created_quote_id = page.locator('[data-testid="quotation-id-input"]').input_value()
-    assert created_quote_id == "QUO-006", f"Expected auto-numbered QUO-006, got {created_quote_id}"
+    assert created_quote_id == "QUO-013", f"Expected auto-numbered QUO-013, got {created_quote_id}"
     assert page.locator('[data-testid="quotation-opportunity-input"]').input_value() == "OPP-003", (
         "Created quotation not linked to OPP-003"
     )
@@ -607,7 +607,7 @@ def check_core_interactions(browser) -> None:
     open_quote_btn = page.locator('[data-testid="opportunity-open-quotation-btn"]')
     assert open_quote_btn.is_visible(), "Open Quotation button should replace Create Quotation for OPP-003"
     open_quote_btn.click()
-    page.wait_for_url("**/quotations?quotationId=QUO-006", timeout=10000)
+    page.wait_for_url("**/quotations?quotationId=QUO-013", timeout=10000)
 
     # Filterable Quotations List across statuses (including derived Expired)
     page.locator('[data-testid="quotations-filter-pending-approval"]').click()
@@ -624,12 +624,12 @@ def check_core_interactions(browser) -> None:
     assert page.locator('[data-testid="quotation-row-QUO-005"]').is_visible(), "Expired filter missing QUO-005"
 
     page.locator('[data-testid="quotations-filter-all"]').click()
-    page.locator('[data-testid="quotation-row-QUO-006"]').click()
+    page.locator('[data-testid="quotation-row-QUO-013"]').click()
 
     # Record negotiation revision -> increments revisionNumber and saves immutable snapshot
-    page.goto(f"{BASE_URL}/negotiations?quotationId=QUO-006", wait_until="networkidle")
+    page.goto(f"{BASE_URL}/negotiations?quotationId=QUO-013", wait_until="networkidle")
     assert "Active revision: 1" in page.locator('[data-testid="negotiation-subtitle"]').inner_text(), (
-        "Expected initial active revision 1 for QUO-006"
+        "Expected initial active revision 1 for QUO-013"
     )
     page.locator('[data-testid="negotiation-revised-price"]').fill("$2,964")
     page.locator('[data-testid="negotiation-revised-terms"]').fill("5% discount · $2,964 total · Net 45")
@@ -647,7 +647,7 @@ def check_core_interactions(browser) -> None:
     assert "$3,120.00" in snapshot_viewer.inner_text(), "Rev 1 original total $3,120.00 missing from snapshot"
 
     # Inspect earlier Rev 1 read-only in Quotations editor, then switch back to active Rev 2 and QUO-001
-    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-006", wait_until="networkidle")
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-013", wait_until="networkidle")
     assert "$2,964.00" in page.locator('[data-testid="quotation-final-total"]').inner_text(), (
         "Active Rev 2 total $2,964.00 not reflected in Quotations editor"
     )
@@ -700,8 +700,8 @@ def check_core_interactions(browser) -> None:
         f"Expected non-Trade tier default basePrice 180.00 for SKU-003, got {added_base_price.input_value()}"
     )
 
-    # Past validUntil inline validation error & Draft future-date restoration (on Draft QUO-006)
-    page.locator('[data-testid="quotation-row-QUO-006"]').click()
+    # Past validUntil inline validation error & Draft future-date restoration (on Draft QUO-013)
+    page.locator('[data-testid="quotation-row-QUO-013"]').click()
     valid_until_input = page.locator('[data-testid="quotation-valid-until-input"]')
     valid_until_input.fill("2026-10-15")
     assert page.locator('[data-testid="quotation-valid-until-error"]').is_visible(), (
@@ -881,7 +881,7 @@ def check_core_interactions(browser) -> None:
     # 8. Price Lists filters & tier calculations
     page.goto(f"{BASE_URL}/price-lists", wait_until="networkidle")
     assert page.locator('label:text-is("Channel")').is_visible(), "Capitalized 'Channel' label missing"
-    assert page.locator("text=12 of 12 products").is_visible(), "Expected all 12 products initially"
+    assert page.locator("text=20 of 20 products").is_visible(), "Expected all 20 products initially"
     assert page.locator("text=$120.00").first.is_visible(), "Expected Trade base price $120.00"
 
     # Switch Customer Tier -> Retail (+15%) and Wholesale (-25%)
@@ -898,22 +898,22 @@ def check_core_interactions(browser) -> None:
     # Channel filter -> Direct Sales & E-Commerce subsets
     page.locator('button[aria-label="Channel"]').click()
     page.locator('button:has-text("Direct Sales")').click()
-    assert page.locator("text=7 of 12 products").is_visible(), "Direct Sales channel filter count mismatch"
+    assert page.locator("text=13 of 20 products").is_visible(), "Direct Sales channel filter count mismatch"
     assert page.locator("text=(3 of 4)").is_visible(), "Direct Sales promo rules count mismatch"
 
     page.locator('button[aria-label="Channel"]').click()
     page.locator('button:has-text("E-Commerce")').click()
-    assert page.locator("text=8 of 12 products").is_visible(), "E-Commerce channel filter count mismatch"
+    assert page.locator("text=15 of 20 products").is_visible(), "E-Commerce channel filter count mismatch"
     assert page.locator("text=(2 of 4)").is_visible(), "E-Commerce promo rules count mismatch"
 
     # Category + Search filter across both tables
     page.locator('button[aria-label="Category"]').click()
     page.locator('button:has-text("Footwear")').click()
-    assert page.locator("text=2 of 12 products").is_visible(), "Footwear category count mismatch"
+    assert page.locator("text=3 of 20 products").is_visible(), "Footwear category count mismatch"
     assert page.locator("text=(1 of 4)").is_visible(), "Footwear + E-Commerce promo rules count mismatch"
 
     page.locator("#price-list-search").fill("Summit")
-    assert page.locator("text=1 of 12 products").is_visible(), "Search 'Summit' product count mismatch"
+    assert page.locator("text=1 of 20 products").is_visible(), "Search 'Summit' product count mismatch"
     assert page.locator("text=Summit Launch Offer").is_visible(), "Search 'Summit' promo rule missing"
 
     # Empty state + Reset filters
@@ -922,7 +922,7 @@ def check_core_interactions(browser) -> None:
     assert page.locator("text=No promotional rules match your current filters.").is_visible(), "Promo rules empty state missing"
 
     page.locator('button:has-text("Reset filters")').first.click()
-    assert page.locator("text=12 of 12 products").is_visible(), "Reset filters did not restore all products"
+    assert page.locator("text=20 of 20 products").is_visible(), "Reset filters did not restore all products"
     assert page.locator("text=(4 of 4)").is_visible(), "Reset filters did not restore all promo rules"
     print("[interaction] Price Lists tier, channel, category, search, and reset filters verified")
 
