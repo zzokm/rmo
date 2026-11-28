@@ -1,5 +1,8 @@
 import { BudgetRequest } from '@/types';
 
+export const ANNUAL_DISCOUNT_BUDGET = 350000;
+export const INITIAL_DISCOUNT_BUDGET_REMAINING = 201250; // 350,000 * (1 - 0.425)
+
 export type DiscountApprovalTier = 'Sales Rep' | 'Sales Manager' | 'S&RO Director';
 
 export interface DiscountPolicyEvaluation {
@@ -12,6 +15,7 @@ export interface DiscountPolicyEvaluation {
   projectedRemainingBudget: number;
   projectedUtilizationPercent: number;
   exceedsBudget: boolean;
+  overrunAmount: number;
 }
 
 /**
@@ -24,7 +28,8 @@ export interface DiscountPolicyEvaluation {
 export function evaluateDiscountPolicy(
   discountPercent: number,
   discountAmount: number,
-  budget?: BudgetRequest | null
+  budget?: BudgetRequest | null,
+  currentRemainingBudget?: number | null
 ): DiscountPolicyEvaluation {
   const pct = Number.isFinite(discountPercent) ? Math.max(0, discountPercent) : 0;
   const amount = Number.isFinite(discountAmount) ? Math.max(0, discountAmount) : 0;
@@ -46,10 +51,15 @@ export function evaluateDiscountPolicy(
     requiresApproval = true;
   }
 
-  const approvedBudget = budget?.approvedBudget ?? budget?.requestedAmount ?? 350000;
+  const approvedBudget = budget?.approvedBudget ?? budget?.requestedAmount ?? ANNUAL_DISCOUNT_BUDGET;
   const currentUtil = budget?.budgetUtilization ?? 42.5;
-  const remainingBudget = Math.max(0, approvedBudget * (1 - currentUtil / 100));
+  const remainingBudget =
+    typeof currentRemainingBudget === 'number'
+      ? Math.max(0, currentRemainingBudget)
+      : Math.max(0, approvedBudget * (1 - currentUtil / 100));
+
   const exceedsBudget = amount > remainingBudget;
+  const overrunAmount = exceedsBudget ? amount - remainingBudget : 0;
   const projectedRemainingBudget = Math.max(0, remainingBudget - amount);
   const projectedUtilizationPercent =
     approvedBudget > 0
@@ -66,5 +76,6 @@ export function evaluateDiscountPolicy(
     projectedRemainingBudget,
     projectedUtilizationPercent,
     exceedsBudget,
+    overrunAmount,
   };
 }

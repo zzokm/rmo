@@ -17,6 +17,8 @@ import {
   INITIAL_DAILY_SUMMARIES,
   INITIAL_FEEDBACKS,
   INITIAL_RESERVATIONS,
+  INITIAL_DISCOUNT_BUDGET,
+  INITIAL_APPROVALS,
 } from './mock-data';
 import {
   getStoredAuth,
@@ -35,6 +37,8 @@ import {
   getStoredDailySummaries,
   getStoredFeedbacks,
   getStoredReservations,
+  getStoredDiscountBudget,
+  getStoredApprovals,
 } from './storage';
 
 function readClientSnapshot() {
@@ -57,6 +61,8 @@ function readClientSnapshot() {
     dailySummaries: getStoredDailySummaries(),
     feedbacks: getStoredFeedbacks(),
     reservations: getStoredReservations(),
+    discountBudget: getStoredDiscountBudget(),
+    approvals: getStoredApprovals(),
   };
 }
 
@@ -82,6 +88,8 @@ const SERVER_SNAPSHOT: RmoSnapshot = {
   dailySummaries: INITIAL_DAILY_SUMMARIES,
   feedbacks: INITIAL_FEEDBACKS,
   reservations: INITIAL_RESERVATIONS,
+  discountBudget: INITIAL_DISCOUNT_BUDGET,
+  approvals: INITIAL_APPROVALS,
 };
 
 let cachedClientSnapshot: RmoSnapshot | null = null;
