@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
@@ -15,7 +15,7 @@ import {
 import { canTransition } from '@/lib/pipeline';
 import { isQuotationActiveForOpportunity } from '@/lib/quotations';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, Calendar, Search, FileSpreadsheet, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Calendar, Search, FileSpreadsheet, X } from 'lucide-react';
 import { OpportunityStage } from '@/types';
 
 export default function OpportunitiesPage() {
@@ -46,6 +46,29 @@ export default function OpportunitiesPage() {
   const [viewMode, setViewMode] = useState<'Kanban' | 'List'>('Kanban');
   const [searchVal, setSearchVal] = useState('');
   const [draggedOppId, setDraggedOppId] = useState<string | null>(null);
+
+  const kanbanScrollRef = useRef<HTMLDivElement>(null);
+
+  const scrollKanban = (direction: 'left' | 'right') => {
+    if (!kanbanScrollRef.current) return;
+    const offset = direction === 'left' ? -280 : 280;
+    kanbanScrollRef.current.scrollBy({ left: offset, behavior: 'smooth' });
+  };
+
+  const getPreviousStage = (current: OpportunityStage): OpportunityStage | null => {
+    if (current === 'Qualified') return 'New';
+    if (current === 'Proposal') return 'Qualified';
+    if (current === 'Negotiation') return 'Proposal';
+    return null;
+  };
+
+  const getNextStage = (current: OpportunityStage): OpportunityStage | null => {
+    if (current === 'New') return 'Qualified';
+    if (current === 'Qualified') return 'Proposal';
+    if (current === 'Proposal') return 'Negotiation';
+    if (current === 'Negotiation') return 'Closed Won';
+    return null;
+  };
 
   const selectedOpp = opportunities.find((o) => o.id === selectedOppId) || opportunities[0];
   const activeQuoteForSelectedOpp = selectedOpp
@@ -308,90 +331,165 @@ export default function OpportunitiesPage() {
 
         {/* View Mode: Kanban vs List */}
         {viewMode === 'Kanban' ? (
-          /* Kanban Board (6 columns) with Drag and Drop - Horizontally scrollable on mobile */
-          <div className="overflow-x-auto pb-4 -mx-3 sm:mx-0 px-3 sm:px-0">
-            <div className="flex lg:grid lg:grid-cols-6 gap-3.5 min-w-[1100px] lg:min-w-0 items-start">
-              {stages.map(({ stage, isPrimary }) => {
-                const oppsInStage = opportunities.filter((o) => o.stage === stage);
+          <div className="space-y-2">
+            {/* Kanban Navigation Header */}
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="text-[12px] font-medium text-[#656665]">
+                Pipeline Stages ({stages.length})
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => scrollKanban('left')}
+                  className="px-2.5 py-1 rounded-[6px] text-[12px] font-medium bg-white hover:bg-[#f4f5f4] text-[#252925] border border-[#d1d6cd] transition-colors cursor-pointer inline-flex items-center gap-1 shadow-none"
+                  data-testid="kanban-scroll-prev-btn"
+                  title="Scroll to previous column"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Previous</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollKanban('right')}
+                  className="px-2.5 py-1 rounded-[6px] text-[12px] font-medium bg-white hover:bg-[#f4f5f4] text-[#252925] border border-[#d1d6cd] transition-colors cursor-pointer inline-flex items-center gap-1 shadow-none"
+                  data-testid="kanban-scroll-next-btn"
+                  title="Scroll to next column"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
 
-                return (
-                  <div
-                    key={stage}
-                    data-testid={`kanban-column-${stage}`}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => handleDropOnColumn(stage)}
-                    className="w-[260px] lg:w-auto shrink-0 lg:shrink bg-[#e1e3de]/40 rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col min-h-[250px] transition-colors hover:bg-[#e1e3de]/60"
-                  >
-                  {/* Column Header */}
-                  <div
-                    className={`h-[36px] px-3 flex items-center justify-between text-[13px] font-medium select-none ${
-                      isPrimary ? 'bg-[#2a5d34] text-white' : 'bg-[#828c6f] text-[#252925]'
-                    }`}
-                  >
-                    <span>{stage}</span>
-                    <span className="text-[12px] font-medium">
-                      {oppsInStage.length}
-                    </span>
-                  </div>
+            {/* Kanban Board (6 columns) with Drag and Drop - Horizontally scrollable on mobile */}
+            <div ref={kanbanScrollRef} className="overflow-x-auto pb-4 -mx-3 sm:mx-0 px-3 sm:px-0 scroll-smooth">
+              <div className="flex lg:grid lg:grid-cols-6 gap-3.5 min-w-[1100px] lg:min-w-0 items-start">
+                {stages.map(({ stage, isPrimary }) => {
+                  const oppsInStage = opportunities.filter((o) => o.stage === stage);
 
-                  {/* Cards in Column */}
-                  <div className="p-2 flex-1 space-y-2">
-                    {oppsInStage.map((opp) => {
-                      const isSelected = opp.id === selectedOppId;
-                      const isHighlightGold = isSelected && stage === 'Negotiation';
-                      const formattedDate = formatOppDate(opp.expectedCloseDate);
+                  return (
+                    <div
+                      key={stage}
+                      data-testid={`kanban-column-${stage}`}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => handleDropOnColumn(stage)}
+                      className="w-[260px] lg:w-auto shrink-0 lg:shrink bg-[#e1e3de]/40 rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col min-h-[250px] transition-colors hover:bg-[#e1e3de]/60"
+                    >
+                    {/* Column Header */}
+                    <div
+                      className={`h-[36px] px-3 flex items-center justify-between text-[13px] font-medium select-none ${
+                        isPrimary ? 'bg-[#2a5d34] text-white' : 'bg-[#828c6f] text-[#252925]'
+                      }`}
+                    >
+                      <span>{stage}</span>
+                      <span className="text-[12px] font-medium">
+                        {oppsInStage.length}
+                      </span>
+                    </div>
 
-                      const dateText =
-                        stage === 'Closed Won' || stage === 'Closed Lost'
-                          ? `Closed: ${formattedDate}`
-                          : `Expected Close Date:\n${formattedDate}`;
+                    {/* Cards in Column */}
+                    <div className="p-2 flex-1 space-y-2">
+                      {oppsInStage.map((opp) => {
+                        const isSelected = opp.id === selectedOppId;
+                        const isHighlightGold = isSelected && stage === 'Negotiation';
+                        const formattedDate = formatOppDate(opp.expectedCloseDate);
+                        const prevStage = getPreviousStage(opp.stage);
+                        const nextStage = getNextStage(opp.stage);
 
-                      return (
-                        <div
-                          key={opp.id}
-                          data-testid={`kanban-card-${opp.id}`}
-                          draggable
-                          onDragStart={() => setDraggedOppId(opp.id)}
-                          onClick={() => {
-                            setSelectedOppId(opp.id);
-                            setStageError(null);
-                          }}
-                          className={`w-full rounded-[8px] p-2.5 cursor-grab active:cursor-grabbing transition-all border shadow-none hover:shadow-sm ${
-                            isHighlightGold
-                              ? 'bg-[#d0b694] border-[#2a5d34] text-[#252925]'
-                              : isSelected
-                              ? 'bg-white border-[#2a5d34] ring-1 ring-[#2a5d34] text-[#252925]'
-                              : 'bg-white border-[#d1d6cd] text-[#252925] hover:border-[#828c6f]'
-                          }`}
-                        >
-                          <div className="text-[13px] font-bold text-[#252925] mb-1.5">
-                            {opp.id}
+                        const dateText =
+                          stage === 'Closed Won' || stage === 'Closed Lost'
+                            ? `Closed: ${formattedDate}`
+                            : `Expected Close Date:\n${formattedDate}`;
+
+                        return (
+                          <div
+                            key={opp.id}
+                            data-testid={`kanban-card-${opp.id}`}
+                            draggable
+                            onDragStart={() => setDraggedOppId(opp.id)}
+                            onClick={() => {
+                              setSelectedOppId(opp.id);
+                              setStageError(null);
+                            }}
+                            className={`w-full rounded-[8px] p-2.5 cursor-grab active:cursor-grabbing transition-all border shadow-none hover:shadow-sm ${
+                              isHighlightGold
+                                ? 'bg-[#d0b694] border-[#2a5d34] text-[#252925]'
+                                : isSelected
+                                ? 'bg-white border-[#2a5d34] ring-1 ring-[#2a5d34] text-[#252925]'
+                                : 'bg-white border-[#d1d6cd] text-[#252925] hover:border-[#828c6f]'
+                            }`}
+                          >
+                            <div className="text-[13px] font-bold text-[#252925] mb-1.5">
+                              {opp.id}
+                            </div>
+
+                            <div className="text-[12px] space-y-1 text-[#252925]">
+                              <div>
+                                Deal Value: ${opp.amount.toLocaleString()}
+                              </div>
+                              <div className="text-[11px] whitespace-pre-line leading-snug text-[#252925]">
+                                {dateText}
+                              </div>
+                              <div className="pt-1 text-[11px] text-[#656665]">
+                                {opp.assignedRep} · {getRepId(opp.assignedRep)}
+                              </div>
+                            </div>
+
+                            {/* Next / Previous Stage Action Buttons */}
+                            <div className="mt-2.5 pt-2 border-t border-[#d1d6cd]/60 flex items-center justify-between gap-1.5">
+                              <button
+                                type="button"
+                                disabled={!prevStage}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (prevStage) {
+                                    handleMoveStage(opp.id, prevStage);
+                                  }
+                                }}
+                                className={`flex-1 py-1 px-1.5 rounded-[4px] text-[11px] font-medium transition-colors text-center ${
+                                  prevStage
+                                    ? 'bg-[#f4f5f4] text-[#252925] hover:bg-[#e1e3de] border border-[#d1d6cd] cursor-pointer'
+                                    : 'opacity-40 bg-[#f4f5f4] text-[#656665] border border-transparent cursor-not-allowed'
+                                }`}
+                                title={prevStage ? `Move back to ${prevStage}` : 'No previous stage'}
+                                data-testid={`kanban-prev-btn-${opp.id}`}
+                              >
+                                Previous
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!nextStage}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (nextStage) {
+                                    handleMoveStage(opp.id, nextStage);
+                                  }
+                                }}
+                                className={`flex-1 py-1 px-1.5 rounded-[4px] text-[11px] font-medium transition-colors text-center ${
+                                  nextStage
+                                    ? 'bg-[#2a5d34] text-white hover:bg-[#234e2c] cursor-pointer'
+                                    : 'opacity-40 bg-[#d1d6cd] text-[#656665] cursor-not-allowed'
+                                }`}
+                                title={nextStage ? `Advance to ${nextStage}` : 'No next stage'}
+                                data-testid={`kanban-next-btn-${opp.id}`}
+                              >
+                                Next
+                              </button>
+                            </div>
                           </div>
+                        );
+                      })}
 
-                          <div className="text-[12px] space-y-1 text-[#252925]">
-                            <div>
-                              Deal Value: ${opp.amount.toLocaleString()}
-                            </div>
-                            <div className="text-[11px] whitespace-pre-line leading-snug text-[#252925]">
-                              {dateText}
-                            </div>
-                            <div className="pt-1 text-[11px] text-[#656665]">
-                              {opp.assignedRep} · {getRepId(opp.assignedRep)}
-                            </div>
-                          </div>
+                      {oppsInStage.length === 0 && (
+                        <div className="h-28 flex items-center justify-center text-[12px] text-[#656665] italic border-2 border-dashed border-[#d1d6cd]/60 rounded-[6px]">
+                          Drop card here
                         </div>
-                      );
-                    })}
-
-                    {oppsInStage.length === 0 && (
-                      <div className="h-28 flex items-center justify-center text-[12px] text-[#656665] italic border-2 border-dashed border-[#d1d6cd]/60 rounded-[6px]">
-                        Drop card here
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+              </div>
             </div>
           </div>
         ) : (
