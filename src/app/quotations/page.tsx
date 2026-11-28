@@ -14,8 +14,13 @@ import {
   unflagLegalTerms,
 } from '@/lib/storage';
 import {
+  formatDateYMD,
   getEffectiveQuotationStatus,
+  getTierDefaultUnitPrice,
+  isTradeCustomerTier,
   sortRevisionsAsc,
+  validateUnitPriceInput,
+  validateValidUntilDate,
 } from '@/lib/quotations';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
 import { useToast } from '@/components/ui/Toast';
@@ -100,6 +105,8 @@ function QuotationsContent() {
   } | null>(null);
 
   const [draft, setDraft] = useState<DraftOverrides | null>(null);
+  const [priceInputs, setPriceInputs] = useState<Record<string, string>>({});
+  const [priceErrors, setPriceErrors] = useState<Record<string, string>>({});
   const [isRetryingWarehouse, setIsRetryingWarehouse] = useState(false);
   const [openCatalogMenu, setOpenCatalogMenu] = useState(false);
 
@@ -116,15 +123,15 @@ function QuotationsContent() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Resolve active quotation from URL param, manual selection, sessionStorage, or first seeded quotation
+  // Resolve active quotation: manual selection takes priority over query param so clicking a row in the list switches quotes immediately
   const activeQuotation: Quotation = useMemo(() => {
-    const targetId = queryQuoteId || manualSelectedId || getSelectedQuotationId();
+    const targetId = manualSelectedId || queryQuoteId || getSelectedQuotationId();
     if (targetId) {
       const found = quotations.find((q) => q.id === targetId);
       if (found) return found;
     }
     return quotations[0];
-  }, [quotations, queryQuoteId, manualSelectedId]);
+  }, [quotations, manualSelectedId, queryQuoteId]);
 
   useEffect(() => {
     if (activeQuotation?.id) {
@@ -197,12 +204,25 @@ function QuotationsContent() {
   const activeDraft =
     draft && draft.quotationId === activeQuotation?.id && !isReadOnlySnapshot ? draft : null;
 
-  const effectiveStatus: QuotationStatus = isReadOnlySnapshot
-    ? getEffectiveQuotationStatus(activeQuotation)
-    : activeDraft?.status ?? getEffectiveQuotationStatus(activeQuotation);
-
   const rawStatus: QuotationStatus =
     activeDraft?.status ?? activeQuotation?.status ?? 'Draft';
+
+  const validUntil = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.validUntil
+    : activeDraft?.validUntil ?? activeQuotation?.validUntil ?? '2026-11-30';
+
+  const effectiveStatus: QuotationStatus = isReadOnlySnapshot
+    ? getEffectiveQuotationStatus(activeQuotation)
+    : getEffectiveQuotationStatus({ status: rawStatus, validUntil });
+
+  const isExpired = effectiveStatus === 'Expired';
+  const validFromDisplay = activeQuotation?.validFrom || formatDateYMD(new Date());
+  const validUntilValidation = isReadOnlySnapshot
+    ? { valid: true }
+    : validateValidUntilDate(validUntil, validFromDisplay);
+  const validUntilError = validUntilValidation.valid
+    ? null
+    : validUntilValidation.error || 'Valid Until must be a future date.';
 
   const discountPercentVal = isReadOnlySnapshot
     ? inspectedEarlierRevision!.snapshot.discountPercent
@@ -236,11 +256,6 @@ function QuotationsContent() {
     if (activeQuotation.legalReviewStatus === 'Rejected') return 'Rejected';
     return 'Pending';
   }, [activeQuotation, activeLegalReview, nonStandardLegalTerms]);
-
-  const validUntil = isReadOnlySnapshot
-    ? inspectedEarlierRevision!.snapshot.validUntil
-    : activeDraft?.validUntil ?? activeQuotation?.validUntil ?? 'Nov 30, 2026';
-
   const paymentTerms = isReadOnlySnapshot
     ? inspectedEarlierRevision!.snapshot.paymentTerms
     : activeDraft?.paymentTerms ?? activeQuotation?.paymentTerms ?? 'Net 30';
@@ -275,6 +290,8 @@ function QuotationsContent() {
     setSelectedQuotationId(q.id);
     setSelectedRevisionState(null);
     setDraft(null);
+    setPriceInputs({});
+    setPriceErrors({});
     setOpenCatalogMenu(false);
     router.replace(`/quotations?quotationId=${q.id}`);
   };
@@ -321,26 +338,65 @@ function QuotationsContent() {
     });
   };
 
+  const getPriceKey = (itemId: string) => `${activeQuotation?.id || ''}:${itemId}`;
+  const hasPriceErrors = lineItems.some((item) => Boolean(priceErrors[getPriceKey(item.id)]));
+
+  const handleUnitPriceChange = (id: string, rawValue: string) => {
+    if (isReadOnlySnapshot) return;
+    const key = getPriceKey(id);
+    setPriceInputs((prev) => ({ ...prev, [key]: rawValue }));
+    const validation = validateUnitPriceInput(rawValue);
+    if (!validation.valid || validation.value === undefined) {
+      setPriceErrors((prev) => ({
+        ...prev,
+        [key]: validation.error || 'Invalid unit price',
+      }));
+      return;
+    }
+
+    const nextPrice = validation.value;
+    setPriceErrors((prev) => {
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+    updateDraft({
+      lineItems: lineItems.map((item) => {
+        if (item.id === id) {
+          return {
+            ...item,
+            unitPrice: nextPrice,
+            discountPercent: discountPercentVal,
+            lineTotal: item.quantity * nextPrice * (1 - discountPercentVal / 100),
+          };
+        }
+        return item;
+      }),
+    });
+  };
+
   const handleAddProduct = (productSku: string) => {
     if (isReadOnlySnapshot) return;
     const p = products.find((prod) => prod.sku === productSku);
     if (!p) return;
+
+    const defaultUnitPrice = getTierDefaultUnitPrice(p, activeQuotation?.customerTier);
 
     const newItem: QuotationLineItem = {
       id: `item-${nextItemIdRef.current++}`,
       productName: p.name.split(' (')[0],
       sku: p.sku,
       quantity: 5,
-      unitPrice: p.basePrice,
+      unitPrice: defaultUnitPrice,
       discountPercent: discountPercentVal,
       stockStatus: warehouseState === 'checked' ? 'In Stock' : 'Not checked',
-      lineTotal: 5 * p.basePrice * (1 - discountPercentVal / 100),
+      lineTotal: 5 * defaultUnitPrice * (1 - discountPercentVal / 100),
     };
 
     updateDraft({ lineItems: [...lineItems, newItem] });
     setOpenCatalogMenu(false);
     toast('Product Added', {
-      message: `${p.name} added to ${activeQuotation.id}.`,
+      message: `${p.name} added to ${activeQuotation.id} at $${defaultUnitPrice.toFixed(2)}.`,
       type: 'success',
     });
   };
@@ -354,6 +410,17 @@ function QuotationsContent() {
       });
       return;
     }
+    const key = getPriceKey(id);
+    setPriceInputs((prev) => {
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+    setPriceErrors((prev) => {
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
     updateDraft({ lineItems: lineItems.filter((item) => item.id !== id) });
     toast('Item Removed', { message: 'Line item deleted.' });
   };
@@ -453,9 +520,16 @@ function QuotationsContent() {
 
   const handleSaveDraft = () => {
     if (isReadOnlySnapshot || !activeQuotation) return;
-    if (!validUntil.trim()) {
-      toast('Validity Date Required', {
-        message: 'Set a valid expiration date for the quotation.',
+    if (hasPriceErrors) {
+      toast('Invalid Unit Price', {
+        message: 'Fix invalid line item unit prices before saving.',
+        type: 'error',
+      });
+      return;
+    }
+    if (validUntilError) {
+      toast('Invalid Validity Date', {
+        message: validUntilError,
         type: 'error',
       });
       return;
@@ -485,6 +559,8 @@ function QuotationsContent() {
     };
     saveStoredQuotation(updated);
     setDraft(null);
+    setPriceInputs({});
+    setPriceErrors({});
     toast('Quotation Saved', {
       message: `${activeQuotation.id} saved with total $${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}.`,
       type: 'success',
@@ -493,6 +569,27 @@ function QuotationsContent() {
 
   const handleSendQuotation = () => {
     if (isReadOnlySnapshot || !activeQuotation) return;
+    if (isExpired) {
+      toast('Quotation Expired', {
+        message: `${activeQuotation.id} is expired. Extend Valid Until to a future date before sending.`,
+        type: 'error',
+      });
+      return;
+    }
+    if (hasPriceErrors) {
+      toast('Invalid Unit Price', {
+        message: 'Fix invalid line item unit prices before sending.',
+        type: 'error',
+      });
+      return;
+    }
+    if (validUntilError) {
+      toast('Invalid Validity Date', {
+        message: validUntilError,
+        type: 'error',
+      });
+      return;
+    }
     if (policy.exceedsBudget) {
       toast('Budget Exceeded', {
         message: `Discount $${discountAmount.toFixed(2)} exceeds remaining S&RO annual budget ($${policy.remainingBudget.toLocaleString()}).`,
@@ -713,6 +810,20 @@ function QuotationsContent() {
           </div>
         )}
 
+        {/* Expired Quotation Banner */}
+        {isExpired && (
+          <div
+            data-testid="quotation-expired-banner"
+            className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[8px] px-4 py-2.5 flex items-center gap-2 text-[13px] text-[#a12f2f]"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              <strong>Quotation Expired:</strong> Valid Until ({validUntil}) has passed. Expired quotations cannot be marked Accepted or converted to a sales order.
+              {rawStatus === 'Draft' ? ' Update Valid Until to a future date to restore Draft.' : ''}
+            </span>
+          </div>
+        )}
+
         {/* Top 4 Fields Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full">
           <div>
@@ -747,18 +858,29 @@ function QuotationsContent() {
             </label>
             <div className="relative">
               <select
+                data-testid="quotation-status-select"
                 value={effectiveStatus}
                 disabled={isReadOnlySnapshot}
-                onChange={(e) =>
-                  updateDraft({ status: e.target.value as QuotationStatus })
-                }
+                onChange={(e) => {
+                  const nextStatus = e.target.value as QuotationStatus;
+                  if (nextStatus === 'Accepted' && isExpired) {
+                    toast('Action Blocked', {
+                      message: 'Expired quotations cannot be marked Accepted. Extend Valid Until first.',
+                      type: 'error',
+                    });
+                    return;
+                  }
+                  updateDraft({ status: nextStatus });
+                }}
                 className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34] disabled:bg-[#e1e3de] disabled:cursor-not-allowed"
               >
                 <option value="Draft">Draft</option>
                 <option value="Pending Approval">Pending Approval</option>
                 <option value="Sent">Sent</option>
                 <option value="Negotiating">Negotiating</option>
-                <option value="Accepted">Accepted</option>
+                <option value="Accepted" disabled={isExpired}>
+                  Accepted{isExpired ? ' (Blocked · Expired)' : ''}
+                </option>
                 <option value="Converted">Converted</option>
                 <option value="Rejected">Rejected</option>
                 <option value="Expired">Expired</option>
@@ -867,6 +989,7 @@ function QuotationsContent() {
             </label>
             <button
               type="button"
+              data-testid="catalog-dropdown-toggle"
               disabled={isReadOnlySnapshot}
               onClick={() => setOpenCatalogMenu(!openCatalogMenu)}
               className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors disabled:bg-[#e1e3de] disabled:cursor-not-allowed"
@@ -876,23 +999,27 @@ function QuotationsContent() {
             </button>
             {openCatalogMenu && !isReadOnlySnapshot && (
               <div className="absolute top-full mt-1 left-0 w-full sm:w-[420px] bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30 max-h-56 overflow-y-auto">
-                {products.map((p) => (
-                  <button
-                    key={p.sku}
-                    type="button"
-                    onClick={() => handleAddProduct(p.sku)}
-                    className="w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer text-[#252925]"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{p.name}</span>
-                      <span className="text-[11px] text-[#656665]">({p.category})</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-[#2a5d34]">${p.basePrice.toFixed(2)}</span>
-                      <Plus className="w-3.5 h-3.5 text-[#2a5d34]" />
-                    </div>
-                  </button>
-                ))}
+                {products.map((p) => {
+                  const tierPrice = getTierDefaultUnitPrice(p, activeQuotation?.customerTier);
+                  return (
+                    <button
+                      key={p.sku}
+                      type="button"
+                      data-testid={`catalog-add-${p.sku}`}
+                      onClick={() => handleAddProduct(p.sku)}
+                      className="w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer text-[#252925]"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{p.name}</span>
+                        <span className="text-[11px] text-[#656665]">({p.category})</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-bold text-[#2a5d34]">${tierPrice.toFixed(2)}</span>
+                        <Plus className="w-3.5 h-3.5 text-[#2a5d34]" />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -901,11 +1028,15 @@ function QuotationsContent() {
         {/* Notice line */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[12px] text-[#656665] pt-0.5">
           <span>
+            {isTradeCustomerTier(activeQuotation?.customerTier)
+              ? 'Trade pricing applied'
+              : 'Standard pricing applied'}{' '}
+            ·{' '}
             {isPromoEligible
-              ? 'Trade pricing applied · Promotional threshold met ($2,500+ spend).'
-              : 'Trade pricing applied · No eligible promotion: minimum spend $2,500 not met.'}
+              ? 'Promotional threshold met ($2,500+ spend).'
+              : 'No eligible promotion: minimum spend $2,500 not met.'}
           </span>
-          <span>{activeQuotation?.validFrom || 'Oct 30, 2026'}</span>
+          <span>{validFromDisplay}</span>
         </div>
 
         {/* Main Split: Left 8 cols, Right 4 cols on desktop; stacked on mobile */}
@@ -947,7 +1078,36 @@ function QuotationsContent() {
                               className="w-14 h-[28px] border border-[#d1d6cd] rounded px-1.5 text-center text-[12px] outline-none disabled:bg-[#f4f5f4]"
                             />
                           </td>
-                          <td className="px-4">${item.unitPrice.toFixed(2)}</td>
+                          <td className="px-4 py-1.5 align-top">
+                            <div className="flex items-center gap-1">
+                              <span className="text-[#656665] text-[12px]">$</span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                data-testid={`line-unit-price-${item.id}`}
+                                disabled={isReadOnlySnapshot}
+                                value={
+                                  priceInputs[getPriceKey(item.id)] !== undefined
+                                    ? priceInputs[getPriceKey(item.id)]
+                                    : item.unitPrice.toFixed(2)
+                                }
+                                onChange={(e) => handleUnitPriceChange(item.id, e.target.value)}
+                                className={`w-20 h-[28px] border rounded px-1.5 text-right text-[12px] outline-none disabled:bg-[#f4f5f4] ${
+                                  priceErrors[getPriceKey(item.id)]
+                                    ? 'border-[#a12f2f] bg-[#f9e9e6]/40 focus:border-[#a12f2f]'
+                                    : 'border-[#d1d6cd] focus:border-[#2a5d34]'
+                                }`}
+                              />
+                            </div>
+                            {priceErrors[getPriceKey(item.id)] && (
+                              <div
+                                data-testid={`line-unit-price-error-${item.id}`}
+                                className="text-[11px] text-[#a12f2f] font-medium mt-0.5 whitespace-nowrap"
+                              >
+                                {priceErrors[getPriceKey(item.id)]}
+                              </div>
+                            )}
+                          </td>
                           <td className="px-4">{discountPercentVal}%</td>
                           <td className="px-4">
                             <span
@@ -1212,9 +1372,10 @@ function QuotationsContent() {
                   Valid From
                 </label>
                 <input
-                  type="text"
+                  type="date"
+                  data-testid="quotation-valid-from-input"
                   disabled
-                  value={activeQuotation?.validFrom || 'Oct 30, 2026'}
+                  value={validFromDisplay}
                   className="w-full h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none"
                 />
               </div>
@@ -1223,13 +1384,25 @@ function QuotationsContent() {
                   Valid Until
                 </label>
                 <input
-                  type="text"
+                  type="date"
                   data-testid="quotation-valid-until-input"
                   disabled={isReadOnlySnapshot}
                   value={validUntil}
                   onChange={(e) => updateDraft({ validUntil: e.target.value })}
-                  className="w-full h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34] disabled:bg-[#f4f5f4]"
+                  className={`w-full h-[34px] bg-white border rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none disabled:bg-[#f4f5f4] ${
+                    validUntilError
+                      ? 'border-[#a12f2f] focus:border-[#a12f2f]'
+                      : 'border-[#d1d6cd] focus:border-[#2a5d34]'
+                  }`}
                 />
+                {validUntilError && (
+                  <div
+                    data-testid="quotation-valid-until-error"
+                    className="mt-1 text-[11px] text-[#a12f2f] font-medium"
+                  >
+                    {validUntilError}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1363,7 +1536,8 @@ function QuotationsContent() {
 
           <button
             type="button"
-            disabled={isReadOnlySnapshot}
+            data-testid="quotation-send-btn"
+            disabled={isReadOnlySnapshot || isExpired}
             onClick={handleSendQuotation}
             className="px-5 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer self-start sm:self-auto shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
           >

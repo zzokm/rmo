@@ -127,8 +127,8 @@ export interface Quotation {
   customerTier: string; // Summit Adventures · Trade
   priceListName: string; // Trade 2026 · Active
   status: QuotationStatus;
-  validFrom: string; // Oct 30, 2026
-  validUntil: string; // Nov 30, 2026
+  validFrom: string; // YYYY-MM-DD
+  validUntil: string; // YYYY-MM-DD
   paymentTerms?: string; // Net 30
   deliveryTerms?: string; // Standard Freight · FOB Denver
   lineItems: QuotationLineItem[];
@@ -248,9 +248,21 @@ export interface BudgetRequest {
 export interface RepresentativeQuota {
   name: string;
   repId: string;
+  branch: 'Denver' | 'Boulder' | 'Aspen';
   quota: number;
   closedWonRevenue: number;
   attainmentPercent: number;
+}
+
+export type FeedbackRating = 'positive' | 'negative';
+
+export interface PostSalesFeedback {
+  id: string;
+  orderId: string;
+  rating: FeedbackRating;
+  comment?: string;
+  recordedBy: string;
+  createdAt: string;
 }
 
 export type NotificationOutcome =

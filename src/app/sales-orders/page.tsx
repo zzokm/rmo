@@ -11,14 +11,17 @@ import {
   saveStoredQuotation,
   setSelectedQuotationId,
   recordLegalDecision,
+  upsertOrderFeedback,
 } from '@/lib/storage';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
+import { getEffectiveQuotationStatus, isQuotationExpired } from '@/lib/quotations';
 import { useToast } from '@/components/ui/Toast';
-import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2 } from 'lucide-react';
-import { CancellationRefundRequest, SalesOrder } from '@/types';
+import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { CancellationRefundRequest, FeedbackRating, SalesOrder } from '@/types';
+import { isConfirmedOrder } from '@/lib/metrics';
 
 export default function SalesOrdersPage() {
-  const { salesOrders, cancellations, quotations, budget, auth, legalReviews } = useRmoData();
+  const { salesOrders, cancellations, quotations, budget, auth, legalReviews, feedbacks } = useRmoData();
   const { toast } = useToast();
 
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
@@ -46,11 +49,41 @@ export default function SalesOrdersPage() {
   const [fulfillmentSent, setFulfillmentSent] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<SalesOrder | null>(null);
 
+  // Post-sales CSAT feedback state
+  const eligibleOrders = salesOrders.filter(isConfirmedOrder);
+  const [feedbackOrderId, setFeedbackOrderId] = useState<string>('SO-002');
+  const [feedbackRating, setFeedbackRating] = useState<FeedbackRating>('positive');
+  const [feedbackComment, setFeedbackComment] = useState<string>('');
+
+  const effectiveFeedbackOrderId = eligibleOrders.some((o) => o.id === feedbackOrderId)
+    ? feedbackOrderId
+    : eligibleOrders[0]?.id ?? '';
+
+  const feedbackByOrderId = new Map(feedbacks.map((f) => [f.orderId, f]));
+
+  const handleSaveFeedback = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!effectiveFeedbackOrderId) return;
+    upsertOrderFeedback({
+      orderId: effectiveFeedbackOrderId,
+      rating: feedbackRating,
+      comment: feedbackComment,
+      recordedBy: auth?.name || 'Sales Representative',
+    });
+    setFeedbackComment('');
+    toast('Post-Sales CSAT Recorded', {
+      message: `${feedbackRating === 'positive' ? 'Positive' : 'Negative'} feedback saved for ${effectiveFeedbackOrderId}.`,
+      type: 'success',
+    });
+  };
+
   const policy = evaluateDiscountPolicy(
     quotation?.discountPercent ?? 15,
     quotation?.discountAmount ?? 360,
     budget
   );
+  const isExpired = quotation ? isQuotationExpired(quotation) : false;
+  const effectiveQuotationStatus = quotation ? getEffectiveQuotationStatus(quotation) : 'Draft';
 
   const currentLegalReview = useMemo(
     () => legalReviews.find((r) => r.quotationId === quotation?.id),
@@ -70,10 +103,22 @@ export default function SalesOrdersPage() {
 
   const legalReview = currentLegalStatus === 'Not required' || currentLegalStatus === 'Approved';
   const allPrerequisitesMet =
-    customerAccepted && stockReserved && discountApproved && legalReview && !policy.exceedsBudget;
+    !isExpired &&
+    customerAccepted &&
+    stockReserved &&
+    discountApproved &&
+    legalReview &&
+    !policy.exceedsBudget;
 
   const handleResolvePrerequisite = (key: 'customer' | 'stock' | 'discount' | 'legal') => {
     if (!quotation) return;
+    if (isExpired && key === 'customer') {
+      toast('Quotation Expired', {
+        message: `${quotation.id} expired on ${quotation.validUntil} and cannot be accepted or converted.`,
+        type: 'error',
+      });
+      return;
+    }
     if (key === 'customer') {
       setCustomerAccepted(true);
       toast('Customer Acceptance Confirmed', {
@@ -122,7 +167,7 @@ export default function SalesOrdersPage() {
   };
 
   const handleConvertAndConfirm = () => {
-    if (!allPrerequisitesMet || !quotation) return;
+    if (!allPrerequisitesMet || !quotation || isQuotationExpired(quotation)) return;
     const newOrderId = `SO-${String(salesOrders.length + 2).padStart(3, '0')}`;
     const newOrder: SalesOrder = {
       id: newOrderId,
@@ -205,7 +250,7 @@ export default function SalesOrdersPage() {
           <div className="flex flex-wrap items-center gap-2">
             {!allPrerequisitesMet ? (
               <span className="px-3 py-1.5 bg-[#f0e7d8] text-[#735020] rounded-[6px] text-[12px] font-medium">
-                Conversion blocked — {quotation?.id || 'Quotation'} {quotation?.status?.toLowerCase() || 'draft'}
+                Conversion blocked — {quotation?.id || 'Quotation'} {effectiveQuotationStatus.toLowerCase()}
               </span>
             ) : (
               <span className="px-3 py-1.5 bg-[#e5ede1] text-[#2a5d34] rounded-[6px] text-[12px] font-medium flex items-center gap-1">
@@ -249,6 +294,7 @@ export default function SalesOrdersPage() {
                 {quotations.map((q) => (
                   <option key={q.id} value={q.id}>
                     {q.id} rev{q.revisionNumber} · {q.customerName}
+                    {isQuotationExpired(q) ? ' (Expired)' : ''}
                   </option>
                 ))}
               </select>
@@ -296,6 +342,21 @@ export default function SalesOrdersPage() {
 
               {/* 4 Alert Banners */}
               <div className="space-y-2.5">
+                {isExpired && quotation && (
+                  <div
+                    data-testid="sales-order-expired-blocked"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Quotation Expired</div>
+                      <div>
+                        {quotation.id} expired on {quotation.validUntil}. Expired quotations cannot be accepted or converted to a sales order.
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* 1. Customer Acceptance */}
                 {!customerAccepted ? (
                   <div
@@ -524,6 +585,108 @@ export default function SalesOrdersPage() {
                   Acknowledged
                 </span>
               </div>
+            </div>
+
+            {/* Post-Sales CSAT Feedback Card */}
+            <div
+              data-testid="csat-feedback-card"
+              className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
+                    Post-Sales Customer Feedback (CSAT)
+                  </h3>
+                  <p className="text-[12px] text-[#656665]">
+                    Record positive or negative post-sales feedback for confirmed &amp; delivered orders.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[12px] font-medium self-start sm:self-auto">
+                  {feedbacks.filter((f) => f.rating === 'positive').length}/{feedbacks.length} positive
+                </span>
+              </div>
+
+              <form onSubmit={handleSaveFeedback} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Closed / Confirmed Order
+                    </label>
+                    <div className="relative">
+                      <select
+                        data-testid="csat-order-select"
+                        value={effectiveFeedbackOrderId}
+                        onChange={(e) => setFeedbackOrderId(e.target.value)}
+                        className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
+                      >
+                        {eligibleOrders.map((order) => {
+                          const existingFb = feedbackByOrderId.get(order.id);
+                          return (
+                            <option key={order.id} value={order.id}>
+                              {order.id} · {order.customerName} ({order.status})
+                              {existingFb ? ` — ${existingFb.rating}` : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-[#252925] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Customer Rating
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        data-testid="csat-rating-positive"
+                        onClick={() => setFeedbackRating('positive')}
+                        className={`h-[38px] rounded-[8px] border text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                          feedbackRating === 'positive'
+                            ? 'bg-[#e5ede1] border-[#2a5d34] text-[#2a5d34]'
+                            : 'bg-white border-[#d1d6cd] text-[#252925] hover:bg-[#f4f5f4]'
+                        }`}
+                      >
+                        <ThumbsUp className="w-3.5 h-3.5" />
+                        <span>Positive</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="csat-rating-negative"
+                        onClick={() => setFeedbackRating('negative')}
+                        className={`h-[38px] rounded-[8px] border text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                          feedbackRating === 'negative'
+                            ? 'bg-[#f9e9e6] border-[#a12f2f] text-[#a12f2f]'
+                            : 'bg-white border-[#d1d6cd] text-[#252925] hover:bg-[#f4f5f4]'
+                        }`}
+                      >
+                        <ThumbsDown className="w-3.5 h-3.5" />
+                        <span>Negative</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    data-testid="csat-comment-input"
+                    value={feedbackComment}
+                    onChange={(e) => setFeedbackComment(e.target.value)}
+                    placeholder="Optional post-sales note (e.g. delivery speed, product quality)..."
+                    className="flex-1 h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                  />
+                  <button
+                    type="submit"
+                    data-testid="csat-submit-button"
+                    disabled={!effectiveFeedbackOrderId}
+                    className="px-4 h-[38px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    Record Feedback
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
 

@@ -293,6 +293,28 @@ def check_core_interactions(browser) -> None:
     assert charts_count >= 2, f"Expected >=2 Recharts containers, found {charts_count}"
     print(f"[interaction] Dashboard rendered {charts_count} Recharts containers")
 
+    # 1b. Real Dashboard KPIs, dynamic filter recomputation, and targets
+    rev_val = page.locator('[data-testid="kpi-card-revenue-value"]').inner_text().strip()
+    csat_val = page.locator('[data-testid="kpi-card-csat-value"]').inner_text().strip()
+    stage_conv_val = page.locator('[data-testid="kpi-card-stage-conversion-value"]').inner_text().strip()
+    assert rev_val == "$8,750", f"Expected computed Revenue $8,750, got {rev_val}"
+    assert csat_val == "90.0%", f"Expected seeded CSAT 90.0%, got {csat_val}"
+    assert stage_conv_val == "25.0%", f"Expected Stage Conversion 25.0%, got {stage_conv_val}"
+    assert "Target ≥25%" in page.locator('[data-testid="kpi-card-stage-conversion"]').inner_text()
+    assert "Target ≥88%" in page.locator('[data-testid="kpi-card-csat"]').inner_text()
+    assert "Target ≥100%" in page.locator('[data-testid="kpi-card-quota"]').inner_text()
+
+    # Filter by Representative -> Alex Morgan and verify KPIs recompute dynamically
+    page.locator('button:has-text("All representatives")').click()
+    page.locator('button:has-text("Alex Morgan")').first.click()
+    page.wait_for_timeout(150)
+    filtered_rev = page.locator('[data-testid="kpi-card-revenue-value"]').inner_text().strip()
+    assert filtered_rev != rev_val, f"Expected Revenue to recompute when filtering by Alex Morgan, stayed {filtered_rev}"
+    page.locator('button:has-text("Alex Morgan")').first.click()
+    page.locator('button:has-text("All representatives")').first.click()
+    page.wait_for_timeout(150)
+    print("[interaction] Computed Dashboard KPIs & dynamic filter recomputation verified")
+
     # 2. Header universal search
     search_input = page.locator('header input[placeholder*="Search"]')
     search_input.fill("QUO-001")
@@ -494,7 +516,17 @@ def check_core_interactions(browser) -> None:
     assert convert_btn.is_enabled(), "Convert & Confirm remained disabled after recording Legal approval"
     convert_btn.click()
     assert page.locator('button:has-text("Order Confirmed")').is_visible(), "Order confirmation state not updated"
-    print("[interaction] Sales Orders prerequisites, legal review blocking, & confirmation verified")
+
+    # Record negative post-sales CSAT feedback on SO-002 and verify Dashboard CSAT updates after reload
+    page.locator('[data-testid="csat-order-select"]').select_option("SO-002")
+    page.locator('[data-testid="csat-rating-negative"]').click()
+    page.locator('[data-testid="csat-comment-input"]').fill("Delayed mountain freight arrival")
+    page.locator('[data-testid="csat-submit-button"]').click()
+    page.goto(f"{BASE_URL}/", wait_until="networkidle")
+    page.reload(wait_until="networkidle")
+    updated_csat = page.locator('[data-testid="kpi-card-csat-value"]').inner_text().strip()
+    assert updated_csat == "81.8%", f"Expected CSAT to update to 81.8% (9/11) after reload, got {updated_csat}"
+    print("[interaction] Sales Orders prerequisites, legal review blocking, confirmation & CSAT feedback persistence verified")
 
     # 6b. Multi-quotation creation from Opportunity, status filters, & immutable revision snapshots
     page.goto(f"{BASE_URL}/opportunities", wait_until="networkidle")
@@ -577,7 +609,82 @@ def check_core_interactions(browser) -> None:
     page.locator('[data-testid="quotation-row-QUO-001"]').click()
     print("[interaction] Multi-quotation creation, status filters, negotiation revisions, & read-only snapshots verified")
 
-    # 6c. Legal & Compliance review end-to-end workflow (FR-22 / Issue #4)
+    # 6c. Quotation tier pricing, editable unit prices, validity dates, & expiry enforcement (Issue #7)
+    # Trade tier (QUO-001) defaults added product to tradePrice ($153.00 for SKU-003)
+    page.locator('[data-testid="catalog-dropdown-toggle"]').click()
+    page.locator('[data-testid="catalog-add-SKU-003"]').click()
+    added_trade_price = page.locator('input[data-testid^="line-unit-price-"]').last
+    assert added_trade_price.input_value() == "153.00", (
+        f"Expected Trade tier default price 153.00 for SKU-003, got {added_trade_price.input_value()}"
+    )
+
+    # Inline invalid unit price rejection & valid edit recalculation
+    for bad_val in ["", "0", "-5", "abc"]:
+        added_trade_price.fill(bad_val)
+        err_locator = page.locator('[data-testid^="line-unit-price-error-"]').last
+        assert err_locator.is_visible(), f"Expected inline unit price error for '{bad_val}'"
+    added_trade_price.fill("200")
+    assert page.locator('[data-testid^="line-unit-price-error-"]').count() == 0, (
+        "Unit price error did not clear on valid input"
+    )
+    # QUO-001 has 10*120 + 8*150 + 5*200 = 3400 gross, 18% discount (from step 5) or current discount
+    updated_total_text = page.locator('[data-testid="quotation-final-total"]').inner_text()
+    assert updated_total_text != "$2,040.00", "Final total did not recalculate after unit price edit"
+
+    # Non-Trade tier (QUO-003 Wholesale) defaults added product to basePrice ($180.00 for SKU-003)
+    page.locator('[data-testid="quotation-row-QUO-003"]').click()
+    page.locator('[data-testid="catalog-dropdown-toggle"]').click()
+    page.locator('[data-testid="catalog-add-SKU-003"]').click()
+    added_base_price = page.locator('input[data-testid^="line-unit-price-"]').last
+    assert added_base_price.input_value() == "180.00", (
+        f"Expected non-Trade tier default basePrice 180.00 for SKU-003, got {added_base_price.input_value()}"
+    )
+
+    # Past validUntil inline validation error & Draft future-date restoration (on Draft QUO-006)
+    page.locator('[data-testid="quotation-row-QUO-006"]').click()
+    valid_until_input = page.locator('[data-testid="quotation-valid-until-input"]')
+    valid_until_input.fill("2026-10-15")
+    assert page.locator('[data-testid="quotation-valid-until-error"]').is_visible(), (
+        "Expected inline error for past validUntil date"
+    )
+    assert page.locator('[data-testid="active-quotation-status-badge"]').inner_text() == "Expired", (
+        "Draft quotation past validUntil should display Expired"
+    )
+    # Restore Draft by setting validUntil back into the future
+    valid_until_input.fill("2026-12-28")
+    assert page.locator('[data-testid="quotation-valid-until-error"]').count() == 0, (
+        "validUntil error did not clear after restoring future date"
+    )
+    assert page.locator('[data-testid="active-quotation-status-badge"]').inner_text() == "Draft", (
+        "Draft quotation did not restore cleanly after setting future validUntil"
+    )
+    page.locator('button:has-text("Save Draft")').click()
+
+    # Expired quotation (QUO-005) blocks Accepted status & Sales Order conversion
+    page.locator('[data-testid="quotation-row-QUO-005"]').click()
+    assert page.locator('[data-testid="quotation-expired-banner"]').is_visible(), (
+        "Expected expired banner on QUO-005"
+    )
+    accepted_opt = page.locator('[data-testid="quotation-status-select"] option[value="Accepted"]')
+    assert accepted_opt.is_disabled(), "Accepted option must be disabled on expired quotation"
+    assert not page.locator('[data-testid="quotation-send-btn"]').is_enabled(), (
+        "Send Quotation must be disabled on expired quotation"
+    )
+
+    page.goto(f"{BASE_URL}/sales-orders", wait_until="networkidle")
+    page.locator('select').first.select_option("QUO-005")
+    assert page.locator('[data-testid="sales-order-expired-blocked"]').is_visible(), (
+        "Expected expired quotation blocker in Sales Orders for QUO-005"
+    )
+    assert not page.locator('button:has-text("Convert & Confirm")').is_enabled(), (
+        "Convert & Confirm must be disabled for expired QUO-005"
+    )
+
+    # Restore QUO-001 as active selection
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-001", wait_until="networkidle")
+    print("[interaction] Quotation tier pricing, inline unit price validation, validity dates, & expiry enforcement verified")
+
+    # 6d. Legal & Compliance review end-to-end workflow (FR-22 / Issue #4)
     # 1) Flag non-standard terms on QUO-002 with mandatory note as Sales Rep
     page.locator('[data-testid="user-profile-button"]:visible').first.click()
     page.locator('[data-testid="role-switch-USR-001"]:visible').first.click()

@@ -16,6 +16,8 @@ import {
   BudgetRequest,
   NotificationItem,
   LegalReview,
+  PostSalesFeedback,
+  FeedbackRating,
 } from '@/types';
 import { isValidUserRole } from './auth';
 import { canTransition, formatStageTimestamp } from './pipeline';
@@ -32,10 +34,12 @@ import {
   INITIAL_PROMO_RULES,
   INITIAL_BUDGET,
   INITIAL_NOTIFICATIONS,
+  INITIAL_FEEDBACKS,
 } from './mock-data';
 import {
   buildInitialLineItemsForOpportunity,
   createSnapshotFromQuotation,
+  getDefaultValidityDates,
   getNextQuotationId,
   isQuotationActiveForOpportunity,
 } from './quotations';
@@ -58,6 +62,7 @@ const STORAGE_KEYS = {
   BUDGET: 'rmo_budget_data_v2',
   NOTIFICATIONS: 'rmo_notifications_v1',
   LEGAL_REVIEWS: 'rmo_legal_v1',
+  FEEDBACKS: 'rmo_feedback_v1',
 };
 
 const SELECTED_QUOTATION_KEY = 'rmo_selected_quotation_id';
@@ -565,6 +570,7 @@ export const createQuotationForOpportunity = (
   const subtotalGross = lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const isPromoEligible = subtotalGross >= 2500;
   const priceListLabel = `${opp.tier} 2026 · Active`;
+  const { validFrom, validUntil } = getDefaultValidityDates();
 
   const newQuotation: Quotation = {
     id: newId,
@@ -575,8 +581,8 @@ export const createQuotationForOpportunity = (
     customerTier: `${opp.customerName} · ${opp.tier}`,
     priceListName: priceListLabel,
     status: 'Draft',
-    validFrom: 'Nov 10, 2026',
-    validUntil: 'Dec 10, 2026',
+    validFrom,
+    validUntil,
     paymentTerms: 'Net 30',
     deliveryTerms: 'Standard Freight · FOB Denver',
     lineItems,
@@ -1160,6 +1166,76 @@ export const unflagLegalTerms = (quotationId: string) => {
   }
 };
 
+export const getStoredFeedbacks = (): PostSalesFeedback[] => {
+  if (typeof window === 'undefined') return INITIAL_FEEDBACKS;
+  const val = localStorage.getItem(STORAGE_KEYS.FEEDBACKS);
+  if (!val) {
+    localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
+    return INITIAL_FEEDBACKS;
+  }
+  try {
+    const parsed = JSON.parse(val);
+    if (!Array.isArray(parsed)) {
+      localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
+      return INITIAL_FEEDBACKS;
+    }
+    return parsed as PostSalesFeedback[];
+  } catch {
+    return INITIAL_FEEDBACKS;
+  }
+};
+
+export const saveStoredFeedbacks = (feedbacks: PostSalesFeedback[]) => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(feedbacks));
+    notifyChange(STORAGE_KEYS.FEEDBACKS);
+  }
+};
+
+export const upsertOrderFeedback = (input: {
+  orderId: string;
+  rating: FeedbackRating;
+  comment?: string;
+  recordedBy: string;
+}): PostSalesFeedback[] => {
+  const current = getStoredFeedbacks();
+  const existing = current.find((f) => f.orderId === input.orderId);
+  const nowLabel = 'Just now';
+  let updated: PostSalesFeedback[];
+
+  if (existing) {
+    updated = current.map((f) =>
+      f.orderId === input.orderId
+        ? {
+            ...f,
+            rating: input.rating,
+            comment: input.comment?.trim() || f.comment,
+            recordedBy: input.recordedBy,
+            createdAt: nowLabel,
+          }
+        : f
+    );
+  } else {
+    let nextNum = current.length + 1;
+    const existingIds = new Set(current.map((f) => f.id));
+    while (existingIds.has(`FB-${String(nextNum).padStart(3, '0')}`)) {
+      nextNum += 1;
+    }
+    const newEntry: PostSalesFeedback = {
+      id: `FB-${String(nextNum).padStart(3, '0')}`,
+      orderId: input.orderId,
+      rating: input.rating,
+      comment: input.comment?.trim() || undefined,
+      recordedBy: input.recordedBy,
+      createdAt: nowLabel,
+    };
+    updated = [newEntry, ...current];
+  }
+
+  saveStoredFeedbacks(updated);
+  return updated;
+};
+
 export const resetAllToDemo = () => {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(INITIAL_LEADS));
@@ -1178,6 +1254,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.BUDGET, JSON.stringify(INITIAL_BUDGET));
     localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
     localStorage.setItem(STORAGE_KEYS.LEGAL_REVIEWS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
     try {
       sessionStorage.removeItem(SELECTED_QUOTATION_KEY);
     } catch {
