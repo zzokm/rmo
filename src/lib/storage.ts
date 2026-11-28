@@ -32,6 +32,7 @@ import {
 import {
   buildInitialLineItemsForOpportunity,
   createSnapshotFromQuotation,
+  getDefaultValidityDates,
   getNextQuotationId,
   isQuotationActiveForOpportunity,
 } from './quotations';
@@ -455,6 +456,7 @@ export const createQuotationForOpportunity = (
   const subtotalGross = lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const isPromoEligible = subtotalGross >= 2500;
   const priceListLabel = `${opp.tier} 2026 · Active`;
+  const { validFrom, validUntil } = getDefaultValidityDates();
 
   const newQuotation: Quotation = {
     id: newId,
@@ -465,8 +467,8 @@ export const createQuotationForOpportunity = (
     customerTier: `${opp.customerName} · ${opp.tier}`,
     priceListName: priceListLabel,
     status: 'Draft',
-    validFrom: 'Nov 10, 2026',
-    validUntil: 'Dec 10, 2026',
+    validFrom,
+    validUntil,
     paymentTerms: 'Net 30',
     deliveryTerms: 'Standard Freight · FOB Denver',
     lineItems,

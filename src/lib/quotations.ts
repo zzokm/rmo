@@ -200,6 +200,118 @@ export function buildInitialLineItemsForOpportunity(
 }
 
 /**
+ * Format a Date as YYYY-MM-DD using local calendar fields.
+ */
+export function formatDateYMD(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Default validity window for newly created quotations: validFrom = creation date, validUntil = +30 days.
+ */
+export function getDefaultValidityDates(referenceDate: Date = new Date()): {
+  validFrom: string;
+  validUntil: string;
+} {
+  const start = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+    0,
+    0,
+    0,
+    0
+  );
+  const end = new Date(start);
+  end.setDate(end.getDate() + 30);
+  return {
+    validFrom: formatDateYMD(start),
+    validUntil: formatDateYMD(end),
+  };
+}
+
+/**
+ * Determine whether a quotation's customer tier is Trade.
+ */
+export function isTradeCustomerTier(customerTier?: string): boolean {
+  return /\btrade\b/i.test(customerTier ?? '');
+}
+
+/**
+ * Return the tier-appropriate default unit price for a product:
+ * Trade -> tradePrice, all other tiers -> basePrice.
+ */
+export function getTierDefaultUnitPrice(
+  product: Pick<ProductItem, 'basePrice' | 'tradePrice'>,
+  customerTier?: string
+): number {
+  return isTradeCustomerTier(customerTier) ? product.tradePrice : product.basePrice;
+}
+
+/**
+ * Validate an inline unit price input string (rejects empty, non-numeric, zero, or negative).
+ */
+export function validateUnitPriceInput(raw: string): {
+  valid: boolean;
+  value?: number;
+  error?: string;
+} {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Unit price is required' };
+  }
+  const parsed = Number(trimmed);
+  if (Number.isNaN(parsed) || !Number.isFinite(parsed)) {
+    return { valid: false, error: 'Enter a valid numeric price' };
+  }
+  if (parsed <= 0) {
+    return { valid: false, error: 'Unit price must be greater than 0' };
+  }
+  return { valid: true, value: parsed };
+}
+
+/**
+ * Validate a quotation validUntil date (required, valid date, strictly in the future).
+ */
+export function validateValidUntilDate(
+  validUntil: string,
+  validFrom?: string,
+  referenceDate: Date = QUOTATION_REFERENCE_DATE
+): { valid: boolean; error?: string } {
+  const trimmed = validUntil.trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Valid Until date is required.' };
+  }
+  const parsedUntil = parseQuotationDate(trimmed);
+  if (!parsedUntil) {
+    return { valid: false, error: 'Enter a valid date (YYYY-MM-DD).' };
+  }
+  const refMidnight = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+    0,
+    0,
+    0,
+    0
+  );
+  const parsedFrom = parseQuotationDate(validFrom);
+  const minBoundary =
+    parsedFrom && parsedFrom.getTime() > refMidnight.getTime() ? parsedFrom : refMidnight;
+
+  if (parsedUntil.getTime() <= minBoundary.getTime()) {
+    return {
+      valid: false,
+      error: `Valid Until must be a future date (after ${formatDateYMD(minBoundary)}).`,
+    };
+  }
+  return { valid: true };
+}
+
+/**
  * Sort revisions ascending by revisionNumber.
  */
 export function sortRevisionsAsc(revisions: QuotationRevision[]): QuotationRevision[] {

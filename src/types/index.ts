@@ -123,8 +123,8 @@ export interface Quotation {
   customerTier: string; // Summit Adventures · Trade
   priceListName: string; // Trade 2026 · Active
   status: QuotationStatus;
-  validFrom: string; // Oct 30, 2026
-  validUntil: string; // Nov 30, 2026
+  validFrom: string; // YYYY-MM-DD
+  validUntil: string; // YYYY-MM-DD
   paymentTerms?: string; // Net 30
   deliveryTerms?: string; // Standard Freight · FOB Denver
   lineItems: QuotationLineItem[];
