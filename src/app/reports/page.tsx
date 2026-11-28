@@ -6,19 +6,13 @@ import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useToast } from '@/components/ui/Toast';
 import {
   Download,
-  Filter,
   ChevronDown,
   Calendar,
   Check,
   RefreshCw,
-  TrendingUp,
   BarChart3,
   Send,
   Megaphone,
-  ShoppingBag,
-  Users,
-  Percent,
-  DollarSign,
 } from 'lucide-react';
 import { exportWarehouseDemandForecast } from '@/lib/export-warehouse';
 import { useRmoData } from '@/lib/useStorage';
@@ -40,7 +34,6 @@ export default function ReportsPage() {
     leads,
     promoRules,
     dailySummaries,
-    forecasts,
   } = useRmoData();
 
   const isMarketingRole = auth?.role === 'Marketing';
@@ -48,15 +41,9 @@ export default function ReportsPage() {
   const canGenerateSummary = can(auth?.role, 'generate_finance_summary');
   const latestSummary = dailySummaries[0];
 
-  const [activeTab, setActiveTab] = useState<ReportTab>(
-    isMarketingRole ? 'Marketing Campaigns' : 'Sales Performance'
-  );
-
-  useEffect(() => {
-    if (isMarketingRole) {
-      setActiveTab('Marketing Campaigns');
-    }
-  }, [isMarketingRole]);
+  const [rawTab, setRawTab] = useState<ReportTab>('Sales Performance');
+  const activeTab: ReportTab = isMarketingRole ? 'Marketing Campaigns' : rawTab;
+  const setActiveTab = (tab: ReportTab) => setRawTab(tab);
 
   // Filters
   const [dateRange, setDateRange] = useState('FY2026 Year-to-Date');
@@ -112,7 +99,7 @@ export default function ReportsPage() {
       }
       return true;
     });
-  }, [opportunities, isSalesRep, auth?.name, rep, branch]);
+  }, [opportunities, isSalesRep, auth, rep, branch]);
 
   const scopedSalesOrders = useMemo(() => {
     return salesOrders.filter((so) => {
@@ -125,7 +112,7 @@ export default function ReportsPage() {
       }
       return true;
     });
-  }, [salesOrders, opportunities, isSalesRep, auth?.name, rep]);
+  }, [salesOrders, opportunities, isSalesRep, auth, rep]);
 
   // Real Calculated Metrics
   const confirmedOrders = useMemo(() => {
@@ -777,7 +764,7 @@ export default function ReportsPage() {
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e1e3de" />
                       <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#656665' }} axisLine={false} tickLine={false} />
                       <YAxis tick={{ fontSize: 11, fill: '#656665' }} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
-                      <Tooltip formatter={(value: any) => [`$${Number(value).toLocaleString()}`, 'Revenue']} />
+                      <Tooltip cursor={{ fill: '#e1e3de', opacity: 0.3 }} />
                       <Bar dataKey="revenue" fill="#2a5d34" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -998,7 +985,7 @@ export default function ReportsPage() {
               </div>
 
               <div className="text-[12px] text-[#656665]">
-                Expected revenue = Σ(deal value × probability). Clicking "Send forecast to Warehousing" transmits this demand schedule directly to the Warehousing role and dispatches a notification.
+                Expected revenue = &Sigma;(deal value &times; probability). Clicking &ldquo;Send forecast to Warehousing&rdquo; transmits this demand schedule directly to the Warehousing role and dispatches a notification.
               </div>
             </div>
           </div>

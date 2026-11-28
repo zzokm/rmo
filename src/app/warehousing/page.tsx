@@ -18,7 +18,6 @@ import {
   Check,
   XCircle,
   TrendingUp,
-  FileText,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
