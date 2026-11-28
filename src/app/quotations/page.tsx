@@ -314,40 +314,42 @@ export default function QuotationsPage() {
           </div>
         </div>
 
-        {/* Row 3: Product catalog select dropdown */}
-        <div ref={catalogRef} className="relative">
-          <label className="block text-[13px] font-medium text-[#252925] mb-1">
-            Active product catalog
-          </label>
-          <button
-            type="button"
-            onClick={() => setOpenCatalogMenu(!openCatalogMenu)}
-            className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
-          >
-            <span className="text-[#656665]">Select product to add from approved catalog</span>
-            <ChevronDown className="w-4 h-4 text-[#252925]" />
-          </button>
-          {openCatalogMenu && (
-            <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30 max-h-56 overflow-y-auto">
-              {products.map((p) => (
-                <button
-                  key={p.sku}
-                  type="button"
-                  onClick={() => handleAddProduct(p.sku)}
-                  className="w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer text-[#252925]"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{p.name}</span>
-                    <span className="text-[11px] text-[#656665]">({p.category})</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-bold text-[#2a5d34]">${p.basePrice.toFixed(2)}</span>
-                    <Plus className="w-3.5 h-3.5 text-[#2a5d34]" />
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
+        {/* Row 3: Product catalog select dropdown (1/3 width aligned with grid) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 w-full">
+          <div ref={catalogRef} className="relative">
+            <label className="block text-[13px] font-medium text-[#252925] mb-1">
+              Active product catalog
+            </label>
+            <button
+              type="button"
+              onClick={() => setOpenCatalogMenu(!openCatalogMenu)}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
+              <span className="text-[#656665] truncate">Select product by name or code</span>
+              <ChevronDown className="w-4 h-4 text-[#252925] shrink-0" />
+            </button>
+            {openCatalogMenu && (
+              <div className="absolute top-[68px] left-0 w-full sm:w-[420px] bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30 max-h-56 overflow-y-auto">
+                {products.map((p) => (
+                  <button
+                    key={p.sku}
+                    type="button"
+                    onClick={() => handleAddProduct(p.sku)}
+                    className="w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer text-[#252925]"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{p.name}</span>
+                      <span className="text-[11px] text-[#656665]">({p.category})</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold text-[#2a5d34]">${p.basePrice.toFixed(2)}</span>
+                      <Plus className="w-3.5 h-3.5 text-[#2a5d34]" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Notice line */}
@@ -419,35 +421,35 @@ export default function QuotationsPage() {
               </div>
             </div>
 
-            {/* SCM Alert Box */}
+            {/* Warehouse Alert Box */}
             {scmState === 'offline' ? (
-              <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-4 py-2.5 flex items-center justify-between text-[13px] text-[#252925]">
+              <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-4 py-2.5 flex items-center justify-between gap-2 text-[13px] text-[#252925]">
                 <div className="flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-[#735020] shrink-0" />
+                  <AlertTriangle className="w-4 h-4 text-[#252925] shrink-0" />
                   <span>
-                    SCM offline · Availability not checked · 30 Oct, 10:42
+                    Warehouse Unavailable · Availability not checked · 30 Oct, 10:42
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={handleRetryScm}
-                  className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] text-[12px] font-medium text-[#252925] cursor-pointer transition-colors"
+                  className="px-3.5 py-1 bg-[#f4f5f4] hover:bg-white border border-[#828c6f] rounded-[6px] text-[12px] font-medium text-[#252925] cursor-pointer transition-colors shrink-0"
                 >
-                  {isRetryingScm ? 'Checking…' : 'Retry'}
+                  {isRetryingScm ? 'Checking…' : 'Retry Warehouse'}
                 </button>
               </div>
             ) : (
-              <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[8px] px-4 py-2.5 flex items-center justify-between text-[13px] text-[#2a5d34]">
+              <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[8px] px-4 py-2.5 flex items-center justify-between gap-2 text-[13px] text-[#2a5d34]">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#2a5d34] shrink-0" />
                   <span>
-                    SCM Connected · Stock confirmed available (Denver WH) · 30 Oct, 10:45
+                    Warehouse Connected · Stock confirmed available (Denver WH) · 30 Oct, 10:45
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={handleRetryScm}
-                  className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#c4dcbe] rounded-[6px] text-[12px] font-medium text-[#2a5d34] cursor-pointer"
+                  className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#c4dcbe] rounded-[6px] text-[12px] font-medium text-[#2a5d34] cursor-pointer shrink-0"
                 >
                   {isRetryingScm ? 'Checking…' : 'Recheck'}
                 </button>
@@ -539,7 +541,7 @@ export default function QuotationsPage() {
               onClick={handleRetryScm}
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
             >
-              Check Stock
+              Check Warehouse Availability
             </button>
             <button
               type="button"
@@ -552,14 +554,6 @@ export default function QuotationsPage() {
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
             >
               Calculate Total
-            </button>
-            <button
-              type="button"
-              onClick={handleExportQuote}
-              className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer flex items-center gap-1"
-            >
-              <Download className="w-3.5 h-3.5 text-[#2a5d34]" />
-              <span>Export CSV</span>
             </button>
             <button
               type="button"

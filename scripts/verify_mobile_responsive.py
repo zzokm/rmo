@@ -134,10 +134,10 @@ async def run_tests():
                         shot = os.path.join(ARTIFACT_DIR, "mobile_leads_375.png")
                         await page.screenshot(path=shot)
 
-                        # Open New Lead Modal
-                        new_lead_btn = page.locator('button:has-text("+ New Lead"):visible')
-                        if await new_lead_btn.count() > 0:
-                            await new_lead_btn.first.click()
+                        # Open Assign / Reassign Modal
+                        assign_btn = page.locator('button:has-text("Assign / Reassign"):visible')
+                        if await assign_btn.count() > 0:
+                            await assign_btn.first.click()
                             await page.wait_for_timeout(400)
 
                             modal_metrics = await page.evaluate("""() => {
@@ -152,7 +152,7 @@ async def run_tests():
                                     fitsInViewport: rect.right <= window.innerWidth + 2 && rect.left >= -2
                                 };
                             }""")
-                            print(f"[{vp_name}] New Lead Modal Metrics: {modal_metrics}")
+                            print(f"[{vp_name}] Assign Modal Metrics: {modal_metrics}")
                             modal_shot = os.path.join(ARTIFACT_DIR, "mobile_leads_modal_375.png")
                             await page.screenshot(path=modal_shot)
 
@@ -180,9 +180,22 @@ async def run_tests():
                 await page.screenshot(path=os.path.join(ARTIFACT_DIR, "tablet_dashboard_768.png"))
 
             if vp_name == "desktop_1440":
-                await page.goto(f"{BASE_URL}/")
-                await page.wait_for_load_state("networkidle")
-                await page.screenshot(path=os.path.join(ARTIFACT_DIR, "desktop_dashboard_1440.png"))
+                for p_route, fname in [
+                    ("/login", "desktop_login_1440.png"),
+                    ("/", "desktop_dashboard_1440.png"),
+                    ("/leads", "desktop_leads_1440.png"),
+                    ("/opportunities", "desktop_opportunities_1440.png"),
+                    ("/quotations", "desktop_quotations_1440.png"),
+                    ("/negotiations", "desktop_negotiations_1440.png"),
+                    ("/budget", "desktop_budget_1440.png"),
+                    ("/sales-orders", "desktop_sales_orders_1440.png"),
+                    ("/price-lists", "desktop_price_lists_1440.png"),
+                    ("/reports", "desktop_reports_1440.png"),
+                ]:
+                    await page.goto(f"{BASE_URL}{p_route}")
+                    await page.wait_for_load_state("networkidle")
+                    await page.wait_for_timeout(350)
+                    await page.screenshot(path=os.path.join(ARTIFACT_DIR, fname), full_page=True)
 
             await context.close()
 

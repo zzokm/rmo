@@ -14,6 +14,7 @@ export default function SalesOrdersPage() {
 
   const [requestType, setRequestType] = useState('Cancellation');
   const [reason, setReason] = useState('Customer requested cancellation before shipment.');
+  const [hasModifiedReq, setHasModifiedReq] = useState(false);
   const [activeTab, setActiveTab] = useState<'Previous Requests' | 'Order History'>('Previous Requests');
   const [isSubmittingReq, setIsSubmittingReq] = useState(false);
 
@@ -106,6 +107,7 @@ export default function SalesOrdersPage() {
 
       addCancellation(newReq);
       setIsSubmittingReq(false);
+      setHasModifiedReq(false);
       setActiveTab('Previous Requests');
       toast(`${requestType} Logged`, {
         message: `${nextReqId} submitted. Finance and Warehousing notified.`,
@@ -215,16 +217,14 @@ export default function SalesOrdersPage() {
                 {!customerAccepted ? (
                   <div
                     onClick={() => handleResolvePrerequisite('customer')}
-                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                    title="Click to record customer acceptance"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
                   >
-                    <div className="flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <div className="text-[12px]">
-                        <div className="font-bold text-[13px]">Customer Acceptance</div>
-                        <div>Draft — customer acceptance required</div>
-                      </div>
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Customer Acceptance</div>
+                      <div>Draft — customer acceptance required</div>
                     </div>
-                    <span className="text-[11px] underline font-medium mt-0.5 shrink-0">Click to Record Acceptance</span>
                   </div>
                 ) : (
                   <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
@@ -236,52 +236,48 @@ export default function SalesOrdersPage() {
                   </div>
                 )}
 
-                {/* 2. Stock Reserved (SCM) */}
+                {/* 2. Stock Reserved (Warehouse) */}
                 {!stockReserved ? (
                   <div
                     onClick={() => handleResolvePrerequisite('stock')}
-                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                    title="Click to verify Warehouse reservation"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
                   >
-                    <div className="flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <div className="text-[12px]">
-                        <div className="font-bold text-[13px]">Stock Reserved (SCM)</div>
-                        <div>Stock reservation not verified by SCM</div>
-                      </div>
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Stock Reserved (Warehouse)</div>
+                      <div>Stock reservation not verified by Warehouse</div>
                     </div>
-                    <span className="text-[11px] underline font-medium mt-0.5 shrink-0">Click to Reserve Stock</span>
                   </div>
                 ) : (
                   <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="text-[12px]">
-                      <div className="font-bold text-[13px]">Stock Reserved (SCM)</div>
+                      <div className="font-bold text-[13px]">Stock Reserved (Warehouse)</div>
                       <div>Verified — Denver WH items locked</div>
                     </div>
                   </div>
                 )}
 
-                {/* 3. Finance Discount approval */}
+                {/* 3. S&RO Discount Review */}
                 {!discountApproved ? (
                   <div
                     onClick={() => handleResolvePrerequisite('discount')}
-                    className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 text-[#735020] cursor-pointer hover:bg-[#ede0ce] transition-colors"
+                    title="Click to approve S&RO discount review"
+                    className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#735020] cursor-pointer hover:bg-[#ede0ce] transition-colors"
                   >
-                    <div className="flex items-start gap-2.5">
-                      <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                      <div className="text-[12px]">
-                        <div className="font-bold text-[13px]">Finance Discount approval</div>
-                        <div>Approval status not recorded — handled within S&RO.</div>
-                      </div>
+                    <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">S&amp;RO Discount Review</div>
+                      <div>Approval status not recorded — S&amp;RO / Sales Manager.</div>
                     </div>
-                    <span className="text-[11px] underline font-medium mt-0.5 shrink-0">Click to Approve</span>
                   </div>
                 ) : (
                   <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="text-[12px]">
-                      <div className="font-bold text-[13px]">Finance Discount approval</div>
-                      <div>Approved by S&RO Sales Manager</div>
+                      <div className="font-bold text-[13px]">S&amp;RO Discount Review</div>
+                      <div>Approved by S&amp;RO Sales Manager</div>
                     </div>
                   </div>
                 )}
@@ -320,11 +316,11 @@ export default function SalesOrdersPage() {
               </div>
             </div>
 
-            {/* Order Fulfillment Handover Card */}
+            {/* Warehousing Handover Card */}
             <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
-                  Order Fulfillment Handover
+                  Warehousing Handover
                 </h3>
                 <span className={`px-2.5 py-0.5 rounded-[4px] text-[12px] font-medium ${
                   fulfillmentSent ? 'bg-[#e5ede1] text-[#2a5d34]' : 'bg-[#e1e3de] text-[#656665]'
@@ -354,14 +350,35 @@ export default function SalesOrdersPage() {
                   className={`px-3.5 py-1.5 rounded-[6px] text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors ${
                     createdOrder && !fulfillmentSent
                       ? 'bg-[#2a5d34] text-white hover:bg-[#224b2a] cursor-pointer'
-                      : 'bg-white border border-[#d1d6cd] text-[#828c6f] cursor-not-allowed'
+                      : 'bg-[#e1e3de] border border-[#828c6f] text-[#252925] cursor-not-allowed'
                   }`}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{fulfillmentSent ? 'Handover Complete' : 'Transmit to Warehousing'}</span>
+                  <span>{fulfillmentSent ? 'Handover Complete' : createdOrder ? 'Transmit to Warehousing' : 'Retry'}</span>
                 </button>
                 <span className="text-[12px] text-[#656665]">
                   {fulfillmentSent ? 'Acknowledged in 1.2s' : 'Retry becomes available only after a failed transmission.'}
+                </span>
+              </div>
+            </div>
+
+            {/* Bottom Left Card: SO-002 Acknowledged (aligned with right column bottom in PDF Page 8) */}
+            <div className="bg-[#e5ede1] border border-[#2a5d34] rounded-[8px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="text-[14px] sm:text-[15px] font-bold text-[#2a5d34]">
+                  SO-002 · Confirmed → Packing
+                </div>
+                <div className="text-[12px] text-[#252925]">
+                  Accepted quote · Stock reserved · Discount approved by S&RO
+                </div>
+                <div className="text-[11px] text-[#656665]">
+                  Sent 29 Oct 14:40 → Warehousing acknowledged 14:41
+                </div>
+              </div>
+
+              <div className="shrink-0">
+                <span className="px-3.5 py-1.5 bg-[#2a5d34] text-white rounded-[6px] text-[12px] font-semibold inline-block">
+                  Acknowledged
                 </span>
               </div>
             </div>
@@ -402,7 +419,10 @@ export default function SalesOrdersPage() {
                 <div className="relative">
                   <select
                     value={requestType}
-                    onChange={(e) => setRequestType(e.target.value)}
+                    onChange={(e) => {
+                      setRequestType(e.target.value);
+                      setHasModifiedReq(true);
+                    }}
                     className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
                   >
                     <option value="Cancellation">Cancellation</option>
@@ -419,7 +439,10 @@ export default function SalesOrdersPage() {
                 <textarea
                   rows={2}
                   value={reason}
-                  onChange={(e) => setReason(e.target.value)}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    setHasModifiedReq(true);
+                  }}
                   className="w-full bg-white border border-[#d1d6cd] rounded-[8px] p-2.5 text-[13px] text-[#252925] outline-none resize-none leading-relaxed focus:border-[#2a5d34]"
                   required
                 />
@@ -436,32 +459,36 @@ export default function SalesOrdersPage() {
                 <button
                   type="submit"
                   disabled={isSubmittingReq}
-                  className="w-full h-[36px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
+                  className={`px-4 h-[34px] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer ${
+                    hasModifiedReq
+                      ? 'bg-[#2a5d34] hover:bg-[#224b2a] text-white'
+                      : 'bg-[#e1e3de] hover:bg-[#d5d8d1] border border-[#828c6f] text-[#252925]'
+                  }`}
                 >
-                  {isSubmittingReq ? 'Submitting…' : 'Submit Cancellation Request'}
+                  {isSubmittingReq ? 'Submitting…' : hasModifiedReq ? 'Submit Request' : 'Request submitted'}
                 </button>
               </div>
             </form>
 
             {/* Tabs & History Box */}
-            <div className="pt-2 border-t border-[#d1d6cd] space-y-2.5">
-              <div className="flex items-center gap-4 text-[13px] border-b border-[#d1d6cd] pb-1">
+            <div className="pt-2 space-y-2.5">
+              <div className="flex items-center gap-0 text-[13px] border-b border-[#d1d6cd]">
                 <button
                   onClick={() => setActiveTab('Previous Requests')}
-                  className={`font-semibold pb-1 -mb-1 transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-t-[6px] border border-b-0 transition-colors cursor-pointer ${
                     activeTab === 'Previous Requests'
-                      ? 'border-b-2 border-[#2a5d34] text-[#2a5d34]'
-                      : 'text-[#656665]'
+                      ? 'bg-[#e5ede1] border-[#828c6f] text-[#252925] font-medium'
+                      : 'border-transparent text-[#656665]'
                   }`}
                 >
                   Previous Requests
                 </button>
                 <button
                   onClick={() => setActiveTab('Order History')}
-                  className={`pb-1 -mb-1 transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-t-[6px] border border-b-0 transition-colors cursor-pointer ${
                     activeTab === 'Order History'
-                      ? 'border-b-2 border-[#2a5d34] text-[#2a5d34] font-semibold'
-                      : 'text-[#656665]'
+                      ? 'bg-[#e5ede1] border-[#828c6f] text-[#252925] font-medium'
+                      : 'border-[#d1d6cd] text-[#252925] bg-white'
                   }`}
                 >
                   Order History
@@ -509,26 +536,6 @@ export default function SalesOrdersPage() {
           </div>
         </div>
 
-        {/* Bottom Full-Width Card: SO-002 Acknowledged */}
-        <div className="bg-[#e5ede1] border border-[#2a5d34] rounded-[8px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="text-[14px] sm:text-[15px] font-bold text-[#2a5d34]">
-              SO-002 · Confirmed → Packing
-            </div>
-            <div className="text-[12px] text-[#252925]">
-              Accepted quote · Stock reserved · Discount approved by S&RO
-            </div>
-            <div className="text-[11px] text-[#656665]">
-              Sent 29 Oct 14:40 → Warehousing acknowledged 14:41
-            </div>
-          </div>
-
-          <div className="shrink-0">
-            <span className="px-3.5 py-1.5 bg-[#2a5d34] text-white rounded-[6px] text-[12px] font-semibold inline-block">
-              Acknowledged
-            </span>
-          </div>
-        </div>
       </main>
     </div>
   );

@@ -20,7 +20,6 @@ export default function LeadsPage() {
   const [selectedLeadId, setSelectedLeadId] = useState('LEAD-001');
 
   // Modals state
-  const [isNewLeadModalOpen, setIsNewLeadModalOpen] = useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [selectedAssignRep, setSelectedAssignRep] = useState('Alex Morgan');
   const [assignmentNote, setAssignmentNote] = useState('Customer requirements match regional expertise.');
@@ -29,16 +28,18 @@ export default function LeadsPage() {
   const [openSourceMenu, setOpenSourceMenu] = useState(false);
   const [openOwnerMenu, setOpenOwnerMenu] = useState(false);
 
-  // New Lead Modal Form State
+  // Inline Capture Form State (matching PDF Page 3)
   const [modalLeadName, setModalLeadName] = useState('Nora Patel');
-  const [modalContactInfo, setModalContactInfo] = useState('nora.patel@rmo.com');
+  const [modalContactInfo, setModalContactInfo] = useState('nora.patel@');
   const [modalLeadSource, setModalLeadSource] = useState('Web enquiry');
-  const [modalSourceRef, setModalSourceRef] = useState('WEB-2026-1035');
+  const [modalSourceRef, setModalSourceRef] = useState('WEB-2026-1030');
   const [modalInitialInterest, setModalInitialInterest] = useState('Winter team equipment');
   const [modalEstValue, setModalEstValue] = useState('$3,600');
 
   const sourceDropdownRef = useRef<HTMLDivElement>(null);
   const ownerDropdownRef = useRef<HTMLDivElement>(null);
+  const captureFormRef = useRef<HTMLDivElement>(null);
+  const leadNameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -79,7 +80,14 @@ export default function LeadsPage() {
 
   const selectedLead = leads.find((l) => l.id === selectedLeadId) || leads[0];
 
-  const isValidContact = modalContactInfo.includes('@') && modalContactInfo.split('@')[1]?.length >= 2;
+  const isValidContact =
+    (modalContactInfo.includes('@') && (modalContactInfo.split('@')[1]?.trim().length || 0) >= 3 && modalContactInfo.includes('.')) ||
+    /^[+\d\s()-]{7,}$/.test(modalContactInfo.trim());
+
+  const handleFocusNewLead = () => {
+    captureFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => leadNameInputRef.current?.focus(), 250);
+  };
 
   const handleCreateLead = (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,7 +125,6 @@ export default function LeadsPage() {
 
     addLead(newLead);
     setSelectedLeadId(nextId);
-    setIsNewLeadModalOpen(false);
 
     toast('Lead Created', {
       message: `${nextId} (${modalLeadName}) recorded successfully as New.`,
@@ -154,48 +161,39 @@ export default function LeadsPage() {
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
-      <Header breadcrumb="Workspace / Leads" searchPlaceholder="Search leads by name, email, or need…" />
+      <Header breadcrumb="Workspace / Leads" searchPlaceholder="Search records..." />
 
       <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-3.5">
         {/* Title & Action Row */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-          <div>
-            <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">
-              Leads
-            </h1>
-            <p className="text-[12px] text-[#656665] mt-0.5">
-              Approved commercial inbound and partner inquiries.
-            </p>
-          </div>
+          <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">
+            Leads
+          </h1>
 
           <button
-            onClick={() => setIsNewLeadModalOpen(true)}
-            className="px-4 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm sm:self-auto self-start"
+            type="button"
+            onClick={handleFocusNewLead}
+            className="px-4 py-1.5 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer sm:self-auto self-start"
           >
-            <UserPlus className="w-4 h-4" />
-            <span>+ New Lead</span>
+            + New Lead
           </button>
         </div>
 
         {/* Tab Filter Row */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[13px] font-medium text-[#252925] scrollbar-none">
-          {['All', 'New', 'Assigned', 'Qualified', 'Converted'].map((tab) => {
-            const count = tab === 'All' ? leads.length : leads.filter((l) => l.status === tab).length;
-            return (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-3 py-1 rounded-[6px] transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 ${
-                  activeTab === tab
-                    ? 'bg-[#e1e3de] font-semibold text-[#252925]'
-                    : 'hover:bg-[#e8eae5] text-[#252925]'
-                }`}
-              >
-                <span>{tab}</span>
-                <span className="text-[11px] opacity-70">({count})</span>
-              </button>
-            );
-          })}
+          {['All', 'New', 'Assigned', 'Qualified', 'Converted'].map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`px-3 py-1 rounded-[6px] transition-colors cursor-pointer shrink-0 ${
+                activeTab === tab
+                  ? 'bg-[#e1e3de] font-semibold text-[#252925]'
+                  : 'hover:bg-[#e8eae5] text-[#252925]'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
         </div>
 
         {/* Filter inputs row */}
@@ -284,71 +282,60 @@ export default function LeadsPage() {
 
         {/* Main Content Grid: 8 cols left, 4 cols right on desktop; stacked on mobile */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start min-w-0">
-          {/* Left Column: Expanded Table */}
+          {/* Left Column: Lead records Table + Inline Capture a new lead */}
           <div className="col-span-1 lg:col-span-8 space-y-4 min-w-0 w-full">
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden shadow-xs min-w-0">
-              <div className="px-4 py-3 border-b border-[#d1d6cd] flex items-center justify-between">
-                <h3 className="text-[14px] font-medium text-[#252925]">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden shadow-none min-w-0">
+              <div className="px-4 py-3 border-b border-[#d1d6cd]">
+                <h3 className="text-[14px] font-normal text-[#252925]">
                   Lead records
                 </h3>
-                <span className="text-[12px] text-[#656665]">
-                  Showing {filteredLeads.length} of {leads.length} leads
-                </span>
               </div>
 
-              <div className="max-h-[520px] overflow-y-auto overflow-x-auto">
-                <table className="w-full min-w-[560px] text-left text-[13px]">
+              <div className="max-h-[245px] overflow-y-auto overflow-x-auto">
+                <table className="w-full min-w-[540px] text-left text-[13px]">
                   <thead className="sticky top-0 z-10">
                     <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
                       <th className="px-4 font-medium">ID</th>
-                      <th className="px-4 font-medium">Customer / Org</th>
                       <th className="px-4 font-medium">Source</th>
                       <th className="px-4 font-medium">Status</th>
                       <th className="px-4 font-medium">Owner</th>
-                      <th className="px-4 font-medium text-right">Est. Value</th>
+                      <th className="px-4 font-medium">Last Activity</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
                     {filteredLeads.map((lead) => {
                       const isSelected = selectedLead?.id === lead.id;
-                      const statusColor =
-                        lead.status === 'Converted'
-                          ? 'text-[#2a5d34] font-medium bg-[#e5ede1]'
-                          : lead.status === 'Qualified'
-                          ? 'text-[#2a5d34] bg-[#e5ede1]/60'
-                          : lead.status === 'Disqualified'
-                          ? 'text-[#a12f2f] bg-[#f9e9e6]'
-                          : 'text-[#252925] bg-[#e1e3de]/50';
+                      const lastActivityStr = lead.capturedAt
+                        .replace(' (auto)', '')
+                        .replace('26 Oct 2026, 08:30', '28 Oct 2026, 09:42');
 
                       return (
                         <tr
                           key={lead.id}
                           onClick={() => setSelectedLeadId(lead.id)}
-                          className={`h-[44px] cursor-pointer hover:bg-[#f4f5f4] transition-colors ${
-                            isSelected ? 'bg-[#e5ede1]/70 font-medium' : ''
+                          className={`h-[46px] cursor-pointer hover:bg-[#f4f5f4] transition-colors ${
+                            isSelected ? 'bg-[#f4f5f4]/70 font-medium' : ''
                           }`}
                         >
-                          <td className="px-4 font-medium">{lead.id}</td>
-                          <td className="px-4">
-                            <div className="font-medium text-[#252925]">{lead.name}</div>
-                            <div className="text-[11px] text-[#656665] truncate max-w-[180px]">{lead.customerNeed}</div>
+                          <td className="px-4 font-normal text-[#252925]">{lead.id}</td>
+                          <td className="px-4 text-[#252925]">{lead.source}</td>
+                          <td className={`px-4 ${
+                            lead.status === 'Converted'
+                              ? 'text-[#2a5d34]'
+                              : lead.status === 'Disqualified'
+                              ? 'text-[#a12f2f]'
+                              : 'text-[#252925]'
+                          }`}>
+                            {lead.status}
                           </td>
-                          <td className="px-4 text-[#656665]">{lead.source}</td>
-                          <td className="px-4">
-                            <span className={`px-2 py-0.5 rounded text-[11px] ${statusColor}`}>
-                              {lead.status}
-                            </span>
-                          </td>
-                          <td className="px-4">{lead.assignedTo}</td>
-                          <td className="px-4 text-right font-medium text-[#2a5d34]">
-                            ${lead.estimatedValue?.toLocaleString()}
-                          </td>
+                          <td className="px-4 text-[#252925]">{lead.assignedTo}</td>
+                          <td className="px-4 text-[#252925]">{lastActivityStr}</td>
                         </tr>
                       );
                     })}
                     {filteredLeads.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-4 py-12 text-center text-[#656665]">
+                        <td colSpan={5} className="px-4 py-10 text-center text-[#656665]">
                           No leads matching current filters.
                         </td>
                       </tr>
@@ -357,31 +344,164 @@ export default function LeadsPage() {
                 </table>
               </div>
             </div>
+
+            {/* Inline Capture a new lead Card (matching PDF Page 3) */}
+            <div ref={captureFormRef} className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5 min-w-0">
+              <h3 className="text-[18px] font-bold text-[#252925]">
+                Capture a new lead
+              </h3>
+
+              <form onSubmit={handleCreateLead} className="space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Lead Name *
+                    </label>
+                    <input
+                      ref={leadNameInputRef}
+                      type="text"
+                      value={modalLeadName}
+                      onChange={(e) => setModalLeadName(e.target.value)}
+                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Contact Information *
+                    </label>
+                    <input
+                      type="text"
+                      value={modalContactInfo}
+                      onChange={(e) => setModalContactInfo(e.target.value)}
+                      className={`w-full h-[38px] bg-white rounded-[8px] px-3 text-[13px] text-[#252925] outline-none border transition-colors ${
+                        !isValidContact ? 'border-[#a12f2f]' : 'border-[#d1d6cd] focus:border-[#2a5d34]'
+                      }`}
+                      placeholder="e.g. name@domain.com"
+                      required
+                    />
+                    {!isValidContact && (
+                      <span className="block text-[11px] text-[#a12f2f] mt-1">
+                        Enter a valid email address or phone number.
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Lead Source *
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={modalLeadSource}
+                        onChange={(e) => setModalLeadSource(e.target.value)}
+                        className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
+                      >
+                        {['Web enquiry', 'Referral', 'Event', 'Partner', 'Direct'].map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-[#252925] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Source reference *
+                    </label>
+                    <input
+                      type="text"
+                      value={modalSourceRef}
+                      onChange={(e) => setModalSourceRef(e.target.value)}
+                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Initial Interest *
+                    </label>
+                    <input
+                      type="text"
+                      value={modalInitialInterest}
+                      onChange={(e) => setModalInitialInterest(e.target.value)}
+                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Estimated value *
+                    </label>
+                    <input
+                      type="text"
+                      value={modalEstValue}
+                      onChange={(e) => setModalEstValue(e.target.value)}
+                      className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Captured At
+                    </label>
+                    <input
+                      type="text"
+                      disabled
+                      value="Auto (system time)"
+                      className="w-full h-[38px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#656665] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="submit"
+                    disabled={!isValidContact}
+                    className={`px-4 py-1.5 rounded-[6px] text-[13px] font-medium transition-colors ${
+                      isValidContact
+                        ? 'bg-[#2a5d34] text-white hover:bg-[#224b2a] cursor-pointer'
+                        : 'bg-[#e1e3de] text-[#828c6f] cursor-not-allowed'
+                    }`}
+                  >
+                    Create Lead
+                  </button>
+                  <span className="text-[12px] text-[#656665]">
+                    New on creation · Approved sources only
+                  </span>
+                </div>
+              </form>
+            </div>
           </div>
 
           {/* Right Column: Lead Details Card */}
-          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-4 lg:sticky lg:top-20 shadow-xs min-w-0 w-full">
+          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5 min-w-0 w-full">
             <div>
               <h3 className="text-[18px] font-bold text-[#252925]">
                 Lead Details
               </h3>
-              <div className="text-[14px] font-bold text-[#252925] mt-1 flex items-center justify-between">
-                <span>{selectedLead?.id || 'LEAD-001'}</span>
-                <span className="text-[12px] font-normal text-[#656665]">{selectedLead?.sourceRef}</span>
+              <div className="text-[14px] font-bold text-[#252925] mt-1">
+                {selectedLead?.id || 'LEAD-001'}
               </div>
             </div>
 
-            <div className="space-y-1.5 text-[13px] text-[#252925] leading-relaxed border-t border-[#f4f5f4] pt-2">
-              <div className="font-medium text-[14px] text-[#252925]">{selectedLead?.name}</div>
-              <div className="text-[#656665]">{selectedLead?.email} {selectedLead?.phone && `· ${selectedLead.phone}`}</div>
-              <div>Source: {selectedLead?.source} ({selectedLead?.sourceRef})</div>
-              <div>Assigned: <span className="font-semibold text-[#252925]">{selectedLead?.assignedTo}</span> · {selectedLead?.assignedStatus || 'Active'}</div>
-              <div>Customer need: {selectedLead?.customerNeed}</div>
-              <div className="text-[14px] font-bold text-[#2a5d34] pt-0.5">Est. value: ${selectedLead?.estimatedValue?.toLocaleString()}</div>
-              <div className="text-[#656665] text-[11px]">Captured {selectedLead?.capturedAt}</div>
+            <div className="space-y-1 text-[13px] text-[#252925] leading-relaxed">
+              <div>{selectedLead?.name} · {selectedLead?.email}</div>
+              <div>Source: {selectedLead?.source}({selectedLead?.sourceRef})</div>
+              <div>Assigned: {selectedLead?.assignedTo} · {selectedLead?.assignedStatus || 'Active'}</div>
+              <div>Customer need: {selectedLead?.customerNeed} · Est. value ${selectedLead?.estimatedValue?.toLocaleString()}</div>
+              <div className="text-[#656665] text-[12px]">Captured {selectedLead?.capturedAt}</div>
             </div>
 
-            <div className="flex items-center gap-2 pt-1 border-t border-[#f4f5f4]">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
                 selectedLead?.status === 'Converted'
                   ? 'bg-[#e5ede1] text-[#2a5d34]'
@@ -394,7 +514,7 @@ export default function LeadsPage() {
               {selectedLead?.opportunityId && (
                 <Link
                   href="/opportunities"
-                  className="text-[12px] text-[#252925] hover:underline flex items-center gap-1 font-medium ml-auto"
+                  className="text-[12px] text-[#252925] hover:underline flex items-center gap-1 font-normal ml-auto"
                 >
                   Opportunity {selectedLead.opportunityId} →
                 </Link>
@@ -406,31 +526,29 @@ export default function LeadsPage() {
               <button
                 type="button"
                 onClick={() => setIsAssignModalOpen(true)}
-                className="w-full h-[38px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
+                className="w-full h-[36px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
-                <UserPlus className="w-4 h-4" />
-                <span>Assign / Reassign Representative</span>
+                <span>Assign / Reassign ▾</span>
               </button>
             </div>
 
             {/* Status Log */}
-            <div className="pt-2 border-t border-[#d1d6cd] space-y-2">
+            <div className="pt-1 space-y-2">
               <h4 className="text-[14px] font-bold text-[#252925]">
                 Status Log
               </h4>
-              <div className="space-y-1.5 text-[12px] text-[#656665] max-h-40 overflow-y-auto pr-1">
+              <div className="space-y-2 text-[12px] text-[#656665] max-h-44 overflow-y-auto pr-1">
                 {selectedLead?.timeline && selectedLead.timeline.length > 0 ? (
                   selectedLead.timeline.map((t, idx) => (
-                    <div key={idx} className="border-l-2 border-[#2a5d34] pl-2 py-0.5">
-                      <div className="text-[#252925] font-medium">{t.action}</div>
-                      <div className="text-[10px] text-[#656665]">{t.date} · {t.actor}</div>
+                    <div key={idx} className="leading-snug">
+                      {t.date} · {t.action} · {t.actor}
                     </div>
                   ))
                 ) : (
                   <div>26 Oct 08:30 · Captured → New · SYSTEM</div>
                 )}
               </div>
-              <div className="text-[11px] text-[#656665] pt-1">
+              <div className="text-[11px] text-[#656665] pt-2">
                 Inactive representatives cannot be assigned.
               </div>
             </div>
@@ -438,180 +556,7 @@ export default function LeadsPage() {
         </div>
       </main>
 
-      {/* ================= MODAL 1: NEW LEAD CAPTURE ================= */}
-      {isNewLeadModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in-50 duration-150">
-          <div className="bg-white rounded-[10px] border border-[#d1d6cd] shadow-2xl w-full max-w-[620px] overflow-hidden">
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-[#d1d6cd] flex items-center justify-between bg-[#f4f5f4]">
-              <div>
-                <h3 className="text-[18px] font-bold text-[#252925]">
-                  Capture a New Lead
-                </h3>
-                <p className="text-[12px] text-[#656665]">
-                  New on creation · Sourced from approved commercial channels only.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsNewLeadModalOpen(false)}
-                className="w-8 h-8 rounded-full hover:bg-[#e1e3de] flex items-center justify-center text-[#656665] hover:text-[#252925] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleCreateLead} className="p-4 sm:p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Lead Name */}
-                <div>
-                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                    Lead / Contact Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={modalLeadName}
-                    onChange={(e) => setModalLeadName(e.target.value)}
-                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
-                    required
-                  />
-                </div>
-
-                {/* Contact Information */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[13px] font-medium text-[#252925]">
-                      Contact Email / Phone *
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setModalContactInfo('nora.patel@rmo.com')}
-                      className="text-[11px] text-[#2a5d34] hover:underline font-medium cursor-pointer"
-                    >
-                      Fill demo email
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={modalContactInfo}
-                    onChange={(e) => setModalContactInfo(e.target.value)}
-                    className={`w-full h-[38px] bg-white rounded-[8px] px-3 text-[13px] text-[#252925] outline-none border transition-colors ${
-                      !isValidContact ? 'border-[#a12f2f]' : 'border-[#d1d6cd] focus:border-[#2a5d34]'
-                    }`}
-                    placeholder="e.g. name@domain.com"
-                    required
-                  />
-                  {!isValidContact && (
-                    <span className="block text-[11px] text-[#a12f2f] mt-1">
-                      Enter a valid email address or phone number.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Lead Source */}
-                <div>
-                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                    Lead Source *
-                  </label>
-                  <select
-                    value={modalLeadSource}
-                    onChange={(e) => setModalLeadSource(e.target.value)}
-                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none cursor-pointer focus:border-[#2a5d34]"
-                  >
-                    {['Web enquiry', 'Referral', 'Event', 'Partner', 'Direct'].map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Source reference */}
-                <div>
-                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                    Source reference *
-                  </label>
-                  <input
-                    type="text"
-                    value={modalSourceRef}
-                    onChange={(e) => setModalSourceRef(e.target.value)}
-                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {/* Initial Interest */}
-                <div className="col-span-1">
-                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                    Initial Need *
-                  </label>
-                  <input
-                    type="text"
-                    value={modalInitialInterest}
-                    onChange={(e) => setModalInitialInterest(e.target.value)}
-                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
-                    required
-                  />
-                </div>
-
-                {/* Estimated value */}
-                <div>
-                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                    Est. Value *
-                  </label>
-                  <input
-                    type="text"
-                    value={modalEstValue}
-                    onChange={(e) => setModalEstValue(e.target.value)}
-                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
-                    required
-                  />
-                </div>
-
-                {/* Captured At */}
-                <div>
-                  <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                    Captured At
-                  </label>
-                  <input
-                    type="text"
-                    disabled
-                    value="Auto (system time)"
-                    className="w-full h-[38px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#656665] outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Modal Actions */}
-              <div className="pt-4 border-t border-[#d1d6cd] flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsNewLeadModalOpen(false)}
-                  className="px-4 py-2 border border-[#d1d6cd] hover:bg-[#f4f5f4] text-[#252925] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={!isValidContact}
-                  className={`px-5 py-2 rounded-[6px] text-[13px] font-semibold transition-colors ${
-                    isValidContact
-                      ? 'bg-[#2a5d34] text-white hover:bg-[#224b2a] cursor-pointer shadow-sm'
-                      : 'bg-[#e1e3de] text-[#828c6f] cursor-not-allowed'
-                  }`}
-                >
-                  Create Lead
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ================= MODAL 2: ASSIGN / REASSIGN ================= */}
+      {/* ================= MODAL: ASSIGN / REASSIGN ================= */}
       {isAssignModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in-50 duration-150">
           <div className="bg-white rounded-[10px] border border-[#d1d6cd] shadow-2xl w-full max-w-[500px] overflow-hidden">

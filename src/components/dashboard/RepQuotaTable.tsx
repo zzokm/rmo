@@ -88,9 +88,7 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
                   >
                     <td className="px-4 font-normal">{r.name}</td>
                     <td className="px-4 font-normal">{r.quota}</td>
-                    <td className={`px-4 ${r.name === 'Alex Morgan' ? 'font-bold' : 'font-normal'}`}>
-                      {r.revenue}
-                    </td>
+                    <td className="px-4 font-normal">{r.revenue}</td>
                     <td className="px-4 font-normal">{r.attainment}</td>
                   </tr>
                 );
@@ -117,10 +115,9 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
         <div>
           <button
             onClick={handleExport}
-            className="px-4 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer flex items-center gap-1.5"
+            className="px-4 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#252925]" />
-            <span>Export for SCM</span>
+            Export for SCM
           </button>
         </div>
       </div>

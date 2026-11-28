@@ -23,11 +23,13 @@ export function Header({
   const { toggleMobileNav } = useMobileNav();
 
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchVal, setSearchVal] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
 
   const [notifications, setNotifications] = useState([
     {
@@ -60,6 +62,9 @@ export function Header({
       }
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setShowNotifications(false);
+      }
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setShowProfileMenu(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -161,10 +166,10 @@ export function Header({
         >
           <Menu className="w-5 h-5 text-[#252925]" />
         </button>
-        <span className="text-[#656665] font-normal hidden xs:inline">{breadcrumb.split('/')[0]}</span>
+        <span className="text-[#656665] font-normal hidden sm:inline shrink-0">{breadcrumb.split('/')[0].trim()}</span>
         {breadcrumb.includes('/') && (
           <>
-            <span className="text-[#828c6f] hidden xs:inline">/</span>
+            <span className="text-[#828c6f] hidden sm:inline">/</span>
             <span className="text-[#252925] font-semibold truncate">
               {breadcrumb.substring(breadcrumb.indexOf('/') + 1).trim()}
             </span>
@@ -175,7 +180,7 @@ export function Header({
       {/* Center / Right controls */}
       <div className="flex items-center gap-2 sm:gap-4 shrink-0">
         {/* Universal Search Field */}
-        <div ref={searchContainerRef} className="relative w-36 xs:w-44 sm:w-64 md:w-80 lg:w-96">
+        <div ref={searchContainerRef} className="relative w-36 sm:w-64 md:w-80 lg:w-96">
           <Search className="w-4 h-4 text-[#828c6f] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -385,13 +390,16 @@ export function Header({
         {/* Notification Bell */}
         <div ref={notifRef} className="relative">
           <button
-            onClick={() => setShowNotifications(!showNotifications)}
-            className="w-9 h-9 rounded-lg border border-[#e1e3de] flex items-center justify-center text-[#252925] hover:bg-[#f4f5f4] transition-colors relative cursor-pointer"
+            onClick={() => {
+              setShowNotifications(!showNotifications);
+              setShowProfileMenu(false);
+            }}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#252925] hover:bg-[#f4f5f4] transition-colors relative cursor-pointer"
             title="Notifications"
           >
-            <Bell className="w-4 h-4" />
+            <Bell className="w-[18px] h-[18px]" strokeWidth={1.8} />
             {notifications.some((n) => n.unread) && (
-              <span className="absolute top-2 right-2 w-2 h-2 bg-[#a12f2f] rounded-full" />
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-[#a12f2f] rounded-full" />
             )}
           </button>
 
@@ -427,15 +435,42 @@ export function Header({
           )}
         </div>
 
-        {/* User Badge / Profile */}
-        <div className="flex items-center gap-3 pl-2 border-l border-[#e1e3de]">
-          <div className="w-8 h-8 rounded-full bg-[#e5ede1] text-[#2a5d34] flex items-center justify-center text-xs font-bold border border-[#c4dcbe]">
-            {auth?.name ? auth.name.split(' ').map((n: string) => n[0]).join('') : 'SA'}
-          </div>
-          <div className="hidden sm:block text-left text-xs leading-tight">
-            <div className="font-semibold text-[#252925]">{auth?.name || 'Sarah Ahmed'}</div>
-            <div className="text-[11px] text-[#828c6f]">{auth?.role || 'Sales Representative'} · {auth?.branch || 'Denver'}</div>
-          </div>
+        {/* User Icon + Profile Popover */}
+        <div ref={profileRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setShowProfileMenu(!showProfileMenu);
+              setShowNotifications(false);
+            }}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
+            title={auth?.email || 'Account'}
+            aria-label="User Profile"
+          >
+            <User className="w-[18px] h-[18px]" strokeWidth={1.8} />
+          </button>
+
+          {showProfileMenu && (
+            <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-[#e1e3de] py-2 z-50 animate-in fade-in-50 duration-150">
+              <div className="px-4 py-2.5 border-b border-[#e1e3de]">
+                <div className="text-sm font-semibold text-[#252925] truncate">{auth?.name || 'Sarah Ahmed'}</div>
+                <div className="text-xs text-[#656665] truncate">{auth?.email || 's.ahmed@rmo.com'}</div>
+                <div className="text-[11px] text-[#2a5d34] font-medium mt-1">
+                  {auth?.role || 'Sales Representative'} · {auth?.branch || 'Denver'}
+                </div>
+              </div>
+              <div className="px-2 pt-1.5">
+                <Link
+                  href="/login"
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center justify-between px-3 py-2 text-xs font-medium text-[#252925] hover:bg-[#f4f5f4] rounded-lg transition-colors"
+                >
+                  <span>Switch User / Sign Out</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#656665]" />
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>

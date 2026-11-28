@@ -43,10 +43,10 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen w-full bg-[#f4f5f4] flex flex-col items-center justify-center p-3 sm:p-6 select-none font-sans overflow-x-hidden">
-      {/* Responsive Canvas Box */}
-      <div className="w-full max-w-[400px] lg:max-w-none lg:w-[1100px] lg:h-[620px] flex flex-col items-center lg:block lg:relative bg-[#f4f5f4] border border-[#828c6f]/60 lg:border-[#828c6f] rounded-[16px] lg:rounded-[8px] p-6 sm:p-8 lg:p-0 overflow-hidden shadow-sm shrink-0">
+      {/* Responsive Centered Wrapper */}
+      <div className="w-full max-w-[400px] lg:max-w-[1100px] flex flex-col items-center justify-center p-2 sm:p-4">
         {/* RMO Logo */}
-        <div className="w-[260px] sm:w-[320px] lg:w-[340px] h-[75px] sm:h-[90px] lg:h-[101px] flex items-center justify-center pointer-events-none mb-6 lg:mb-0 lg:absolute lg:left-[380px] lg:top-[57px]">
+        <div className="w-[260px] sm:w-[320px] lg:w-[340px] h-[75px] sm:h-[90px] lg:h-[101px] flex items-center justify-center pointer-events-none mb-5">
           <Image
             src="/rmo-logo-dark.png"
             alt="Ridgeline Mountain Outfitters"
@@ -58,7 +58,7 @@ export default function LoginPage() {
         </div>
 
         {/* Main Login Card */}
-        <div className="w-full max-w-[384px] lg:w-[384px] lg:h-[420px] bg-[#e1e3de] rounded-[20px] border border-[#2a5d34] p-5 sm:p-7 lg:p-0 shadow-none lg:absolute lg:left-[358px] lg:top-[157px]">
+        <div className="w-full max-w-[384px] lg:w-[384px] lg:h-[420px] bg-[#e1e3de] rounded-[20px] border border-[#2a5d34] p-6 sm:p-8 lg:p-0 shadow-md">
           <form onSubmit={handleLogin} className="w-full lg:h-full flex flex-col lg:block lg:relative">
             {/* Sign In Heading */}
             <h1 className="text-[28px] sm:text-[32px] font-bold text-[#2a5d34] text-center tracking-normal leading-none mb-5 lg:mb-0 lg:absolute lg:top-[48px] lg:left-0 lg:right-0 font-['Source_Sans_3',sans-serif]">

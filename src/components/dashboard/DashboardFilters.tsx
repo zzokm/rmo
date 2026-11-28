@@ -72,7 +72,6 @@ export function DashboardFilters({
             className="h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
           >
             <span className="truncate">{dateRange}</span>
-            <Calendar className="w-4 h-4 text-[#252925] shrink-0 ml-1 opacity-70" />
           </button>
           {openDropdown === 'date' && (
             <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30 animate-in fade-in-50 duration-100">

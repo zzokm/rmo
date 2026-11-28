@@ -266,7 +266,7 @@ export default function NegotiationsPage() {
                 <button
                   type="button"
                   onClick={() => router.push('/quotations')}
-                  className="px-4 h-[36px] bg-white border border-[#252925] hover:bg-[#f4f5f4] text-[#252925] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
+                  className="px-4 h-[36px] bg-white border border-[#d1d6cd] hover:bg-[#f4f5f4] text-[#252925] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>

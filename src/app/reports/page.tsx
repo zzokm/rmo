@@ -267,17 +267,48 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        {/* Card 1: Report Summary */}
+        {/* Card 1: Report Summary + Daily Sales Summary Report Header Strip */}
         <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#d1d6cd] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-            <span className="text-[14px] text-[#252925]">
-              Report Summary · Oct 1–31, 2026
-            </span>
-            {(branch !== 'All branches / regions' || rep !== 'All Representatives') && (
-              <span className="text-[11px] text-[#2a5d34] font-medium bg-[#e5ede1] px-2 py-0.5 rounded self-start sm:self-auto">
-                Filtered: {rep !== 'All Representatives' ? rep : branch}
+          <div className="px-4 py-3 border-b border-[#d1d6cd] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="text-[14px] text-[#252925]">
+                Report Summary · Oct 1–31, 2026
               </span>
-            )}
+              {(branch !== 'All branches / regions' || rep !== 'All Representatives') && (
+                <span className="text-[11px] text-[#2a5d34] font-medium bg-[#e5ede1] px-2 py-0.5 rounded">
+                  Filtered: {rep !== 'All Representatives' ? rep : branch}
+                </span>
+              )}
+            </div>
+
+            {/* Inline Daily Sales Summary Strip (moved from Budget to Reports in latest Figma) */}
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-[12px]">
+              <span className="text-[#252925] font-normal">Daily Sales Summary Report</span>
+              <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[11px]">
+                Submitted
+              </span>
+              <div className="flex items-center gap-3 sm:gap-4 text-[#252925]">
+                <div className="leading-tight">
+                  <div className="text-[10px] text-[#656665]">Closed Deals</div>
+                  <div className="font-bold text-[12px]">24</div>
+                </div>
+                <div className="leading-tight">
+                  <div className="text-[10px] text-[#656665]">Won/Lost</div>
+                  <div className="font-bold text-[12px]">6/18</div>
+                </div>
+                <div className="leading-tight">
+                  <div className="text-[10px] text-[#656665]">Revenue Earned</div>
+                  <div className="font-bold text-[12px]">$45,000</div>
+                </div>
+                <div className="leading-tight">
+                  <div className="text-[10px] text-[#656665]">Unrealized Revenue</div>
+                  <div className="font-bold text-[12px]">$12,000</div>
+                </div>
+              </div>
+              <span className="text-[11px] text-[#656665]">
+                Report Date: November 05, 2026
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto w-full">
@@ -293,11 +324,11 @@ export default function ReportsPage() {
                 {summaryRows.map((row, idx) => (
                   <tr
                     key={row.report}
-                    className={`h-[42px] ${idx % 2 === 1 ? 'bg-[#e1e3de]/40' : 'bg-white'}`}
+                    className={`h-[42px] ${idx % 2 === 1 ? 'bg-[#e1e3de]/60' : 'bg-white'}`}
                   >
-                    <td className="px-4 font-medium">{row.report}</td>
-                    <td className="px-4 text-[#656665]">{row.breakdown}</td>
-                    <td className="px-4 text-right font-medium">{row.result}</td>
+                    <td className="px-4 font-normal">{row.report}</td>
+                    <td className="px-4 text-[#252925]">{row.breakdown}</td>
+                    <td className="px-4 text-right font-normal">{row.result}</td>
                   </tr>
                 ))}
               </tbody>
@@ -360,22 +391,22 @@ export default function ReportsPage() {
                 </thead>
                 <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
                   <tr className="h-[44px]">
-                    <td className="px-4 font-medium">OPP-001</td>
+                    <td className="px-4 font-normal">OPP-001</td>
                     <td className="px-4 text-right">$2,400</td>
                     <td className="px-4 text-right">75%</td>
-                    <td className="px-4 text-right font-medium">$1,800</td>
+                    <td className="px-4 text-right font-normal">$1,800</td>
                   </tr>
-                  <tr className="h-[44px]">
-                    <td className="px-4 font-medium">OPP-003</td>
+                  <tr className="h-[44px] bg-[#e1e3de]/60">
+                    <td className="px-4 font-normal">OPP-003</td>
                     <td className="px-4 text-right">$3,120</td>
                     <td className="px-4 text-right">50%</td>
-                    <td className="px-4 text-right font-medium">$1,560</td>
+                    <td className="px-4 text-right font-normal">$1,560</td>
                   </tr>
                   <tr className="h-[44px]">
-                    <td className="px-4 font-medium">OPP-004</td>
+                    <td className="px-4 font-normal">OPP-004</td>
                     <td className="px-4 text-right">$5,900</td>
                     <td className="px-4 text-right">30%</td>
-                    <td className="px-4 text-right font-medium">$1,770</td>
+                    <td className="px-4 text-right font-normal">$1,770</td>
                   </tr>
                   <tr className="h-[44px] bg-[#e5ede1]">
                     <td className="px-4 font-bold text-[#252925]">Total selected pipeline</td>

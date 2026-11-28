@@ -106,21 +106,41 @@ export default function OpportunitiesPage() {
     );
   });
 
+  const formatOppDate = (d: string) => {
+    const map: Record<string, string> = {
+      '2026-11-18': 'Nov 18, 2026',
+      '2026-11-24': 'Nov 24, 2026',
+      '2026-12-02': 'Dec 02, 2026',
+      '2026-11-12': 'Nov 12, 2026',
+      '2026-10-24': 'Oct 24, 2026',
+      '2026-10-25': 'Oct 25, 2026',
+      '2026-11-20': 'Nov 20, 2026',
+      '2026-11-30': 'Nov 30, 2026',
+      '2026-12-10': 'Dec 10, 2026',
+      '2026-12-22': 'Dec 22, 2026',
+      '2026-11-25': 'Nov 25, 2026',
+      '2026-10-28': 'Oct 28, 2026',
+    };
+    return map[d] || d;
+  };
+
+  const getRepId = (repName: string) => {
+    if (repName === 'Alex Morgan') return 'REP-001';
+    if (repName === 'Jordan Lee') return 'REP-002';
+    if (repName === 'Sam Reyes') return 'REP-003';
+    return 'REP-001';
+  };
+
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
-      <Header breadcrumb="Workspace / Opportunities" searchPlaceholder="Search opportunities by ID, customer or value…" />
+      <Header breadcrumb="Workspace / Opportunities" searchPlaceholder="Search records..." />
 
       <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
         {/* Title & View Toggle */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-          <div>
-            <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">
-              Opportunities
-            </h1>
-            <p className="text-[12px] text-[#656665] mt-0.5">
-              Drag cards freely between stages or use quick-transition controls.
-            </p>
-          </div>
+          <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">
+            Opportunities
+          </h1>
 
           <div className="flex items-center bg-[#f4f5f4] rounded-[6px] p-0.5 border border-[#d1d6cd] self-start sm:self-auto">
             <button
@@ -163,12 +183,12 @@ export default function OpportunitiesPage() {
                   >
                   {/* Column Header */}
                   <div
-                    className={`h-[36px] px-3 flex items-center justify-between text-[13px] font-medium text-white select-none ${
-                      isPrimary ? 'bg-[#2a5d34]' : 'bg-[#828c6f]'
+                    className={`h-[36px] px-3 flex items-center justify-between text-[13px] font-medium select-none ${
+                      isPrimary ? 'bg-[#2a5d34] text-white' : 'bg-[#828c6f] text-[#252925]'
                     }`}
                   >
                     <span>{stage}</span>
-                    <span className="text-[12px] opacity-90 font-bold bg-black/20 px-1.5 py-0.5 rounded">
+                    <span className="text-[12px] font-medium">
                       {oppsInStage.length}
                     </span>
                   </div>
@@ -178,15 +198,12 @@ export default function OpportunitiesPage() {
                     {oppsInStage.map((opp) => {
                       const isSelected = opp.id === selectedOppId;
                       const isHighlightGold = opp.id === 'OPP-001' || (isSelected && stage === 'Negotiation');
-
-                      const currentIdx = stageOrder.indexOf(opp.stage);
-                      const prevStage = currentIdx > 0 ? stageOrder[currentIdx - 1] : null;
-                      const nextStage = currentIdx < stageOrder.length - 1 ? stageOrder[currentIdx + 1] : null;
+                      const formattedDate = formatOppDate(opp.expectedCloseDate);
 
                       const dateText =
                         stage === 'Closed Won' || stage === 'Closed Lost'
-                          ? `Closed: ${opp.expectedCloseDate}`
-                          : `Expected Close Date:\n${opp.expectedCloseDate}`;
+                          ? `Closed: ${formattedDate}`
+                          : `Expected Close Date:\n${formattedDate}`;
 
                       return (
                         <div
@@ -194,72 +211,28 @@ export default function OpportunitiesPage() {
                           draggable
                           onDragStart={() => setDraggedOppId(opp.id)}
                           onClick={() => setSelectedOppId(opp.id)}
-                          className={`w-full rounded-[8px] p-2.5 cursor-grab active:cursor-grabbing transition-all border shadow-xs hover:shadow-md ${
+                          className={`w-full rounded-[8px] p-2.5 cursor-grab active:cursor-grabbing transition-all border shadow-none hover:shadow-sm ${
                             isHighlightGold
                               ? 'bg-[#d0b694] border-[#2a5d34] text-[#252925]'
                               : isSelected
-                              ? 'bg-white border-[#2a5d34] ring-2 ring-[#2a5d34]/20 text-[#252925]'
+                              ? 'bg-white border-[#2a5d34] ring-1 ring-[#2a5d34] text-[#252925]'
                               : 'bg-white border-[#d1d6cd] text-[#252925] hover:border-[#828c6f]'
                           }`}
                         >
-                          <div className="text-[13px] font-bold text-[#252925] mb-1.5 flex items-center justify-between">
-                            <span className="flex items-center gap-1">
-                              <GripVertical className="w-3.5 h-3.5 text-[#656665] opacity-50" />
-                              {opp.id}
-                            </span>
-                            {isSelected && (
-                              <span className="text-[10px] font-semibold text-[#2a5d34] bg-white/80 px-1.5 py-0.2 rounded">
-                                Active
-                              </span>
-                            )}
+                          <div className="text-[13px] font-bold text-[#252925] mb-1.5">
+                            {opp.id}
                           </div>
 
-                          <div className="text-[12px] space-y-0.5 text-[#252925]">
-                            <div className="font-semibold text-[#2a5d34]">
-                              ${opp.amount.toLocaleString()}
+                          <div className="text-[12px] space-y-1 text-[#252925]">
+                            <div>
+                              Deal Value: ${opp.amount.toLocaleString()}
                             </div>
-                            <div className="text-[11px] text-[#656665] line-clamp-1">
-                              {opp.customerName}
-                            </div>
-                            <div className="text-[11px] whitespace-pre-line leading-tight text-[#252925]">
+                            <div className="text-[11px] whitespace-pre-line leading-snug text-[#252925]">
                               {dateText}
                             </div>
                             <div className="pt-1 text-[11px] text-[#656665]">
-                              {opp.assignedRep}
+                              {opp.assignedRep} · {getRepId(opp.assignedRep)}
                             </div>
-                          </div>
-
-                          {/* Quick Stage Move Buttons */}
-                          <div className="pt-2 flex items-center justify-between border-t border-[#d1d6cd]/40 mt-1.5 text-[10px]">
-                            {prevStage ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleMoveStage(opp.id, prevStage);
-                                }}
-                                className="px-1.5 py-0.5 bg-white/70 hover:bg-white rounded border border-[#d1d6cd] text-[#252925] flex items-center gap-0.5 cursor-pointer"
-                                title={`Move back to ${prevStage}`}
-                              >
-                                <ArrowLeft className="w-2.5 h-2.5" />
-                                <span>{prevStage.split(' ')[0]}</span>
-                              </button>
-                            ) : <span />}
-
-                            {nextStage ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleMoveStage(opp.id, nextStage);
-                                }}
-                                className="px-1.5 py-0.5 bg-white/70 hover:bg-white rounded border border-[#d1d6cd] text-[#252925] flex items-center gap-0.5 cursor-pointer font-medium ml-auto"
-                                title={`Advance to ${nextStage}`}
-                              >
-                                <span>{nextStage.split(' ')[0]}</span>
-                                <ArrowRight className="w-2.5 h-2.5" />
-                              </button>
-                            ) : null}
                           </div>
                         </div>
                       );

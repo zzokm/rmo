@@ -247,31 +247,18 @@ export default function PriceListsPage() {
         {(activeTab === 'Approved Prices' || activeTab === 'Promotional Rules') && (
           <div className="space-y-2">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span className="text-[14px] font-bold text-[#252925]">
+              <span className="text-[14px] font-normal text-[#252925]">
                 Approved Price List
               </span>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleExportPrices}
-                  className="px-2.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#d1d6cd] rounded-[4px] text-[12px] font-medium text-[#252925] flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  <Download className="w-3 h-3 text-[#2a5d34]" />
-                  <span>Export CSV</span>
-                </button>
-                <span className="px-2.5 py-1 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal">
-                  Marketing-sourced · Retrieved by S&RO
-                </span>
-              </div>
+              <span className="px-2.5 py-1 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal self-start sm:self-auto">
+                Marketing-sourced · Retrieved by S&RO
+              </span>
             </div>
 
             <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#d1d6cd] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <div className="px-4 py-3 border-b border-[#d1d6cd]">
                 <span className="text-[14px] text-[#252925]">
                   Approved Price List · {customerTier} 2026
-                </span>
-                <span className="text-[12px] text-[#656665]">
-                  {filteredProducts.length} items listed
                 </span>
               </div>
 
@@ -287,20 +274,25 @@ export default function PriceListsPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                      {filteredProducts.map((p) => {
+                      {filteredProducts.map((p, idx) => {
                         const priceVal =
-                          customerTier === 'Trade'
-                            ? p.tradePrice || p.basePrice * 0.85
-                            : customerTier === 'Wholesale'
+                          customerTier === 'Wholesale'
                             ? p.basePrice * 0.75
+                            : customerTier === 'Retail'
+                            ? p.basePrice * 1.15
                             : p.basePrice;
 
                         return (
-                          <tr key={p.sku} className="h-[44px] hover:bg-[#f4f5f4] transition-colors">
-                            <td className="px-4 font-medium">{p.name}</td>
-                            <td className="px-4 font-medium">${priceVal.toFixed(2)}</td>
-                            <td className="px-4 text-[#656665]">Oct 1, 2026 – Dec 31, 2026</td>
-                            <td className="px-4 text-right text-[#2a5d34] font-medium">Approved</td>
+                          <tr
+                            key={p.sku}
+                            className={`h-[44px] hover:bg-[#f4f5f4] transition-colors ${
+                              idx % 2 === 1 ? 'bg-[#e1e3de]/60' : 'bg-white'
+                            }`}
+                          >
+                            <td className="px-4 font-normal">{p.name}</td>
+                            <td className="px-4 font-normal">${priceVal.toFixed(2)}</td>
+                            <td className="px-4 text-[#252925]">Oct 1, 2026 – Dec 31, 2026</td>
+                            <td className="px-4 text-right text-[#2a5d34] font-normal">Approved</td>
                           </tr>
                         );
                       })}
@@ -343,7 +335,7 @@ export default function PriceListsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                  {filteredPromoRules.map((rule) => {
+                  {filteredPromoRules.map((rule, idx) => {
                     const statusColor =
                       rule.status === 'Scheduled'
                         ? 'text-[#2a5d34] font-medium'
@@ -352,11 +344,16 @@ export default function PriceListsPage() {
                         : 'text-[#656665]';
 
                     return (
-                      <tr key={rule.id} className="h-[44px] hover:bg-[#f4f5f4] transition-colors">
-                        <td className="px-4 font-medium">{rule.name}</td>
-                        <td className="px-4 text-[#656665]">{rule.condition}</td>
-                        <td className="px-4 text-[#656665]">{rule.period}</td>
-                        <td className={`px-4 ${rule.status === 'Expired' ? 'text-[#a12f2f]' : rule.status === 'Scheduled' ? 'text-[#2a5d34]' : 'text-[#252925]'}`}>
+                      <tr
+                        key={rule.id}
+                        className={`h-[44px] hover:bg-[#f4f5f4] transition-colors ${
+                          idx % 2 === 1 ? 'bg-[#e1e3de]/60' : 'bg-white'
+                        }`}
+                      >
+                        <td className="px-4 font-normal">{rule.name}</td>
+                        <td className="px-4 text-[#252925]">{rule.condition}</td>
+                        <td className="px-4 text-[#252925]">{rule.period}</td>
+                        <td className={`px-4 ${rule.status === 'Expired' ? 'text-[#a12f2f]' : rule.status === 'Scheduled' ? 'text-[#2a5d34]' : 'text-[#656665]'}`}>
                           {rule.discountText}
                         </td>
                         <td className={`px-4 text-right ${statusColor}`}>

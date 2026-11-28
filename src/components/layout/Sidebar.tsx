@@ -95,7 +95,7 @@ export function Sidebar({ isMobile, onCloseMobile }: SidebarProps) {
         </div>
 
         {/* Navigation items */}
-        <nav className="px-4 space-y-1 mt-1 flex-1">
+        <nav className="px-3.5 space-y-1 mt-1 flex-1">
           {NAV_ITEMS.map((item) => {
             const isActive = pathname === item.href;
             const Icon = item.icon;
@@ -105,7 +105,7 @@ export function Sidebar({ isMobile, onCloseMobile }: SidebarProps) {
                 key={item.name}
                 href={item.href}
                 onClick={handleLinkClick}
-                className={`flex items-center gap-3 px-3.5 h-[40px] rounded-[8px] text-[14px] font-medium transition-all ${
+                className={`flex items-center gap-2.5 px-3 h-[40px] rounded-[8px] text-[13px] font-medium transition-all ${
                   isActive
                     ? 'bg-[#1c3e23] text-white font-semibold shadow-none'
                     : 'text-[#e1e3de] hover:bg-[#234e2c] hover:text-white'

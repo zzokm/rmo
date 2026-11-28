@@ -11,6 +11,7 @@ import {
   Cell,
   PieChart,
   Pie,
+  LabelList,
 } from 'recharts';
 
 interface ProductBranchChartsProps {
@@ -41,6 +42,15 @@ export function ProductBranchCharts({
   const isBoulder = branch === 'All branches' || branch === 'Boulder';
   const isAspen = branch === 'All branches' || branch === 'Aspen';
 
+  const branchTotalLabel =
+    branch === 'Denver'
+      ? '$54.0k'
+      : branch === 'Boulder'
+      ? '$41.4k'
+      : branch === 'Aspen'
+      ? '$33.0k'
+      : '$128.4k';
+
   const CustomBarTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
@@ -70,6 +80,13 @@ export function ProductBranchCharts({
     return null;
   };
 
+  const pipelineStages = [
+    { label: 'New', amount: '$36k', width: '40%' },
+    { label: 'Qualified', amount: '$54k', width: '60%' },
+    { label: 'Proposal', amount: '$66k', width: '73%' },
+    { label: 'Negotiation', amount: '$90k', width: '100%' },
+  ];
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full lg:h-[270px]">
       {/* 1. Sales by Product (Interactive Recharts BarChart) */}
@@ -79,13 +96,21 @@ export function ProductBranchCharts({
         </h3>
 
         {/* Recharts Bar Container */}
-        <div className="w-full h-[148px] pt-2 relative">
+        <div className="w-full h-[160px] relative">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={productData} margin={{ top: 15, right: 10, left: 10, bottom: 0 }}>
+            <BarChart data={productData} margin={{ top: 24, right: 12, left: 12, bottom: 0 }}>
               <XAxis dataKey="name" hide />
-              <YAxis hide domain={[0, 70]} />
+              <YAxis hide domain={[0, 68]} />
               <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'transparent' }} />
-              <Bar dataKey="value" radius={[8, 8, 0, 0]} barSize={36}>
+              <Bar dataKey="value" radius={[6, 6, 0, 0]} barSize={36}>
+                <LabelList
+                  dataKey="fullLabel"
+                  position="top"
+                  fill="#252925"
+                  fontSize={12}
+                  fontWeight={700}
+                  offset={6}
+                />
                 {productData.map((entry) => {
                   const isDimmed =
                     productLine !== 'All product lines' && productLine !== entry.name;
@@ -101,17 +126,10 @@ export function ProductBranchCharts({
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-
-          {/* Top text values overlay matching Figma positions */}
-          <div className="absolute top-0 left-0 w-full flex justify-around pointer-events-none px-4">
-            <span className="text-[12px] font-bold text-[#252925] w-[36px] text-center">$58.4k</span>
-            <span className="text-[12px] font-bold text-[#252925] w-[36px] text-center">$42.0k</span>
-            <span className="text-[12px] font-bold text-[#252925] w-[36px] text-center">$28.0k</span>
-          </div>
         </div>
 
         {/* Legend */}
-        <div className="flex items-center justify-center gap-4 text-[12px] text-[#252925] pt-2 border-t border-[#f4f5f4]">
+        <div className="flex items-center justify-center gap-4 text-[12px] text-[#252925] pt-1">
           <div className={`flex items-center gap-1.5 ${productLine === 'Apparel' ? 'font-bold' : ''}`}>
             <span className="w-2.5 h-2.5 rounded-full bg-[#2a5d34]" />
             <span>Apparel</span>
@@ -133,9 +151,9 @@ export function ProductBranchCharts({
           Sales by Branch
         </h3>
 
-        {/* Donut Chart + Center Total */}
-        <div className="flex items-center justify-center gap-4 h-[148px]">
-          <div className="relative w-[130px] h-[130px] flex items-center justify-center shrink-0">
+        {/* Donut Chart + Big Right Total */}
+        <div className="flex items-center justify-center gap-5 h-[160px]">
+          <div className="relative w-[136px] h-[136px] flex items-center justify-center shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Tooltip content={<CustomPieTooltip />} />
@@ -145,7 +163,7 @@ export function ProductBranchCharts({
                   cy="50%"
                   innerRadius={36}
                   outerRadius={56}
-                  paddingAngle={2}
+                  paddingAngle={1}
                   dataKey="value"
                   startAngle={90}
                   endAngle={-270}
@@ -170,91 +188,66 @@ export function ProductBranchCharts({
             </ResponsiveContainer>
 
             {/* Labels overlay around donut matching Figma placement */}
-            <span className={`absolute left-[-2px] top-[32px] text-[11px] font-bold text-[#252925] pointer-events-none ${isBoulder ? 'opacity-100' : 'opacity-30'}`}>$41.4k</span>
-            <span className={`absolute right-[-2px] top-[32px] text-[11px] font-bold text-[#252925] pointer-events-none ${isAspen ? 'opacity-100' : 'opacity-30'}`}>$33.0k</span>
+            <span className={`absolute left-[-12px] top-[30px] text-[11px] font-bold text-[#252925] pointer-events-none ${isBoulder ? 'opacity-100' : 'opacity-30'}`}>$41.4k</span>
+            <span className={`absolute right-[-14px] top-[30px] text-[11px] font-bold text-[#252925] pointer-events-none ${isAspen ? 'opacity-100' : 'opacity-30'}`}>$33.0k</span>
             <span className={`absolute bottom-[-2px] text-[11px] font-bold text-[#252925] pointer-events-none ${isDenver ? 'opacity-100' : 'opacity-30'}`}>$54.0k</span>
           </div>
 
-          {/* Right Labels */}
-          <div className="flex flex-col gap-2.5 text-[12px] text-[#252925]">
-            <div className={`flex items-center gap-2 ${isDenver ? 'font-bold' : 'opacity-50'}`}>
-              <span className="w-2.5 h-2.5 rounded-full bg-[#2a5d34]" />
-              <span>Denver · $54.0k (42%)</span>
+          {/* Right Big Total */}
+          <div className="flex flex-col text-left">
+            <div className="text-[20px] font-bold text-[#252925] leading-tight">
+              {branchTotalLabel}
             </div>
-            <div className={`flex items-center gap-2 ${isBoulder ? 'font-bold' : 'opacity-50'}`}>
-              <span className="w-2.5 h-2.5 rounded-full bg-[#828c6f]" />
-              <span>Boulder · $41.4k (32%)</span>
-            </div>
-            <div className={`flex items-center gap-2 ${isAspen ? 'font-bold' : 'opacity-50'}`}>
-              <span className="w-2.5 h-2.5 rounded-full bg-[#d9c3a6]" />
-              <span>Aspen · $33.0k (26%)</span>
+            <div className="text-[18px] font-bold text-[#252925] leading-tight">
+              Total
             </div>
           </div>
         </div>
 
-        {/* Total revenue footnote */}
-        <div className="text-center text-[12px] text-[#656665] pt-2 border-t border-[#f4f5f4]">
-          Total: $128,400 across 3 locations
+        {/* Bottom Legend */}
+        <div className="flex items-center justify-center gap-4 text-[12px] text-[#252925] pt-1">
+          <div className={`flex items-center gap-1.5 ${isDenver && branch === 'Denver' ? 'font-bold' : ''}`}>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#2a5d34]" />
+            <span>Denver</span>
+          </div>
+          <div className={`flex items-center gap-1.5 ${isBoulder && branch === 'Boulder' ? 'font-bold' : ''}`}>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#828c6f]" />
+            <span>Boulder</span>
+          </div>
+          <div className={`flex items-center gap-1.5 ${isAspen && branch === 'Aspen' ? 'font-bold' : ''}`}>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#d9c3a6]" />
+            <span>Aspen</span>
+          </div>
         </div>
       </div>
 
-      {/* 3. Stage Breakdown */}
+      {/* 3. Pipeline by Stage */}
       <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
-        <h3 className="text-[18px] font-bold text-[#252925]">
-          Stage Breakdown
+        <h3 className="text-[16px] font-normal text-[#252925]">
+          Pipeline by Stage
         </h3>
 
-        {/* 4 Horizontal Stacked Bars */}
-        <div className="space-y-2.5 py-1">
-          {/* New */}
-          <div className="group cursor-pointer">
-            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5 group-hover:font-semibold">
-              <span>New</span>
-              <span>$36.0k (15%)</span>
+        {/* 4 Horizontal Bars */}
+        <div className="space-y-3 py-1">
+          {pipelineStages.map((s) => (
+            <div key={s.label} className="group cursor-pointer">
+              <div className="flex items-center gap-3 text-[12px] text-[#252925] mb-1">
+                <span className="font-normal">{s.label}</span>
+                <span className="text-[#656665]">{s.amount}</span>
+              </div>
+              <div className="w-full bg-[#d1d6cd]/60 h-[7px] rounded-[2px] overflow-hidden">
+                <div
+                  className="bg-[#2a5d34] h-full rounded-[2px] transition-all duration-300"
+                  style={{ width: s.width }}
+                />
+              </div>
             </div>
-            <div className="w-full bg-[#f4f5f4] h-[10px] rounded-full overflow-hidden">
-              <div className="bg-[#828c6f] h-full rounded-full transition-all duration-300" style={{ width: '15%' }} />
-            </div>
-          </div>
-
-          {/* Qualified */}
-          <div className="group cursor-pointer">
-            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5 group-hover:font-semibold">
-              <span>Qualified</span>
-              <span>$52.0k (21%)</span>
-            </div>
-            <div className="w-full bg-[#f4f5f4] h-[10px] rounded-full overflow-hidden">
-              <div className="bg-[#2a5d34] h-full rounded-full transition-all duration-300" style={{ width: '21%' }} />
-            </div>
-          </div>
-
-          {/* Proposal */}
-          <div className="group cursor-pointer">
-            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5 group-hover:font-semibold">
-              <span>Proposal</span>
-              <span>$67.7k (28%)</span>
-            </div>
-            <div className="w-full bg-[#f4f5f4] h-[10px] rounded-full overflow-hidden">
-              <div className="bg-[#d9c3a6] h-full rounded-full transition-all duration-300" style={{ width: '28%' }} />
-            </div>
-          </div>
-
-          {/* Negotiation */}
-          <div className="group cursor-pointer">
-            <div className="flex justify-between text-[11px] text-[#252925] mb-0.5 group-hover:font-semibold">
-              <span>Negotiation</span>
-              <span>$90.3k (36%)</span>
-            </div>
-            <div className="w-full bg-[#f4f5f4] h-[10px] rounded-full overflow-hidden">
-              <div className="bg-[#2a5d34] h-full rounded-full transition-all duration-300" style={{ width: '36%' }} />
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* Conversion Rate */}
-        <div className="flex items-center justify-between text-[12px] text-[#252925] pt-2 border-t border-[#d1d6cd]">
-          <span>Pipeline Conversion Rate</span>
-          <span className="font-bold text-[#2a5d34]">64%</span>
+        {/* Closed Deals Footnote */}
+        <div className="text-[12px] text-[#656665] pt-1">
+          Closed deals: 32 won · 18 lost
         </div>
       </div>
     </div>
