@@ -4,9 +4,12 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
+import { addStoredPromoRule } from '@/lib/storage';
+import { can } from '@/lib/permissions';
+import { useToast } from '@/components/ui/Toast';
 import { INITIAL_PRODUCTS, INITIAL_PROMO_RULES } from '@/lib/mock-data';
-import { Search, ChevronDown, Info, Check, RotateCcw } from 'lucide-react';
-import { ProductCategory, SalesChannel } from '@/types';
+import { Search, ChevronDown, Info, Check, RotateCcw, Plus, X } from 'lucide-react';
+import { ProductCategory, SalesChannel, PromotionalRule } from '@/types';
 
 const TIERS = ['Trade', 'Retail', 'Wholesale'] as const;
 const CHANNELS: SalesChannel[] = ['Approved List', 'Direct Sales', 'E-Commerce'];
@@ -27,13 +30,25 @@ const TIER_CONFIG: Record<
 };
 
 export default function PriceListsPage() {
-  const { products, promoRules } = useRmoData();
+  const { products, promoRules, auth } = useRmoData();
+  const { toast } = useToast();
+  const canManagePromo = auth && can(auth.role, 'manage_promotional_rules');
 
   const [activeTab, setActiveTab] = useState<'Approved Prices' | 'Promotional Rules'>('Approved Prices');
   const [searchVal, setSearchVal] = useState('');
   const [customerTier, setCustomerTier] = useState<(typeof TIERS)[number]>('Trade');
   const [channel, setChannel] = useState<SalesChannel>('Approved List');
   const [category, setCategory] = useState<'All categories' | ProductCategory>('All categories');
+
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [newPromoName, setNewPromoName] = useState('');
+  const [newPromoCode, setNewPromoCode] = useState('');
+  const [newPromoKind, setNewPromoKind] = useState<'percent' | 'fixed'>('percent');
+  const [newPromoAmount, setNewPromoAmount] = useState<number>(10);
+  const [newPromoStart, setNewPromoStart] = useState<string>('2026-11-01');
+  const [newPromoEnd, setNewPromoEnd] = useState<string>('2026-12-31');
+  const [newPromoTier, setNewPromoTier] = useState<string>('All');
+  const [newPromoSku, setNewPromoSku] = useState<string>('All');
 
   const [openTierMenu, setOpenTierMenu] = useState(false);
   const [openChannelMenu, setOpenChannelMenu] = useState(false);
@@ -89,6 +104,48 @@ export default function PriceListsPage() {
     setOpenCatMenu(false);
   };
 
+  const handleCreatePromoRule = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newPromoName.trim();
+    const code = newPromoCode.trim().toUpperCase();
+    if (!name || !code) {
+      toast('Fields Required', { message: 'Rule name and promo code are required.', type: 'error' });
+      return;
+    }
+    if (newPromoAmount <= 0) {
+      toast('Invalid Discount', { message: 'Discount amount must be greater than zero.', type: 'error' });
+      return;
+    }
+    const newRule: PromotionalRule = {
+      id: `PROMO-${Date.now().toString().slice(-4)}`,
+      name,
+      code,
+      kind: newPromoKind,
+      amount: newPromoAmount,
+      startDate: newPromoStart,
+      endDate: newPromoEnd,
+      condition: `${newPromoKind === 'percent' ? `${newPromoAmount}% off` : `$${newPromoAmount} off`} · ${newPromoTier === 'All' ? 'All tiers' : `${newPromoTier} only`}`,
+      scope: newPromoSku === 'All' ? 'All products' : `SKU ${newPromoSku}`,
+      period: `${newPromoStart} – ${newPromoEnd}`,
+      discountText: newPromoKind === 'percent' ? `${newPromoAmount}%` : `$${newPromoAmount} off`,
+      status: 'Active',
+      categories: ['Apparel', 'Footwear', 'Equipment'],
+      channels: ['Direct Sales'],
+      appliesTo: {
+        customerTiers: newPromoTier === 'All' ? undefined : [newPromoTier as 'Trade' | 'Retail'],
+        skus: newPromoSku === 'All' ? undefined : [newPromoSku],
+      },
+    };
+    addStoredPromoRule(newRule);
+    toast('Promotional Rule Created', {
+      message: `Rule "${newRule.name}" (${newRule.code}) created successfully.`,
+      type: 'success',
+    });
+    setIsCreateModalOpen(false);
+    setNewPromoName('');
+    setNewPromoCode('');
+  };
+
   // Filter products by Category, Channel, and Product Search
   const filteredProducts = products.filter((prod) => {
     if (category !== 'All categories' && prod.category !== category) return false;
@@ -128,8 +185,9 @@ export default function PriceListsPage() {
       const q = searchVal.trim().toLowerCase();
       const matchesRule =
         rule.name.toLowerCase().includes(q) ||
-        rule.condition.toLowerCase().includes(q) ||
-        rule.scope.toLowerCase().includes(q) ||
+        (rule.condition || '').toLowerCase().includes(q) ||
+        (rule.scope || '').toLowerCase().includes(q) ||
+        (rule.code || '').toLowerCase().includes(q) ||
         rule.id.toLowerCase().includes(q) ||
         ruleCategories.some((c) => c.toLowerCase().includes(q));
       if (!matchesRule) return false;
@@ -433,9 +491,22 @@ export default function PriceListsPage() {
                 ({filteredPromoRules.length} of {promoRules.length})
               </span>
             </div>
-            <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal self-start sm:self-auto">
-              Marketing-owned · Read-only
-            </span>
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-normal">
+                {canManagePromo ? 'Manager Editable' : 'Marketing-owned · Read-only'}
+              </span>
+              {canManagePromo && (
+                <button
+                  type="button"
+                  data-testid="create-promo-rule-btn"
+                  onClick={() => setIsCreateModalOpen(true)}
+                  className="px-3 py-1 bg-[#2a5d34] hover:bg-[#234e2c] text-white rounded-[6px] text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Promo Rule</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="border border-[#d1d6cd] rounded-[6px] overflow-hidden">
@@ -443,17 +514,18 @@ export default function PriceListsPage() {
               <table className="w-full min-w-[620px] text-left text-[13px]">
                 <thead>
                   <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[35px]">
-                    <th className="px-4 font-medium w-56">Promotion</th>
-                    <th className="px-4 font-medium w-64">Eligibility</th>
+                    <th className="px-4 font-medium w-48">Promotion</th>
+                    <th className="px-4 font-medium w-28">Promo Code</th>
+                    <th className="px-4 font-medium w-60">Eligibility</th>
                     <th className="px-4 font-medium">Validity</th>
                     <th className="px-4 font-medium text-[#2a5d34] w-28">Discount</th>
-                    <th className="px-4 font-medium text-right text-[#2a5d34] w-32">Status</th>
+                    <th className="px-4 font-medium text-right text-[#2a5d34] w-28">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
                   {filteredPromoRules.map((rule, idx) => {
                     const statusColor =
-                      rule.status === 'Scheduled'
+                      rule.status === 'Scheduled' || rule.status === 'Active'
                         ? 'text-[#2a5d34] font-medium'
                         : rule.status === 'Expired'
                         ? 'text-[#a12f2f] font-medium'
@@ -467,9 +539,14 @@ export default function PriceListsPage() {
                         }`}
                       >
                         <td className="px-4 font-normal">{rule.name}</td>
+                        <td className="px-4">
+                          <code className="px-1.5 py-0.5 bg-[#f4f5f4] border border-[#d1d6cd] rounded text-[11px] font-mono font-semibold text-[#2a5d34]">
+                            {rule.code || '—'}
+                          </code>
+                        </td>
                         <td className="px-4 text-[#252925]">{rule.condition}</td>
                         <td className="px-4 text-[#252925]">{rule.period}</td>
-                        <td className={`px-4 ${rule.status === 'Expired' ? 'text-[#a12f2f]' : rule.status === 'Scheduled' ? 'text-[#2a5d34]' : 'text-[#656665]'}`}>
+                        <td className={`px-4 ${rule.status === 'Expired' ? 'text-[#a12f2f]' : 'text-[#2a5d34]'}`}>
                           {rule.discountText}
                         </td>
                         <td className={`px-4 text-right ${statusColor}`}>
@@ -480,7 +557,7 @@ export default function PriceListsPage() {
                   })}
                   {filteredPromoRules.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-[#656665]">
+                      <td colSpan={6} className="px-4 py-8 text-center text-[#656665]">
                         <div>No promotional rules match your current filters.</div>
                         {hasActiveFilters && (
                           <button
@@ -503,10 +580,169 @@ export default function PriceListsPage() {
           <div className="bg-[#e5ede1] rounded-[6px] p-3 flex items-start gap-2.5 text-[12px] text-[#2a5d34] leading-relaxed">
             <Info className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              Campaign content and promotional rules are owned by Marketing; S&amp;RO retrieves and applies approved prices read-only based on each quotation&apos;s order subtotal and tier eligibility.
+              Campaign promotional rules are validated live on quotation lines. Sales Managers can define custom promo codes, percentages, fixed allowances, and customer eligibility constraints.
             </div>
           </div>
         </div>
+
+        {/* Create Promo Rule Modal */}
+        {isCreateModalOpen && (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-[10px] shadow-2xl border border-[#d1d6cd] w-full max-w-lg p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-[#d1d6cd] pb-3">
+                <h3 className="text-[16px] font-bold text-[#2a5d34]">Create Promotional Rule</h3>
+                <button
+                  type="button"
+                  onClick={() => setIsCreateModalOpen(false)}
+                  className="p-1 text-[#656665] hover:text-[#252925] rounded transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreatePromoRule} className="space-y-3.5">
+                <div>
+                  <label className="block text-[12px] font-semibold text-[#252925] mb-1">
+                    Promotion Campaign Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newPromoName}
+                    onChange={(e) => setNewPromoName(e.target.value)}
+                    placeholder="e.g. Black Friday Special"
+                    className="w-full h-[36px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#252925] mb-1">
+                      Promo Code *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newPromoCode}
+                      onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
+                      placeholder="e.g. BF2026"
+                      className="w-full h-[36px] font-mono uppercase bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#252925] mb-1">
+                      Discount Type
+                    </label>
+                    <select
+                      value={newPromoKind}
+                      onChange={(e) => setNewPromoKind(e.target.value as 'percent' | 'fixed')}
+                      className="w-full h-[36px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-2.5 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    >
+                      <option value="percent">Percentage (%)</option>
+                      <option value="fixed">Fixed Dollar ($)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#252925] mb-1">
+                      {newPromoKind === 'percent' ? 'Discount % *' : 'Amount ($) *'}
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      max={newPromoKind === 'percent' ? 50 : 5000}
+                      value={newPromoAmount}
+                      onChange={(e) => setNewPromoAmount(Number(e.target.value))}
+                      className="w-full h-[36px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#252925] mb-1">
+                      Start Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={newPromoStart}
+                      onChange={(e) => setNewPromoStart(e.target.value)}
+                      className="w-full h-[36px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-2 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#252925] mb-1">
+                      End Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={newPromoEnd}
+                      onChange={(e) => setNewPromoEnd(e.target.value)}
+                      className="w-full h-[36px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-2 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#252925] mb-1">
+                      Customer Tier Applicability
+                    </label>
+                    <select
+                      value={newPromoTier}
+                      onChange={(e) => setNewPromoTier(e.target.value)}
+                      className="w-full h-[36px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-2.5 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    >
+                      <option value="All">All Customer Tiers</option>
+                      <option value="Trade">Trade Only</option>
+                      <option value="Retail">Retail Only</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[12px] font-semibold text-[#252925] mb-1">
+                      Product SKU Applicability
+                    </label>
+                    <select
+                      value={newPromoSku}
+                      onChange={(e) => setNewPromoSku(e.target.value)}
+                      className="w-full h-[36px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-2.5 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                    >
+                      <option value="All">All Products</option>
+                      {products.map((p) => (
+                        <option key={p.sku} value={p.sku}>
+                          {p.sku} - {p.name.slice(0, 24)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#d1d6cd]">
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateModalOpen(false)}
+                    className="px-4 py-2 border border-[#d1d6cd] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#e1e3de] transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="submit-promo-rule-btn"
+                    className="px-4 py-2 bg-[#2a5d34] hover:bg-[#234e2c] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer shadow-sm"
+                  >
+                    Save Promotion Rule
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

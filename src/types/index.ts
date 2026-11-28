@@ -96,6 +96,9 @@ export interface QuotationLineItem {
   lineTotal: number;
   shortfall?: number;
   expectedArrival?: string;
+  promoCode?: string;
+  promoDiscount?: number;
+  promoError?: string;
 }
 
 export interface QuotationSnapshot {
@@ -154,6 +157,9 @@ export interface Quotation {
   discountApprovalStatus?: 'Not Required' | 'Pending' | 'Approved' | 'Rejected';
   discountApprovalComment?: string;
   discountApprovalId?: string;
+  customerAcceptedAt?: string;
+  mountainBucksRedeemed?: number;
+  appliedPromoCodes?: string[];
 }
 
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
@@ -226,6 +232,38 @@ export interface SalesOrder {
   legalApproved: boolean;
   transmissionFailed?: boolean;
   paymentMethod?: 'Cash' | 'Card';
+  customerAcceptedAt?: string;
+  mountainBucksRedeemed?: number;
+  appliedPromoCodes?: string[];
+}
+
+export interface MountainBucksHistoryEntry {
+  date: string;
+  kind: 'earn' | 'redeem' | 'expire';
+  amount: number;
+  ref: string;
+}
+
+export interface CustomerLoyaltyAccount {
+  id: string;
+  customerName: string;
+  tier: 'Retail' | 'Trade';
+  balance: number;
+  history: MountainBucksHistoryEntry[];
+}
+
+export interface ConversionCheckItem {
+  key: 'accepted' | 'not_expired' | 'discount' | 'legal' | 'stock';
+  label: string;
+  satisfied: boolean;
+  reason: string;
+  fixLink?: string;
+  fixActionLabel?: string;
+}
+
+export interface ConversionReadiness {
+  canConvert: boolean;
+  checks: ConversionCheckItem[];
 }
 
 export interface DailySummary {
@@ -270,13 +308,24 @@ export interface ProductItem {
   expectedArrival?: string;
 }
 
+export interface PromotionalRuleAppliesTo {
+  skus?: string[];
+  customerTiers?: ('Retail' | 'Trade')[];
+}
+
 export interface PromotionalRule {
   id: string;
   name: string;
-  condition: string;
-  scope: string;
-  period: string;
-  discountText: string;
+  code: string;
+  kind: 'percent' | 'fixed';
+  amount: number;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  appliesTo?: PromotionalRuleAppliesTo;
+  condition?: string;
+  scope?: string;
+  period?: string;
+  discountText?: string;
   status: 'Ineligible' | 'Scheduled' | 'Expired' | 'Active';
   categories?: ProductCategory[];
   channels?: ('Direct Sales' | 'E-Commerce')[];

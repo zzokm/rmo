@@ -28,6 +28,7 @@ import {
   validateValidUntilDate,
 } from '@/lib/quotations';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
+import { validatePromoCode } from '@/lib/promotions';
 import { notify, resolveFor } from '@/lib/notifications';
 import { can } from '@/lib/permissions';
 import { useToast } from '@/components/ui/Toast';
@@ -75,6 +76,8 @@ interface DraftOverrides {
   paymentTerms?: string;
   deliveryTerms?: string;
   notes?: string;
+  mountainBucksRedeemed?: number;
+  customerAcceptedAt?: string;
 }
 
 function getStatusBadgeClass(status: QuotationStatus): string {
@@ -98,7 +101,7 @@ function getStatusBadgeClass(status: QuotationStatus): string {
 function QuotationsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { auth, quotations, quotationRevisions, products, budget, reservations, legalReviews, discountBudget, approvals } = useRmoData();
+  const { auth, quotations, quotationRevisions, products, budget, reservations, legalReviews, discountBudget, approvals, promoRules, customersLoyalty } = useRmoData();
   const { toast } = useToast();
 
   const queryQuoteId = searchParams.get('quotationId');
@@ -316,20 +319,46 @@ function QuotationsContent() {
     }
   };
 
+  // Customer loyalty account
+  const customerAccount = useMemo(() => {
+    if (!activeQuotation) return null;
+    return (
+      customersLoyalty.find(
+        (c) =>
+          c.customerName.toLowerCase().trim() === activeQuotation.customerName.toLowerCase().trim()
+      ) || null
+    );
+  }, [customersLoyalty, activeQuotation?.customerName]);
+
+  const mountainBucksBalance =
+    customerAccount?.balance ?? activeQuotation?.mountainBucksAvailable ?? 0;
+  const mountainBucksRedeemedVal = isReadOnlySnapshot
+    ? (activeQuotation?.mountainBucksRedeemed ?? 0)
+    : (activeDraft?.mountainBucksRedeemed ?? activeQuotation?.mountainBucksRedeemed ?? 0);
+
   // Recalculations
   const subtotalGross = isReadOnlySnapshot
     ? inspectedEarlierRevision!.snapshot.subtotal
     : lineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
+
+  const linePromoDiscountTotal = lineItems.reduce((acc, item) => acc + (item.promoDiscount ?? 0), 0);
+  const tierDiscountAmount = (subtotalGross * discountPercentVal) / 100;
+  const totalDiscountDollars = linePromoDiscountTotal + tierDiscountAmount + mountainBucksRedeemedVal;
+  const combinedDiscountPercent =
+    subtotalGross > 0 ? Math.round(((totalDiscountDollars / subtotalGross) * 100) * 10) / 10 : 0;
+
   const discountAmount = isReadOnlySnapshot
     ? inspectedEarlierRevision!.snapshot.discountAmount
-    : (subtotalGross * discountPercentVal) / 100;
+    : totalDiscountDollars;
+
   const finalTotal = isReadOnlySnapshot
     ? inspectedEarlierRevision!.snapshot.finalTotal
-    : subtotalGross - discountAmount;
+    : Math.max(0, subtotalGross - totalDiscountDollars);
+
   const isPromoEligible = subtotalGross >= 2500;
   const policy = evaluateDiscountPolicy(
-    discountPercentVal,
-    discountAmount,
+    combinedDiscountPercent,
+    totalDiscountDollars,
     budget,
     discountBudget?.remainingBudget
   );
@@ -413,6 +442,101 @@ function QuotationsContent() {
   const activeReservation = reservations.find((r) => r.quotationId === activeQuotation?.id);
   const shortageItems = lineItems.filter((i) => i.stockStatus === 'Short');
   const hasShortages = shortageItems.length > 0;
+
+  const handleApplyPromoCode = (itemId: string, rawCode: string) => {
+    if (isReadOnlySnapshot || !activeQuotation) return;
+    const item = lineItems.find((i) => i.id === itemId);
+    if (!item) return;
+    const trimmed = rawCode.trim().toUpperCase();
+    if (!trimmed) {
+      updateDraft({
+        lineItems: lineItems.map((i) =>
+          i.id === itemId
+            ? { ...i, promoCode: undefined, promoDiscount: 0, promoError: undefined }
+            : i
+        ),
+      });
+      return;
+    }
+    const lineGross = item.quantity * item.unitPrice;
+    const res = validatePromoCode(
+      trimmed,
+      item.sku,
+      activeQuotation.customerTier,
+      lineGross,
+      promoRules
+    );
+    if (!res.valid) {
+      updateDraft({
+        lineItems: lineItems.map((i) =>
+          i.id === itemId
+            ? { ...i, promoCode: trimmed, promoDiscount: 0, promoError: res.error }
+            : i
+        ),
+      });
+      toast('Invalid Promo Code', { message: res.error || 'Promo code rejected.', type: 'error' });
+    } else {
+      updateDraft({
+        lineItems: lineItems.map((i) =>
+          i.id === itemId
+            ? { ...i, promoCode: trimmed, promoDiscount: res.discountAmount, promoError: undefined }
+            : i
+        ),
+      });
+      toast('Promo Code Applied', {
+        message: `${trimmed} applied to ${item.productName}: -$${res.discountAmount.toFixed(2)}.`,
+        type: 'success',
+      });
+    }
+  };
+
+  const handleRemovePromoCode = (itemId: string) => {
+    if (isReadOnlySnapshot) return;
+    updateDraft({
+      lineItems: lineItems.map((i) =>
+        i.id === itemId
+          ? { ...i, promoCode: undefined, promoDiscount: 0, promoError: undefined }
+          : i
+      ),
+    });
+    toast('Promo Removed', { message: 'Line item promo discount cleared.' });
+  };
+
+  const handleRecordCustomerAcceptance = () => {
+    if (isReadOnlySnapshot || !activeQuotation) return;
+    if (isExpired) {
+      toast('Quotation Expired', {
+        message: 'Cannot accept an expired quotation. Extend validity date first.',
+        type: 'error',
+      });
+      return;
+    }
+    const acceptedAt = new Date().toISOString();
+    updateDraft({ status: 'Accepted', customerAcceptedAt: acceptedAt });
+    saveStoredQuotation({
+      ...activeQuotation,
+      status: 'Accepted',
+      customerAcceptedAt: acceptedAt,
+      discountPercent: discountPercentVal,
+      discountAmount: totalDiscountDollars,
+      subtotalGross,
+      finalTotal,
+      validUntil,
+      paymentTerms,
+      deliveryTerms,
+      notes,
+      lineItems,
+      mountainBucksRedeemed: mountainBucksRedeemedVal,
+      appliedPromoCodes: Array.from(
+        new Set(lineItems.map((i) => i.promoCode).filter(Boolean) as string[])
+      ),
+      updatedAt: 'Just now',
+    });
+    toast('Customer Acceptance Recorded', {
+      message: `${activeQuotation.id} marked Accepted. Ready for Sales Order conversion checklist.`,
+      type: 'success',
+    });
+  };
 
   const handleQuantityChange = (id: string, newQty: number) => {
     if (isReadOnlySnapshot) return;
@@ -588,7 +712,11 @@ function QuotationsContent() {
         stockStatus,
         shortfall,
         expectedArrival,
-        lineTotal: item.quantity * item.unitPrice * (1 - discountPercentVal / 100),
+        lineTotal: Math.max(
+          0,
+          item.quantity * item.unitPrice * (1 - discountPercentVal / 100) -
+            (item.promoDiscount ?? 0)
+        ),
       };
     });
   };
@@ -793,6 +921,11 @@ function QuotationsContent() {
           : 'Pending Legal Review'
         : 'Not Required',
       legalNotes,
+      mountainBucksRedeemed: mountainBucksRedeemedVal,
+      appliedPromoCodes: Array.from(
+        new Set(lineItems.map((i) => i.promoCode).filter(Boolean) as string[])
+      ),
+      customerAcceptedAt: activeDraft?.customerAcceptedAt ?? activeQuotation.customerAcceptedAt,
       updatedAt: 'Just now',
       discountApprovalStatus: nextDiscountApprovalStatus,
       discountApprovalId: approvalId,
@@ -879,6 +1012,11 @@ function QuotationsContent() {
           : 'Pending Legal Review'
         : 'Not Required',
       legalNotes,
+      mountainBucksRedeemed: mountainBucksRedeemedVal,
+      appliedPromoCodes: Array.from(
+        new Set(lineItems.map((i) => i.promoCode).filter(Boolean) as string[])
+      ),
+      customerAcceptedAt: activeDraft?.customerAcceptedAt ?? activeQuotation.customerAcceptedAt,
       updatedAt: 'Just now',
     });
     updateDraft({ status: 'Sent' });
@@ -1329,8 +1467,9 @@ function QuotationsContent() {
                   <thead>
                     <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[38px]">
                       <th className="px-4 font-medium">Product</th>
-                      <th className="px-4 font-medium w-20">Qty</th>
+                      <th className="px-4 font-medium w-16">Qty</th>
                       <th className="px-4 font-medium">Unit Price</th>
+                      <th className="px-4 font-medium w-36">Promo Code</th>
                       <th className="px-4 font-medium">Discount</th>
                       <th className="px-4 font-medium">Stock Status</th>
                       <th className="px-4 font-medium text-right">Line Total</th>
@@ -1341,7 +1480,11 @@ function QuotationsContent() {
                     {lineItems.map((item) => {
                       const computedLineTotal = isReadOnlySnapshot
                         ? item.lineTotal
-                        : item.quantity * item.unitPrice * (1 - discountPercentVal / 100);
+                        : Math.max(
+                            0,
+                            item.quantity * item.unitPrice * (1 - discountPercentVal / 100) -
+                              (item.promoDiscount ?? 0)
+                          );
                       return (
                         <tr key={item.id} className="h-[44px]">
                           <td className="px-4 font-medium">{item.productName}</td>
@@ -1386,6 +1529,63 @@ function QuotationsContent() {
                                 {priceErrors[getPriceKey(item.id)]}
                               </div>
                             )}
+                          </td>
+                          <td className="px-4 py-1.5 align-top">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                data-testid={`promo-input-${item.id}`}
+                                disabled={isReadOnlySnapshot}
+                                placeholder="Code"
+                                value={item.promoCode || ''}
+                                onChange={(e) => {
+                                  const val = e.target.value.toUpperCase();
+                                  updateDraft({
+                                    lineItems: lineItems.map((i) =>
+                                      i.id === item.id ? { ...i, promoCode: val } : i
+                                    ),
+                                  });
+                                }}
+                                onBlur={(e) => handleApplyPromoCode(item.id, e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    handleApplyPromoCode(item.id, (e.target as HTMLInputElement).value);
+                                  }
+                                }}
+                                className={`w-20 h-[28px] border font-mono uppercase text-[11px] rounded px-1.5 outline-none disabled:bg-[#f4f5f4] ${
+                                  item.promoError
+                                    ? 'border-[#a12f2f] bg-[#f9e9e6]/40'
+                                    : item.promoDiscount && item.promoDiscount > 0
+                                    ? 'border-[#2a5d34] bg-[#e5ede1]/40 text-[#2a5d34] font-bold'
+                                    : 'border-[#d1d6cd] focus:border-[#2a5d34]'
+                                }`}
+                              />
+                              {item.promoCode && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePromoCode(item.id)}
+                                  className="text-[#656665] hover:text-[#a12f2f] text-[11px] font-bold cursor-pointer"
+                                  title="Clear promo"
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
+                            {item.promoError ? (
+                              <div
+                                data-testid={`promo-error-${item.id}`}
+                                className="text-[10px] text-[#a12f2f] font-medium mt-0.5 max-w-[140px] leading-tight"
+                              >
+                                {item.promoError}
+                              </div>
+                            ) : item.promoDiscount && item.promoDiscount > 0 ? (
+                              <div
+                                data-testid={`promo-discount-${item.id}`}
+                                className="text-[10px] text-[#2a5d34] font-semibold mt-0.5"
+                              >
+                                -${item.promoDiscount.toFixed(2)}
+                              </div>
+                            ) : null}
                           </td>
                           <td className="px-4">{discountPercentVal}%</td>
                           <td className="px-4">
@@ -1865,10 +2065,32 @@ function QuotationsContent() {
                   ${subtotalGross.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
+              {linePromoDiscountTotal > 0 && (
+                <div className="flex items-center justify-between text-[#2a5d34]">
+                  <span>Promotional Discounts</span>
+                  <span className="font-medium">
+                    -${linePromoDiscountTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between text-[#252925]">
-                <span>Discount ({discountPercentVal}%)</span>
+                <span>Commercial Tier Discount ({discountPercentVal}%)</span>
                 <span className="font-medium">
-                  -${discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  -${tierDiscountAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+              {mountainBucksRedeemedVal > 0 && (
+                <div className="flex items-center justify-between text-[#2a5d34]">
+                  <span>Mountain Bucks Redeemed</span>
+                  <span className="font-medium">
+                    -${mountainBucksRedeemedVal.toFixed(2)}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-[#656665] text-[11px]">
+                <span>Total Combined Discount</span>
+                <span className="font-semibold text-[#252925]">
+                  {combinedDiscountPercent}% (-${totalDiscountDollars.toFixed(2)})
                 </span>
               </div>
               <div className="flex items-center justify-between text-[16px] font-bold text-[#252925] pt-1 border-t border-[#d1d6cd]">
@@ -1975,10 +2197,53 @@ function QuotationsContent() {
               )}
             </div>
 
-            <div className="pt-3 border-t border-[#d1d6cd] space-y-1 text-[12px]">
-              <div className="font-medium text-[#252925]">Customer Account</div>
-              <div className="text-[#656665]">
-                Mountain Bucks: {activeQuotation?.mountainBucksAvailable ?? 0} available · Read-only
+            <div className="pt-3 border-t border-[#d1d6cd] space-y-2 text-[12px]">
+              <div className="flex items-center justify-between">
+                <div className="font-semibold text-[#252925]">Customer Loyalty Account</div>
+                <span className="text-[11px] px-2 py-0.5 rounded bg-[#e5ede1] text-[#2a5d34] font-medium">
+                  {customerAccount?.tier || 'Trade'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[#656665]">
+                <span>Mountain Bucks Balance</span>
+                <span className="font-bold text-[#2a5d34]" data-testid="mountain-bucks-balance">
+                  {mountainBucksBalance} Bucks (${mountainBucksBalance}.00)
+                </span>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] text-[#656665]">Redeem Mountain Bucks ($1 = 1 Buck)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={mountainBucksBalance}
+                    disabled={isReadOnlySnapshot || mountainBucksBalance <= 0}
+                    value={mountainBucksRedeemedVal}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.min(mountainBucksBalance, parseInt(e.target.value) || 0));
+                      updateDraft({ mountainBucksRedeemed: val });
+                    }}
+                    className="w-24 h-[32px] bg-white border border-[#d1d6cd] rounded px-2 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34] disabled:bg-[#f4f5f4]"
+                    data-testid="redeem-mountain-bucks-input"
+                  />
+                  <button
+                    type="button"
+                    disabled={isReadOnlySnapshot || mountainBucksBalance <= 0}
+                    onClick={() => {
+                      const maxUsable = Math.min(
+                        mountainBucksBalance,
+                        Math.floor(subtotalGross - linePromoDiscountTotal - tierDiscountAmount)
+                      );
+                      updateDraft({ mountainBucksRedeemed: Math.max(0, maxUsable) });
+                    }}
+                    className="px-2.5 py-1 text-[11px] font-semibold bg-[#e1e3de] hover:bg-[#d1d6cd] text-[#252925] rounded transition-colors cursor-pointer disabled:opacity-40"
+                  >
+                    Max
+                  </button>
+                </div>
+                <div className="text-[10px] text-[#656665]">
+                  Bucks redemption counts toward total discount policy ({policy.approver} limit).
+                </div>
               </div>
             </div>
           </div>
@@ -2044,6 +2309,25 @@ function QuotationsContent() {
             >
               View Revisions
             </button>
+            {activeQuotation?.status !== 'Accepted' && activeQuotation?.status !== 'Converted' ? (
+              <button
+                type="button"
+                data-testid="record-customer-acceptance-btn"
+                disabled={isReadOnlySnapshot || isExpired}
+                onClick={handleRecordCustomerAcceptance}
+                className="px-3.5 py-1.5 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Record Customer Acceptance</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#2a5d34] bg-[#e5ede1] px-3 py-1.5 rounded-[6px] border border-[#c4dcbe]">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  Accepted {activeQuotation.customerAcceptedAt ? new Date(activeQuotation.customerAcceptedAt).toLocaleDateString() : ''}
+                </span>
+              </span>
+            )}
           </div>
 
           <button

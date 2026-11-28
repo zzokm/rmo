@@ -22,6 +22,7 @@ import {
   PostSalesFeedback,
   FeedbackRating,
   WarehouseReservation,
+  CustomerLoyaltyAccount,
 } from '@/types';
 import { isValidUserRole } from './auth';
 import { canTransition, formatStageTimestamp } from './pipeline';
@@ -43,6 +44,7 @@ import {
   INITIAL_RESERVATIONS,
   INITIAL_DISCOUNT_BUDGET,
   INITIAL_APPROVALS,
+  INITIAL_CUSTOMERS_LOYALTY,
 } from './mock-data';
 import {
   buildInitialLineItemsForOpportunity,
@@ -75,6 +77,7 @@ const STORAGE_KEYS = {
   RESERVATIONS: 'rmo_reservations_v1',
   DISCOUNT_BUDGET: 'rmo_discount_budget_v1',
   APPROVALS: 'rmo_approvals_v1',
+  CUSTOMERS_LOYALTY: 'rmo_customers_v1',
 };
 
 const SELECTED_QUOTATION_KEY = 'rmo_selected_quotation_id';
@@ -858,6 +861,119 @@ export const getStoredPromoRules = (): PromotionalRule[] => {
   }
 };
 
+export const saveStoredPromoRules = (rules: PromotionalRule[]): void => {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(STORAGE_KEYS.PROMO_RULES, JSON.stringify(rules));
+  notifyChange(STORAGE_KEYS.PROMO_RULES);
+};
+
+export const addStoredPromoRule = (rule: PromotionalRule): void => {
+  const current = getStoredPromoRules();
+  const next = [rule, ...current.filter((r) => r.id !== rule.id && r.code !== rule.code)];
+  saveStoredPromoRules(next);
+};
+
+export const updateStoredPromoRule = (rule: PromotionalRule): void => {
+  const current = getStoredPromoRules();
+  const next = current.map((r) => (r.id === rule.id ? rule : r));
+  saveStoredPromoRules(next);
+};
+
+export const getStoredCustomersLoyalty = (): CustomerLoyaltyAccount[] => {
+  if (typeof window === 'undefined') return INITIAL_CUSTOMERS_LOYALTY;
+  const val = localStorage.getItem(STORAGE_KEYS.CUSTOMERS_LOYALTY);
+  if (!val) {
+    localStorage.setItem(STORAGE_KEYS.CUSTOMERS_LOYALTY, JSON.stringify(INITIAL_CUSTOMERS_LOYALTY));
+    return INITIAL_CUSTOMERS_LOYALTY;
+  }
+  try {
+    return JSON.parse(val);
+  } catch {
+    return INITIAL_CUSTOMERS_LOYALTY;
+  }
+};
+
+export const saveStoredCustomersLoyalty = (customers: CustomerLoyaltyAccount[]): void => {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(STORAGE_KEYS.CUSTOMERS_LOYALTY, JSON.stringify(customers));
+  notifyChange(STORAGE_KEYS.CUSTOMERS_LOYALTY);
+};
+
+export const getCustomerLoyalty = (customerName: string): CustomerLoyaltyAccount | undefined => {
+  const all = getStoredCustomersLoyalty();
+  return all.find((c) => c.customerName.toLowerCase().trim() === customerName.toLowerCase().trim());
+};
+
+export const awardMountainBucks = (
+  customerName: string,
+  orderTotal: number,
+  orderId: string
+): { awarded: number; newBalance: number } => {
+  const awarded = Math.floor(orderTotal / 10);
+  if (awarded <= 0) return { awarded: 0, newBalance: 0 };
+
+  const all = getStoredCustomersLoyalty();
+  const target = all.find(
+    (c) => c.customerName.toLowerCase().trim() === customerName.toLowerCase().trim()
+  );
+
+  const date = new Date().toISOString().slice(0, 10);
+  let newBalance = awarded;
+
+  if (target) {
+    target.balance += awarded;
+    target.history.unshift({
+      date,
+      kind: 'earn',
+      amount: awarded,
+      ref: orderId,
+    });
+    newBalance = target.balance;
+    saveStoredCustomersLoyalty(all);
+  } else {
+    const newAccount: CustomerLoyaltyAccount = {
+      id: `CUST-${Date.now().toString().slice(-4)}`,
+      customerName,
+      tier: 'Trade',
+      balance: awarded,
+      history: [
+        {
+          date,
+          kind: 'earn',
+          amount: awarded,
+          ref: orderId,
+        },
+      ],
+    };
+    saveStoredCustomersLoyalty([newAccount, ...all]);
+  }
+
+  return { awarded, newBalance };
+};
+
+export const redeemMountainBucks = (
+  customerName: string,
+  amount: number,
+  quotationId: string
+): boolean => {
+  if (amount <= 0) return false;
+  const all = getStoredCustomersLoyalty();
+  const target = all.find(
+    (c) => c.customerName.toLowerCase().trim() === customerName.toLowerCase().trim()
+  );
+  if (!target || target.balance < amount) return false;
+
+  target.balance -= amount;
+  target.history.unshift({
+    date: new Date().toISOString().slice(0, 10),
+    kind: 'redeem',
+    amount,
+    ref: quotationId,
+  });
+  saveStoredCustomersLoyalty(all);
+  return true;
+};
+
 export const getStoredBudget = (): BudgetRequest => {
   if (typeof window === 'undefined') return INITIAL_BUDGET;
   const val = localStorage.getItem(STORAGE_KEYS.BUDGET);
@@ -1489,6 +1605,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.RESERVATIONS, JSON.stringify(INITIAL_RESERVATIONS));
     localStorage.setItem(STORAGE_KEYS.DISCOUNT_BUDGET, JSON.stringify(INITIAL_DISCOUNT_BUDGET));
     localStorage.setItem(STORAGE_KEYS.APPROVALS, JSON.stringify(INITIAL_APPROVALS));
+    localStorage.setItem(STORAGE_KEYS.CUSTOMERS_LOYALTY, JSON.stringify(INITIAL_CUSTOMERS_LOYALTY));
     try {
       sessionStorage.removeItem(SELECTED_QUOTATION_KEY);
     } catch {
