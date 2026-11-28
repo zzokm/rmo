@@ -1,18 +1,34 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
-import { addCancellation, addSalesOrder, saveStoredQuotation } from '@/lib/storage';
+import {
+  addCancellation,
+  addSalesOrder,
+  getSelectedQuotationId,
+  saveStoredQuotation,
+  setSelectedQuotationId,
+} from '@/lib/storage';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
 import { useToast } from '@/components/ui/Toast';
 import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2 } from 'lucide-react';
 import { CancellationRefundRequest, SalesOrder } from '@/types';
 
 export default function SalesOrdersPage() {
-  const { salesOrders, cancellations, quotation, budget, auth } = useRmoData();
+  const { salesOrders, cancellations, quotations, budget, auth } = useRmoData();
   const { toast } = useToast();
+
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
+  const quotation = useMemo(() => {
+    const targetId = selectedQuoteId || getSelectedQuotationId();
+    if (targetId) {
+      const found = quotations.find((q) => q.id === targetId);
+      if (found) return found;
+    }
+    return quotations[0];
+  }, [quotations, selectedQuoteId]);
 
   const [requestType, setRequestType] = useState('Cancellation');
   const [reason, setReason] = useState('Customer requested cancellation before shipment.');
@@ -40,10 +56,11 @@ export default function SalesOrdersPage() {
     customerAccepted && stockReserved && discountApproved && legalReview && !policy.exceedsBudget;
 
   const handleResolvePrerequisite = (key: 'customer' | 'stock' | 'discount' | 'legal') => {
+    if (!quotation) return;
     if (key === 'customer') {
       setCustomerAccepted(true);
       toast('Customer Acceptance Confirmed', {
-        message: 'Summit Adventures customer signature recorded on QUO-001.',
+        message: `${quotation.customerName} customer signature recorded on ${quotation.id}.`,
         type: 'success',
       });
     } else if (key === 'stock') {
@@ -62,7 +79,7 @@ export default function SalesOrdersPage() {
       }
       setDiscountApproved(true);
       toast('Discount Approved', {
-        message: `${quotation?.discountPercent ?? 15}% commercial discount approved by ${policy.approver}.`,
+        message: `${quotation.discountPercent ?? 15}% commercial discount approved by ${policy.approver}.`,
         type: 'success',
       });
     } else if (key === 'legal') {
@@ -72,21 +89,21 @@ export default function SalesOrdersPage() {
         legalReviewStatus: 'Approved',
       });
       toast('Legal Review Approved', {
-        message: 'Legal & Compliance approved non-standard contract terms on QUO-001.',
+        message: `Legal & Compliance approved non-standard contract terms on ${quotation.id}.`,
         type: 'success',
       });
     }
   };
 
   const handleConvertAndConfirm = () => {
-    if (!allPrerequisitesMet) return;
+    if (!allPrerequisitesMet || !quotation) return;
     const newOrderId = `SO-${String(salesOrders.length + 2).padStart(3, '0')}`;
     const newOrder: SalesOrder = {
       id: newOrderId,
-      quoteId: 'QUO-001',
-      opportunityId: 'OPP-001',
-      customerName: 'Summit Adventures',
-      orderTotal: quotation?.finalTotal || 2040.0,
+      quoteId: quotation.id,
+      opportunityId: quotation.opportunityId,
+      customerName: quotation.customerName,
+      orderTotal: quotation.finalTotal,
       status: 'Confirmed',
       createdAt: 'Just now',
       customerAccepted: true,
@@ -100,7 +117,7 @@ export default function SalesOrdersPage() {
     saveStoredQuotation({ ...quotation, status: 'Converted' });
     setCreatedOrder(newOrder);
     toast('Order Confirmed', {
-      message: `${newOrderId} created from QUO-001. Ready for Warehousing handover.`,
+      message: `${newOrderId} created from ${quotation.id}. Ready for Warehousing handover.`,
       type: 'success',
     });
   };
@@ -163,7 +180,7 @@ export default function SalesOrdersPage() {
           <div className="flex flex-wrap items-center gap-2">
             {!allPrerequisitesMet ? (
               <span className="px-3 py-1.5 bg-[#f0e7d8] text-[#735020] rounded-[6px] text-[12px] font-medium">
-                Conversion blocked — QUO-001 draft
+                Conversion blocked — {quotation?.id || 'Quotation'} {quotation?.status?.toLowerCase() || 'draft'}
               </span>
             ) : (
               <span className="px-3 py-1.5 bg-[#e5ede1] text-[#2a5d34] rounded-[6px] text-[12px] font-medium flex items-center gap-1">
@@ -195,12 +212,23 @@ export default function SalesOrdersPage() {
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Linked Quotation
             </label>
-            <input
-              type="text"
-              disabled
-              value="QUO-001 rev2"
-              className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
-            />
+            <div className="relative">
+              <select
+                value={quotation?.id || ''}
+                onChange={(e) => {
+                  setSelectedQuoteId(e.target.value);
+                  setSelectedQuotationId(e.target.value);
+                }}
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
+              >
+                {quotations.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.id} rev{q.revisionNumber} · {q.customerName}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[#252925] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
 
           <div>
@@ -261,7 +289,7 @@ export default function SalesOrdersPage() {
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="text-[12px]">
                       <div className="font-bold text-[13px]">Customer Acceptance</div>
-                      <div>Verified — customer signature confirmed on QUO-001</div>
+                      <div>Verified — customer signature confirmed on {quotation?.id || 'Quotation'}</div>
                     </div>
                   </div>
                 )}
@@ -331,7 +359,7 @@ export default function SalesOrdersPage() {
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="text-[12px]">
                       <div className="font-bold text-[13px]">Legal &amp; Compliance Review Required</div>
-                      <div>Non-standard terms flagged on QUO-001 — click to record Legal Counsel approval.</div>
+                      <div>Non-standard terms flagged on {quotation?.id || 'Quotation'} — click to record Legal Counsel approval.</div>
                     </div>
                   </div>
                 ) : (
@@ -391,7 +419,7 @@ export default function SalesOrdersPage() {
                 <span>
                   {createdOrder
                     ? `${createdOrder.id} confirmed · Ready for Warehousing fulfillment transmission.`
-                    : 'QUO-001 · Cannot send to Warehousing until order is Confirmed.'}
+                    : `${quotation?.id || 'Quotation'} · Cannot send to Warehousing until order is Confirmed.`}
                 </span>
               </div>
 

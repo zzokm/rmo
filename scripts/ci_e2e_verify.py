@@ -374,6 +374,87 @@ def check_core_interactions(browser) -> None:
     assert page.locator('button:has-text("Order Confirmed")').is_visible(), "Order confirmation state not updated"
     print("[interaction] Sales Orders prerequisites, legal review blocking, & confirmation verified")
 
+    # 6b. Multi-quotation creation from Opportunity, status filters, & immutable revision snapshots
+    page.goto(f"{BASE_URL}/opportunities", wait_until="networkidle")
+    page.locator('text=OPP-003').first.click()
+    create_quote_btn = page.locator('[data-testid="opportunity-create-quotation-btn"]')
+    assert create_quote_btn.is_visible(), "Create Quotation button missing for OPP-003"
+    create_quote_btn.click()
+    page.wait_for_url("**/quotations?quotationId=QUO-*", timeout=10000)
+    created_quote_id = page.locator('[data-testid="quotation-id-input"]').input_value()
+    assert created_quote_id == "QUO-006", f"Expected auto-numbered QUO-006, got {created_quote_id}"
+    assert page.locator('[data-testid="quotation-opportunity-input"]').input_value() == "OPP-003", (
+        "Created quotation not linked to OPP-003"
+    )
+
+    # Enforces 1 active quotation per opportunity: returning to OPP-003 shows Open Quotation
+    page.goto(f"{BASE_URL}/opportunities", wait_until="networkidle")
+    page.locator('text=OPP-003').first.click()
+    open_quote_btn = page.locator('[data-testid="opportunity-open-quotation-btn"]')
+    assert open_quote_btn.is_visible(), "Open Quotation button should replace Create Quotation for OPP-003"
+    open_quote_btn.click()
+    page.wait_for_url("**/quotations?quotationId=QUO-006", timeout=10000)
+
+    # Filterable Quotations List across statuses (including derived Expired)
+    page.locator('[data-testid="quotations-filter-pending-approval"]').click()
+    assert page.locator('[data-testid="quotation-row-QUO-002"]').is_visible(), "Pending Approval filter missing QUO-002"
+    assert page.locator('[data-testid="quotation-row-QUO-003"]').count() == 0, "Pending Approval filter leaked QUO-003"
+
+    page.locator('[data-testid="quotations-filter-sent"]').click()
+    assert page.locator('[data-testid="quotation-row-QUO-003"]').is_visible(), "Sent filter missing QUO-003"
+
+    page.locator('[data-testid="quotations-filter-accepted"]').click()
+    assert page.locator('[data-testid="quotation-row-QUO-004"]').is_visible(), "Accepted filter missing QUO-004"
+
+    page.locator('[data-testid="quotations-filter-expired"]').click()
+    assert page.locator('[data-testid="quotation-row-QUO-005"]').is_visible(), "Expired filter missing QUO-005"
+
+    page.locator('[data-testid="quotations-filter-all"]').click()
+    page.locator('[data-testid="quotation-row-QUO-006"]').click()
+
+    # Record negotiation revision -> increments revisionNumber and saves immutable snapshot
+    page.goto(f"{BASE_URL}/negotiations?quotationId=QUO-006", wait_until="networkidle")
+    assert "Active revision: 1" in page.locator('[data-testid="negotiation-subtitle"]').inner_text(), (
+        "Expected initial active revision 1 for QUO-006"
+    )
+    page.locator('[data-testid="negotiation-revised-price"]').fill("$2,964")
+    page.locator('[data-testid="negotiation-revised-terms"]').fill("5% discount · $2,964 total · Net 45")
+    page.locator('[data-testid="negotiation-client-feedback"]').fill("Client approved 5% volume adjustment.")
+    page.locator('[data-testid="negotiation-save-revision-btn"]').click()
+    assert "Active revision: 2" in page.locator('[data-testid="negotiation-subtitle"]').inner_text(), (
+        "Revision number did not increment to 2 after saving negotiation round"
+    )
+
+    # Inspect earlier Rev 1 read-only snapshot in Negotiations
+    page.locator('[data-testid="revision-pill-1"]').click()
+    snapshot_viewer = page.locator('[data-testid="revision-snapshot-viewer"]')
+    assert snapshot_viewer.is_visible(), "Revision snapshot viewer did not open"
+    assert "Read-Only Historical Snapshot" in snapshot_viewer.inner_text(), "Read-only badge missing in snapshot viewer"
+    assert "$3,120.00" in snapshot_viewer.inner_text(), "Rev 1 original total $3,120.00 missing from snapshot"
+
+    # Inspect earlier Rev 1 read-only in Quotations editor, then switch back to active Rev 2 and QUO-001
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-006", wait_until="networkidle")
+    assert "$2,964.00" in page.locator('[data-testid="quotation-final-total"]').inner_text(), (
+        "Active Rev 2 total $2,964.00 not reflected in Quotations editor"
+    )
+    page.locator('[data-testid="quotation-revision-selector"]').select_option("1")
+    assert page.locator('[data-testid="readonly-revision-banner"]').is_visible(), (
+        "Read-only banner missing when inspecting earlier Rev 1"
+    )
+    assert "$3,120.00" in page.locator('[data-testid="quotation-final-total"]').inner_text(), (
+        "Rev 1 snapshot total $3,120.00 not restored when selecting Rev 1"
+    )
+    assert not page.locator('input[type="number"][max="50"]').first.is_enabled(), (
+        "Discount input must be disabled on read-only earlier revision"
+    )
+    page.locator('[data-testid="return-active-revision-btn"]').click()
+    assert page.locator('input[type="number"][max="50"]').first.is_enabled(), (
+        "Discount input must be editable on active revision"
+    )
+    # Restore QUO-001 as active selection for downstream breadcrumb assertion
+    page.locator('[data-testid="quotation-row-QUO-001"]').click()
+    print("[interaction] Multi-quotation creation, status filters, negotiation revisions, & read-only snapshots verified")
+
     # 7. Reports Warehouse CSV export
     page.goto(f"{BASE_URL}/reports", wait_until="networkidle")
     with tempfile.TemporaryDirectory() as tmpdir:
