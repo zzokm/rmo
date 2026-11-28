@@ -5,6 +5,7 @@ import {
   Lead,
   LeadStatus,
   Opportunity,
+  OpportunityStageHistoryEntry,
   Quotation,
   QuotationRevision,
   NegotiationRound,
@@ -16,6 +17,7 @@ import {
   NotificationItem,
 } from '@/types';
 import { isValidUserRole } from './auth';
+import { canTransition, formatStageTimestamp } from './pipeline';
 import {
   INITIAL_LEADS,
   INITIAL_OPPORTUNITIES,
@@ -223,19 +225,38 @@ export const saveStoredOpportunities = (opps: Opportunity[]) => {
 export const updateOpportunityStage = (
   oppId: string,
   newStage: Opportunity['stage'],
-  actor = 'REP-001'
+  actor = 'REP-001',
+  options?: { reason?: string; role?: AuthUser['role'] | string | null }
 ) => {
   const opps = getStoredOpportunities();
+  const effectiveRole = options?.role ?? getStoredAuth()?.role;
+  const trimmedReason = options?.reason?.trim();
   const updated = opps.map((o) => {
     if (o.id !== oppId) return o;
-    const history = o.stageHistory ?? [
-      { stage: o.stage, date: '30 Oct 2026 · 09:00', actor },
+    if (o.stage === newStage) return o;
+    const check = canTransition(o.stage, newStage, effectiveRole);
+    if (!check.allowed) return o;
+    if (newStage === 'Closed Lost' && !trimmedReason) return o;
+
+    const history: OpportunityStageHistoryEntry[] = o.stageHistory ?? [
+      { actor, timestamp: formatStageTimestamp(), fromStage: null, toStage: o.stage },
     ];
-    const nextHistory =
-      o.stage === newStage
-        ? history
-        : [{ stage: newStage, date: 'Just now', actor }, ...history];
-    return { ...o, stage: newStage, stageHistory: nextHistory };
+    const nextEntry: OpportunityStageHistoryEntry = {
+      actor,
+      timestamp: formatStageTimestamp(),
+      fromStage: o.stage,
+      toStage: newStage,
+      ...(trimmedReason ? { reason: trimmedReason } : {}),
+    };
+    return {
+      ...o,
+      stage: newStage,
+      notes:
+        newStage === 'Closed Lost' && trimmedReason
+          ? `Lost Reason: ${trimmedReason}`
+          : o.notes,
+      stageHistory: [...history, nextEntry],
+    };
   });
   saveStoredOpportunities(updated);
   return updated;
@@ -244,17 +265,31 @@ export const updateOpportunityStage = (
 export const updateOpportunity = (
   oppId: string,
   partial: Partial<Opportunity>,
-  actor = 'REP-001'
+  actor = 'REP-001',
+  options?: { reason?: string; role?: AuthUser['role'] | string | null }
 ) => {
   const opps = getStoredOpportunities();
+  const effectiveRole = options?.role ?? getStoredAuth()?.role;
+  const trimmedReason = options?.reason?.trim();
   const updated = opps.map((o) => {
     if (o.id !== oppId) return o;
     let nextHistory = o.stageHistory;
     if (partial.stage && partial.stage !== o.stage) {
-      const baseHistory = o.stageHistory ?? [
-        { stage: o.stage, date: '30 Oct 2026 · 09:00', actor },
+      const check = canTransition(o.stage, partial.stage, effectiveRole);
+      if (!check.allowed) return o;
+      if (partial.stage === 'Closed Lost' && !trimmedReason) return o;
+
+      const baseHistory: OpportunityStageHistoryEntry[] = o.stageHistory ?? [
+        { actor, timestamp: formatStageTimestamp(), fromStage: null, toStage: o.stage },
       ];
-      nextHistory = [{ stage: partial.stage, date: 'Just now', actor }, ...baseHistory];
+      const nextEntry: OpportunityStageHistoryEntry = {
+        actor,
+        timestamp: formatStageTimestamp(),
+        fromStage: o.stage,
+        toStage: partial.stage,
+        ...(trimmedReason ? { reason: trimmedReason } : {}),
+      };
+      nextHistory = [...baseHistory, nextEntry];
     }
     return { ...o, ...partial, stageHistory: nextHistory };
   });
@@ -322,7 +357,12 @@ export const convertLeadToOpportunity = (
     linkedLeadId: lead.id,
     notes: `Converted from ${lead.id} · Source: ${lead.source} (${lead.sourceRef}) · Contact: ${contactDetails}`,
     stageHistory: [
-      { stage: 'New', date: timestamp, actor },
+      {
+        actor,
+        timestamp: formatStageTimestamp(),
+        fromStage: null,
+        toStage: 'New',
+      },
     ],
   };
 
@@ -820,6 +860,20 @@ export const saveStoredBudget = (b: BudgetRequest) => {
   }
 };
 
+const isValidNotificationShape = (item: unknown): item is NotificationItem => {
+  if (!item || typeof item !== 'object') return false;
+  const n = item as Partial<NotificationItem>;
+  return (
+    typeof n.id === 'string' &&
+    typeof n.role === 'string' &&
+    isValidUserRole(n.role) &&
+    typeof n.title === 'string' &&
+    typeof n.body === 'string' &&
+    typeof n.link === 'string' &&
+    typeof n.createdAt === 'string'
+  );
+};
+
 export const getStoredNotifications = (): NotificationItem[] => {
   if (typeof window === 'undefined') return INITIAL_NOTIFICATIONS;
   const val = localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
@@ -829,11 +883,15 @@ export const getStoredNotifications = (): NotificationItem[] => {
   }
   try {
     const parsed = JSON.parse(val);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length === 0 ||
+      !parsed.every(isValidNotificationShape)
+    ) {
       localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
       return INITIAL_NOTIFICATIONS;
     }
-    return parsed as NotificationItem[];
+    return parsed;
   } catch {
     return INITIAL_NOTIFICATIONS;
   }
@@ -849,16 +907,26 @@ export const saveStoredNotifications = (notifications: NotificationItem[]) => {
 export const markNotificationRead = (id: string): NotificationItem[] => {
   const current = getStoredNotifications();
   const target = current.find((n) => n.id === id);
-  if (!target || !target.unread) return current;
-  const updated = current.map((n) => (n.id === id ? { ...n, unread: false } : n));
+  if (!target || target.readAt) return current;
+  const now = new Date().toISOString();
+  const updated = current.map((n) => (n.id === id ? { ...n, readAt: now } : n));
   saveStoredNotifications(updated);
   return updated;
 };
 
-export const markAllNotificationsRead = (): NotificationItem[] => {
+export const markAllNotificationsRead = (role?: string): NotificationItem[] => {
   const current = getStoredNotifications();
-  const updated = current.map((n) => ({ ...n, unread: false }));
-  saveStoredNotifications(updated);
+  const now = new Date().toISOString();
+  let changed = false;
+  const updated = current.map((n) => {
+    if (role && n.role !== role) return n;
+    if (n.readAt) return n;
+    changed = true;
+    return { ...n, readAt: now };
+  });
+  if (changed) {
+    saveStoredNotifications(updated);
+  }
   return updated;
 };
 

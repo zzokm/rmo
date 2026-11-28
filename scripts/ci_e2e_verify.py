@@ -380,13 +380,83 @@ def check_core_interactions(browser) -> None:
     )
     print("[interaction] Lead status control, validation, Unqualified reason, and Qualified auto-convert verified")
 
-    # 4. Opportunities Kanban + List toggle
+    # 4. Opportunities Kanban + List toggle & Pipeline Stage Rules (Issue #8)
     page.goto(f"{BASE_URL}/opportunities", wait_until="networkidle")
     assert page.locator("text=Negotiation").first.is_visible(), "Opportunities Kanban column missing"
     page.locator('button:has-text("List")').click()
     assert page.locator('input[placeholder="Search opportunities..."]').is_visible(), "List view not active"
     page.locator('button:has-text("Kanban")').click()
-    print("[interaction] Opportunities Kanban/List toggle verified")
+
+    # 4a. Forward 1-step enforcement (OPP-002 starts in New)
+    page.locator('[data-testid="kanban-card-OPP-002"]').click()
+    page.locator('[data-testid="requested-stage-select"]').select_option("Proposal")
+    page.locator('[data-testid="update-stage-button"]').click()
+    err_banner = page.locator('[data-testid="stage-transition-error"]')
+    err_banner.wait_for(state="visible", timeout=5000)
+    assert "one stage at a time" in err_banner.inner_text(), f"Expected 1-step error, got {err_banner.inner_text()}"
+    assert page.locator('[data-testid="kanban-column-New"] [data-testid="kanban-card-OPP-002"]').count() == 1
+
+    # Valid 1-step forward move: New -> Qualified
+    page.locator('[data-testid="requested-stage-select"]').select_option("Qualified")
+    page.locator('[data-testid="update-stage-button"]').click()
+    assert page.locator('[data-testid="kanban-column-Qualified"] [data-testid="kanban-card-OPP-002"]').count() == 1
+    history_text = page.locator('[data-testid="stage-history-list"]').inner_text()
+    assert "New → Qualified" in history_text, f"Real stage history missing 'New → Qualified': {history_text}"
+
+    # 4b. Closed Won / Closed Lost reachable ONLY from Negotiation
+    page.locator('[data-testid="requested-stage-select"]').select_option("Closed Won")
+    page.locator('[data-testid="update-stage-button"]').click()
+    err_banner.wait_for(state="visible", timeout=5000)
+    assert "only reachable from Negotiation" in err_banner.inner_text()
+    assert page.locator('[data-testid="kanban-column-Qualified"] [data-testid="kanban-card-OPP-002"]').count() == 1
+
+    # 4c. Kanban drag into Closed Lost prompts for reason; Cancel leaves stage unchanged; Confirm appends reason
+    page.locator('[data-testid="kanban-card-OPP-007"]').drag_to(page.locator('[data-testid="kanban-column-Closed Lost"]'))
+    lost_modal = page.locator('[data-testid="closed-lost-modal"]')
+    lost_modal.wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="closed-lost-modal-cancel"]').click()
+    lost_modal.wait_for(state="hidden", timeout=5000)
+    assert page.locator('[data-testid="kanban-column-Negotiation"] [data-testid="kanban-card-OPP-007"]').count() == 1
+
+    page.locator('[data-testid="kanban-card-OPP-007"]').drag_to(page.locator('[data-testid="kanban-column-Closed Lost"]'))
+    lost_modal.wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="closed-lost-modal-input"]').fill("Budget frozen for Q4")
+    page.locator('[data-testid="closed-lost-modal-confirm"]').click()
+    lost_modal.wait_for(state="hidden", timeout=5000)
+    assert page.locator('[data-testid="kanban-column-Closed Lost"] [data-testid="kanban-card-OPP-007"]').count() == 1
+    page.locator('[data-testid="kanban-card-OPP-007"]').click()
+    opp7_history = page.locator('[data-testid="stage-history-list"]').inner_text()
+    assert "Negotiation → Closed Lost" in opp7_history and "Budget frozen for Q4" in opp7_history
+
+    # Closed opportunity is final
+    page.locator('[data-testid="requested-stage-select"]').select_option("Negotiation")
+    page.locator('[data-testid="update-stage-button"]').click()
+    err_banner.wait_for(state="visible", timeout=5000)
+    assert "final" in err_banner.inner_text().lower()
+
+    # 4d. Manager-only backward move (allowed for Manager, blocked for Sales Rep)
+    page.locator('[data-testid="kanban-card-OPP-008"]').click()
+    page.locator('[data-testid="requested-stage-select"]').select_option("Qualified")
+    page.locator('[data-testid="update-stage-button"]').click()
+    assert page.locator('[data-testid="kanban-column-Qualified"] [data-testid="kanban-card-OPP-008"]').count() == 1
+    assert "Proposal → Qualified" in page.locator('[data-testid="stage-history-list"]').inner_text()
+
+    # Switch to Sales Representative -> backward move on OPP-004 (Proposal -> Qualified) must be blocked
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-001"]:visible').first.click()
+    page.locator('[data-testid="desktop-sidebar"]:has-text("Sales Representative")').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="kanban-card-OPP-004"]').click()
+    page.locator('[data-testid="requested-stage-select"]').select_option("Qualified")
+    page.locator('[data-testid="update-stage-button"]').click()
+    err_banner.wait_for(state="visible", timeout=5000)
+    assert "Only a Sales Manager can move an opportunity back a stage" in err_banner.inner_text()
+    assert page.locator('[data-testid="kanban-column-Proposal"] [data-testid="kanban-card-OPP-004"]').count() == 1
+
+    # Switch back to Sales Manager for remaining E2E checks
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-002"]:visible').first.click()
+    page.locator('[data-testid="desktop-sidebar"]:has-text("Sales Manager")').wait_for(state="visible", timeout=5000)
+    print("[interaction] Opportunities Kanban/List toggle, stage rules, lost-reason modal, and real history verified")
 
     # 5. Quotations warehouse check + tiered discount policy + non-standard legal flag
     page.goto(f"{BASE_URL}/quotations", wait_until="networkidle")
@@ -666,43 +736,86 @@ def check_core_interactions(browser) -> None:
     assert expanded_width == 256, f"Expected re-expanded desktop sidebar width 256px, got {expanded_width}"
     print("[interaction] Desktop sidebar collapse & expand (256px <-> 76px) verified")
 
-    # 11. Notifications Unread Badge, Split-pane Modal, Read Transition & Read Filter
+    # 11. Role-Targeted Notifications Mailbox, All/Pending/Read Tabs, Go To & Reload Persistence
     badge = page.locator('[data-testid="notifications-unread-badge"]:visible').first
-    assert badge.is_visible(), "Notifications unread badge not visible"
+    assert badge.is_visible(), "Notifications unread badge not visible for Sales Manager"
     initial_unread = int(badge.inner_text().strip())
-    assert initial_unread == 5, f"Expected initial unread badge count 5, got {initial_unread}"
+    assert initial_unread == 3, f"Expected initial Sales Manager unread count 3, got {initial_unread}"
+
+    # Switch to Legal & Compliance (USR-006) -> bell count and mailbox items change to Legal-only
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-006"]:visible').first.click()
+    page.wait_for_url("**/legal", timeout=10000)
+    page.wait_for_timeout(200)
+    legal_unread = int(badge.inner_text().strip())
+    assert legal_unread == 1, f"Expected Legal & Compliance unread count 1, got {legal_unread}"
+    page.locator('[data-testid="notifications-bell"]:visible').first.click()
+    assert page.locator("text=Non-Standard Legal Terms Flagged: QUO-001").first.is_visible(), (
+        "Legal role notification missing"
+    )
+    assert page.locator("text=High-Value Inbound Lead: Cascade Backcountry").count() == 0, (
+        "Sales Manager notification leaked into Legal mailbox"
+    )
+    page.locator('[data-testid="notifications-bell"]:visible').first.click()
+
+    # Switch back to Sales Manager (USR-002)
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-002"]:visible').first.click()
+    page.wait_for_url(f"{BASE_URL}/", timeout=10000)
+    page.wait_for_timeout(200)
+    assert int(badge.inner_text().strip()) == 3, "Sales Manager unread count did not restore to 3"
 
     page.locator('[data-testid="notifications-bell"]:visible').first.click()
-    # Click the notification row in the dropdown to open the modal and mark it read
-    page.locator("text=Quotation QUO-001 Rev 2 Updated").first.click()
-    page.wait_for_timeout(600)
+    # Click the notification row in the dropdown to open the split-pane modal and mark it read
+    page.locator("text=Discount Approval Requested: QUO-001").first.click()
+    page.wait_for_timeout(400)
     notif_modal = page.locator('[data-testid="notifications-modal"]')
     notif_modal.wait_for(state="visible", timeout=8000)
     modal_list = page.locator('[data-testid="notifications-modal-list"]')
     modal_detail = page.locator('[data-testid="notifications-modal-detail"]')
     assert modal_list.is_visible(), "Modal left list pane missing"
     assert modal_detail.is_visible(), "Modal right detail pane missing"
-    # Entity ID badge (QUO-001) must appear somewhere in the detail pane
-    assert modal_detail.locator("text=QUO-001").count() > 0, "Entity ID QUO-001 missing in modal detail"
+    assert modal_detail.locator("text=QUO-001").count() > 0, "Item ID QUO-001 missing in modal detail"
 
-    # Badge count must have decremented after markNotificationRead
-    page.wait_for_timeout(400)
+    # Badge count must have decremented after opening notification
     updated_unread = int(badge.inner_text().strip())
     assert updated_unread == initial_unread - 1, f"Expected unread count {initial_unread - 1}, got {updated_unread}"
 
-    # Switch modal list to Read filter — the newly-read notification must appear
-    read_filter_btn = modal_list.locator('[data-testid="notifications-modal-filter-read"]')
-    read_filter_btn.click()
-    modal_list.locator("text=Quotation QUO-001 Rev 2 Updated").first.wait_for(state="visible", timeout=5000)
-    assert modal_list.locator("text=Quotation QUO-001 Rev 2 Updated").count() > 0, (
-        "Newly read notification not visible under Read filter"
+    # Verify Pending tab excludes newly read item and includes remaining pending item
+    modal_list.locator('[data-testid="notifications-modal-filter-pending"]').click()
+    assert modal_list.locator("text=Discount Approval Requested: QUO-001").count() == 0, (
+        "Read notification still shown under Pending tab"
     )
+    assert modal_list.locator("text=High-Value Inbound Lead: Cascade Backcountry").count() > 0, (
+        "Unread notification missing under Pending tab"
+    )
+
+    # Verify Read tab shows newly read item + seeded Approved/Rejected resolved items
+    modal_list.locator('[data-testid="notifications-modal-filter-read"]').click()
+    modal_list.locator("text=Discount Approval Requested: QUO-001").first.wait_for(state="visible", timeout=5000)
     assert modal_list.locator("text=FY2026 Annual Budget Approved").count() > 0, (
-        "Seeded read notification not visible under Read filter"
+        "Seeded Approved notification not visible under Read tab"
     )
-    page.locator('[aria-label="Close notifications modal"]').click()
+    assert modal_list.locator("text=Discount Exception Denied: QUO-004").count() > 0, (
+        "Seeded Rejected notification not visible under Read tab"
+    )
+    modal_list.locator("text=FY2026 Annual Budget Approved").first.click()
+    assert modal_detail.locator('[data-testid="notification-resolved-outcome"]').inner_text().strip() == "Approved", (
+        "Resolved outcome badge 'Approved' missing in detail pane"
+    )
+
+    # Switch to Pending, select Cascade Backcountry, and click Go to -> marks read & navigates to /leads
+    modal_list.locator('[data-testid="notifications-modal-filter-pending"]').click()
+    modal_list.locator("text=High-Value Inbound Lead: Cascade Backcountry").first.click()
     page.wait_for_timeout(200)
-    print("[interaction] Notifications unread badge, split-pane modal, read decrement, and Read filter verified")
+    assert int(badge.inner_text().strip()) == 1, "Expected unread count 1 after clicking second pending item"
+    modal_detail.locator('[data-testid="notification-goto-button"]').click()
+    page.wait_for_url("**/leads", timeout=10000)
+
+    # Verify unread count persists across reload via localStorage
+    page.reload(wait_until="networkidle")
+    assert int(badge.inner_text().strip()) == 1, "Notification read state did not persist across reload"
+    print("[interaction] Role-targeted notifications, All/Pending/Read tabs, resolved outcomes, Go to, and reload persistence verified")
 
     # 12. Clickable Breadcrumbs, Flow Stepper & Back Button Navigation
     page.goto(f"{BASE_URL}/", wait_until="networkidle")

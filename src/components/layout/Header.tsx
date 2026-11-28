@@ -25,14 +25,19 @@ import { useRmoData } from '@/lib/useStorage';
 import {
   clearStoredAuth,
   setStoredAuth,
-  markNotificationRead,
-  markAllNotificationsRead,
   setSelectedQuotationId,
 } from '@/lib/storage';
 import { getEffectiveQuotationStatus } from '@/lib/quotations';
+import {
+  getNotificationsForRole,
+  isNotificationPending,
+  isNotificationRead,
+  markNotificationRead,
+  markAllNotificationsRead,
+} from '@/lib/notifications';
 import { SEEDED_USERS, toAuthUser } from '@/lib/auth';
 import { can, canAccessRoute, getDefaultRouteForRole } from '@/lib/permissions';
-import { NotificationCategory, NotificationItem, SeededUser } from '@/types';
+import { NotificationItem, SeededUser } from '@/types';
 import { useToast } from '@/components/ui/Toast';
 import { useMobileNav } from './Shell';
 
@@ -48,7 +53,7 @@ interface HeaderProps {
   onSearch?: (query: string) => void;
 }
 
-type NotificationFilter = 'All' | 'Unread' | 'Read';
+type NotificationFilter = 'All' | 'Pending' | 'Read';
 
 function resolveBreadcrumbHref(label: string): string {
   const clean = label.trim().toLowerCase();
@@ -91,15 +96,72 @@ function buildBreadcrumbItems(breadcrumb?: string, breadcrumbs?: BreadcrumbItem[
   return items.length > 0 ? items : [{ label: 'Dashboard', href: '/' }];
 }
 
-function getSectionLabel(category: NotificationCategory, targetRoute: string): string {
-  if (targetRoute === '/sales-orders') return 'Sales Orders';
-  if (targetRoute === '/price-lists') return 'Price Lists';
-  if (targetRoute === '/quotations') return 'Quotations';
-  if (targetRoute === '/negotiations') return 'Negotiations';
-  if (targetRoute === '/opportunities') return 'Opportunities';
-  if (targetRoute === '/leads') return 'Leads';
-  if (targetRoute === '/budget') return 'Budget';
-  return category;
+function getNotificationTypeLabel(type: string): string {
+  switch (type) {
+    case 'discount_approval':
+      return 'Discount Approval';
+    case 'legal_review':
+      return 'Legal Review';
+    case 'stock_reservation':
+      return 'Stock Reservation';
+    case 'quotation':
+      return 'Quotations';
+    case 'sales_order':
+      return 'Sales Orders';
+    case 'lead':
+      return 'Leads';
+    case 'opportunity':
+      return 'Opportunities';
+    case 'negotiation':
+      return 'Negotiations';
+    case 'budget':
+      return 'Budget';
+    case 'warehouse':
+      return 'Warehouse';
+    default:
+      return type;
+  }
+}
+
+function getSectionLabel(type: string, link: string): string {
+  const cleanLink = link.split('?')[0];
+  if (cleanLink === '/sales-orders') return 'Sales Orders';
+  if (cleanLink === '/price-lists') return 'Price Lists';
+  if (cleanLink === '/quotations') return 'Quotations';
+  if (cleanLink === '/negotiations') return 'Negotiations';
+  if (cleanLink === '/opportunities') return 'Opportunities';
+  if (cleanLink === '/leads') return 'Leads';
+  if (cleanLink === '/budget') return 'Budget';
+  if (cleanLink === '/reports') return 'Reports';
+  if (cleanLink === '/legal') return 'Legal Inbox';
+  if (cleanLink === '/warehousing') return 'Warehousing';
+  if (cleanLink === '/finance') return 'Finance';
+  return getNotificationTypeLabel(type);
+}
+
+function formatNotificationTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function getOutcomeBadgeClass(outcome: string): string {
+  if (outcome === 'Approved' || outcome === 'Confirmed') {
+    return 'bg-[#e5ede1] text-[#2a5d34] border border-[#2a5d34]/20';
+  }
+  if (outcome === 'Rejected') {
+    return 'bg-[#fef2f2] text-[#a12f2f] border border-[#a12f2f]/20';
+  }
+  if (outcome === 'Redlined' || outcome === 'Shortage') {
+    return 'bg-[#fef9c3] text-[#854d0e] border border-[#eab308]/30';
+  }
+  return 'bg-[#e1e3de] text-[#252925] border border-[#d1d6cd]';
 }
 
 export function Header({
@@ -168,22 +230,30 @@ export function Header({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isModalOpen]);
 
-  const unreadCount = notifications.filter((n) => n.unread).length;
-  const readCount = notifications.length - unreadCount;
+  const roleNotifications = useMemo(
+    () => getNotificationsForRole(notifications, auth?.role),
+    [notifications, auth?.role]
+  );
+
+  const unreadCount = useMemo(
+    () => roleNotifications.filter(isNotificationPending).length,
+    [roleNotifications]
+  );
+  const readCount = roleNotifications.length - unreadCount;
 
   const filterList = (list: NotificationItem[], filter: NotificationFilter) => {
-    if (filter === 'Unread') return list.filter((n) => n.unread);
-    if (filter === 'Read') return list.filter((n) => !n.unread);
+    if (filter === 'Pending') return list.filter(isNotificationPending);
+    if (filter === 'Read') return list.filter(isNotificationRead);
     return list;
   };
 
-  const dropdownNotifications = filterList(notifications, dropdownFilter);
-  const modalNotifications = filterList(notifications, modalFilter);
+  const dropdownNotifications = filterList(roleNotifications, dropdownFilter);
+  const modalNotifications = filterList(roleNotifications, modalFilter);
 
   const activeModalNotif =
-    notifications.find((n) => n.id === selectedNotifId) ??
+    roleNotifications.find((n) => n.id === selectedNotifId) ??
     modalNotifications[0] ??
-    notifications[0] ??
+    roleNotifications[0] ??
     null;
 
   const handleOpenNotification = (item: NotificationItem, initialFilter?: NotificationFilter) => {
@@ -196,10 +266,17 @@ export function Header({
     setIsModalOpen(true);
   };
 
+  const handleGoToNotification = (item: NotificationItem) => {
+    markNotificationRead(item.id);
+    setShowNotifications(false);
+    setIsModalOpen(false);
+    router.push(item.link);
+  };
+
   const handleMarkAllRead = () => {
-    markAllNotificationsRead();
+    markAllNotificationsRead(auth?.role);
     toast('All Notifications Read', {
-      message: 'All workspace alerts have been marked as read.',
+      message: `All ${auth?.role ?? 'workspace'} alerts have been marked as read.`,
       type: 'info',
     });
   };
@@ -638,17 +715,18 @@ export function Header({
 
                 {/* Dropdown Filter Tabs */}
                 <div className="px-3 py-2 border-b border-[#f4f5f4] flex items-center gap-1.5">
-                  {(['All', 'Unread', 'Read'] as NotificationFilter[]).map((filterOption) => {
+                  {(['All', 'Pending', 'Read'] as NotificationFilter[]).map((filterOption) => {
                     const count =
                       filterOption === 'All'
-                        ? notifications.length
-                        : filterOption === 'Unread'
+                        ? roleNotifications.length
+                        : filterOption === 'Pending'
                         ? unreadCount
                         : readCount;
                     return (
                       <button
                         key={filterOption}
                         type="button"
+                        data-testid={`notifications-dropdown-filter-${filterOption.toLowerCase()}`}
                         onClick={() => setDropdownFilter(filterOption)}
                         className={`px-2.5 py-1 rounded-[6px] text-[11px] font-medium transition-colors cursor-pointer ${
                           dropdownFilter === filterOption
@@ -665,36 +743,72 @@ export function Header({
                 <div className="max-h-80 overflow-y-auto divide-y divide-[#f4f5f4]">
                   {dropdownNotifications.length === 0 ? (
                     <div className="p-5 text-center text-xs text-[#656665]">
-                      No {dropdownFilter.toLowerCase()} notifications.
+                      No {dropdownFilter.toLowerCase()} notifications for {auth?.role ?? 'this role'}.
                     </div>
                   ) : (
-                    dropdownNotifications.map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => handleOpenNotification(n, dropdownFilter === 'Read' ? 'All' : dropdownFilter)}
-                        className={`w-full text-left p-3 text-xs hover:bg-[#f4f5f4] transition-colors cursor-pointer block ${
-                          n.unread ? 'bg-[#e5ede1]/40' : ''
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2 mb-1">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            {n.unread && (
-                              <span className="w-2 h-2 rounded-full bg-[#a12f2f] shrink-0" />
-                            )}
-                            <span className="font-semibold text-[#252925] truncate">{n.title}</span>
+                    dropdownNotifications.map((n) => {
+                      const isPending = isNotificationPending(n);
+                      return (
+                        <div
+                          key={n.id}
+                          onClick={() =>
+                            handleOpenNotification(n, dropdownFilter === 'Read' ? 'All' : dropdownFilter)
+                          }
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleOpenNotification(n, dropdownFilter === 'Read' ? 'All' : dropdownFilter);
+                            }
+                          }}
+                          className={`w-full text-left p-3 text-xs hover:bg-[#f4f5f4] transition-colors cursor-pointer block ${
+                            isPending ? 'bg-[#e5ede1]/40' : ''
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2 mb-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {isPending && (
+                                <span className="w-2 h-2 rounded-full bg-[#a12f2f] shrink-0" />
+                              )}
+                              <span className="font-semibold text-[#252925] truncate">{n.title}</span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {n.resolved && (
+                                <span
+                                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${getOutcomeBadgeClass(
+                                    n.resolved.outcome
+                                  )}`}
+                                >
+                                  {n.resolved.outcome}
+                                </span>
+                              )}
+                              <span className="text-[10px] text-[#656665] bg-[#e1e3de] px-1.5 py-0.5 rounded">
+                                {getNotificationTypeLabel(n.type)}
+                              </span>
+                            </div>
                           </div>
-                          <span className="text-[10px] text-[#656665] bg-[#e1e3de] px-1.5 py-0.5 rounded shrink-0">
-                            {n.category}
-                          </span>
+                          <p className="text-[#656665] leading-relaxed line-clamp-2">{n.body}</p>
+                          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-[#828c6f]">
+                            <span className="truncate">
+                              {n.itemId ? `${n.itemId} · ` : ''}
+                              {formatNotificationTime(n.createdAt)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleGoToNotification(n);
+                              }}
+                              className="inline-flex items-center gap-1 font-semibold text-[#2a5d34] hover:underline shrink-0 cursor-pointer"
+                            >
+                              <span>Go to</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
-                        <p className="text-[#656665] leading-relaxed line-clamp-2">{n.summary}</p>
-                        <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#828c6f]">
-                          <span>{n.entityId}</span>
-                          <span>{n.timestamp.split('·')[0].trim()}</span>
-                        </div>
-                      </button>
-                    ))
+                      );
+                    })
                   )}
                 </div>
 
@@ -702,7 +816,7 @@ export function Header({
                   <button
                     type="button"
                     onClick={() => {
-                      const first = dropdownNotifications[0] ?? notifications[0];
+                      const first = dropdownNotifications[0] ?? roleNotifications[0];
                       if (first) {
                         setSelectedNotifId(first.id);
                       }
@@ -827,7 +941,8 @@ export function Header({
                     Notifications Center
                   </h2>
                   <p className="text-[11px] text-[#656665] truncate">
-                    {unreadCount} unread · {notifications.length} total alerts
+                    {auth?.role ? `${auth.role} · ` : ''}
+                    {unreadCount} pending · {roleNotifications.length} total alerts
                   </p>
                 </div>
               </div>
@@ -861,11 +976,11 @@ export function Header({
                 className="w-full md:w-[38%] border-b md:border-b-0 md:border-r border-[#e1e3de] flex flex-col min-h-0 max-h-[34vh] md:max-h-none bg-white"
               >
                 <div data-testid="notifications-modal-filter-row" className="p-3 border-b border-[#e1e3de] flex items-center gap-1.5 shrink-0 bg-[#f9faf9]">
-                  {(['All', 'Unread', 'Read'] as NotificationFilter[]).map((filterOption) => {
+                  {(['All', 'Pending', 'Read'] as NotificationFilter[]).map((filterOption) => {
                     const count =
                       filterOption === 'All'
-                        ? notifications.length
-                        : filterOption === 'Unread'
+                        ? roleNotifications.length
+                        : filterOption === 'Pending'
                         ? unreadCount
                         : readCount;
                     return (
@@ -894,6 +1009,7 @@ export function Header({
                   ) : (
                     modalNotifications.map((item) => {
                       const isSelected = activeModalNotif?.id === item.id;
+                      const isPending = isNotificationPending(item);
                       return (
                         <button
                           key={item.id}
@@ -905,17 +1021,17 @@ export function Header({
                           className={`w-full text-left p-3 transition-colors cursor-pointer block border-l-3 ${
                             isSelected
                               ? 'bg-[#e5ede1]/65 border-l-[#2a5d34]'
-                              : item.unread
+                              : isPending
                               ? 'bg-[#f4f5f4]/60 border-l-transparent hover:bg-[#f4f5f4]'
                               : 'bg-white border-l-transparent hover:bg-[#f4f5f4]'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              {item.unread && (
+                              {isPending && (
                                 <span
                                   className="w-2 h-2 rounded-full bg-[#a12f2f] shrink-0"
-                                  aria-label="Unread"
+                                  aria-label="Pending"
                                 />
                               )}
                               <span className="text-xs font-semibold text-[#252925] truncate">
@@ -924,11 +1040,22 @@ export function Header({
                             </div>
                           </div>
                           <div className="mt-1.5 flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#e1e3de] text-[#252925]">
-                              {item.category}
-                            </span>
-                            <span className="text-[10px] text-[#828c6f] truncate">
-                              {item.timestamp.split('·')[0].trim()}
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#e1e3de] text-[#252925] truncate">
+                                {getNotificationTypeLabel(item.type)}
+                              </span>
+                              {item.resolved && (
+                                <span
+                                  className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold ${getOutcomeBadgeClass(
+                                    item.resolved.outcome
+                                  )}`}
+                                >
+                                  {item.resolved.outcome}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] text-[#828c6f] truncate shrink-0">
+                              {formatNotificationTime(item.createdAt).split(',')[0]}
                             </span>
                           </div>
                         </button>
@@ -948,20 +1075,32 @@ export function Header({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-semibold bg-[#e5ede1] text-[#2a5d34]">
                         <Building2 className="w-3.5 h-3.5" />
-                        {activeModalNotif.category}
+                        {getNotificationTypeLabel(activeModalNotif.type)}
                       </span>
-                      <span className="px-2.5 py-1 rounded-[6px] text-xs font-mono font-medium bg-[#e1e3de] text-[#252925]">
-                        {activeModalNotif.entityId}
-                      </span>
+                      {activeModalNotif.itemId && (
+                        <span className="px-2.5 py-1 rounded-[6px] text-xs font-mono font-medium bg-[#e1e3de] text-[#252925]">
+                          {activeModalNotif.itemId}
+                        </span>
+                      )}
                       <span
                         className={`px-2.5 py-1 rounded-[6px] text-xs font-medium ${
-                          activeModalNotif.unread
+                          isNotificationPending(activeModalNotif)
                             ? 'bg-[#fef2f2] text-[#a12f2f] border border-[#a12f2f]/20'
                             : 'bg-white text-[#2a5d34] border border-[#d1d6cd]'
                         }`}
                       >
-                        {activeModalNotif.unread ? 'Unread' : 'Read'}
+                        {isNotificationPending(activeModalNotif) ? 'Pending' : 'Read'}
                       </span>
+                      {activeModalNotif.resolved && (
+                        <span
+                          data-testid="notification-resolved-outcome"
+                          className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold ${getOutcomeBadgeClass(
+                            activeModalNotif.resolved.outcome
+                          )}`}
+                        >
+                          {activeModalNotif.resolved.outcome}
+                        </span>
+                      )}
                     </div>
 
                     <div>
@@ -969,52 +1108,55 @@ export function Header({
                         {activeModalNotif.title}
                       </h3>
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#656665]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <UserCheck className="w-3.5 h-3.5 text-[#828c6f]" />
-                          {activeModalNotif.actor}
-                        </span>
+                        {activeModalNotif.actor && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <UserCheck className="w-3.5 h-3.5 text-[#828c6f]" />
+                            {activeModalNotif.actor}
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-[#828c6f]" />
-                          {activeModalNotif.timestamp}
+                          {formatNotificationTime(activeModalNotif.createdAt)}
                         </span>
                       </div>
                     </div>
 
                     <div className="rounded-[8px] border border-[#d1d6cd] bg-white p-4 space-y-2.5">
                       <p className="text-xs font-semibold text-[#2a5d34] uppercase tracking-wide">
-                        Summary
+                        Details
                       </p>
-                      <p className="text-sm font-medium text-[#252925] leading-relaxed">
-                        {activeModalNotif.summary}
+                      <p className="text-sm text-[#252925] leading-relaxed">
+                        {activeModalNotif.body}
                       </p>
-                      <div className="border-t border-[#e1e3de] pt-2.5">
-                        <p className="text-xs sm:text-sm text-[#656665] leading-relaxed">
-                          {activeModalNotif.content}
-                        </p>
-                      </div>
+                      {activeModalNotif.resolved && (
+                        <div className="border-t border-[#e1e3de] pt-2.5 text-xs text-[#656665]">
+                          Resolved as <strong className="text-[#252925]">{activeModalNotif.resolved.outcome}</strong> by{' '}
+                          <span className="font-medium text-[#252925]">{activeModalNotif.resolved.by}</span> ·{' '}
+                          {formatNotificationTime(activeModalNotif.resolved.at)}
+                        </div>
+                      )}
                     </div>
 
-                    {canAccessRoute(auth?.role, activeModalNotif.targetRoute) && (
-                      <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const dest =
-                              activeModalNotif.targetRoute === '/quotations' &&
-                              activeModalNotif.entityId?.startsWith('QUO-')
-                                ? `/quotations?quotationId=${activeModalNotif.entityId}`
-                                : activeModalNotif.targetRoute;
-                            setIsModalOpen(false);
-                            router.push(dest);
-                          }}
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[#2a5d34] hover:bg-[#224b2a] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                        >
-                          <span>
-                            Open in {getSectionLabel(activeModalNotif.category, activeModalNotif.targetRoute)} →
-                          </span>
-                        </button>
-                      </div>
-                    )}
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        data-testid="notification-goto-button"
+                        onClick={() => {
+                          const targetLink =
+                            activeModalNotif.link === '/quotations' &&
+                            activeModalNotif.itemId?.startsWith('QUO-')
+                              ? `/quotations?quotationId=${activeModalNotif.itemId}`
+                              : activeModalNotif.link;
+                          handleGoToNotification({ ...activeModalNotif, link: targetLink });
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[#2a5d34] hover:bg-[#224b2a] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                      >
+                        <span>
+                          Go to {getSectionLabel(activeModalNotif.type, activeModalNotif.link)}
+                        </span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="h-full flex items-center justify-center text-sm text-[#656665]">
