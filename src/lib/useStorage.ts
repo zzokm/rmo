@@ -12,6 +12,7 @@ import {
   INITIAL_PROMO_RULES,
   INITIAL_BUDGET,
   INITIAL_NOTIFICATIONS,
+  INITIAL_DAILY_SUMMARIES,
 } from './mock-data';
 import {
   getStoredAuth,
@@ -25,6 +26,7 @@ import {
   getStoredPromoRules,
   getStoredBudget,
   getStoredNotifications,
+  getStoredDailySummaries,
 } from './storage';
 
 function readClientSnapshot() {
@@ -41,6 +43,7 @@ function readClientSnapshot() {
     promoRules: getStoredPromoRules(),
     budget: getStoredBudget(),
     notifications: getStoredNotifications(),
+    dailySummaries: getStoredDailySummaries(),
   };
 }
 
@@ -61,6 +64,7 @@ const SERVER_SNAPSHOT: RmoSnapshot = {
   promoRules: INITIAL_PROMO_RULES,
   budget: INITIAL_BUDGET,
   notifications: INITIAL_NOTIFICATIONS,
+  dailySummaries: INITIAL_DAILY_SUMMARIES,
 };
 
 let cachedClientSnapshot: RmoSnapshot | null = null;

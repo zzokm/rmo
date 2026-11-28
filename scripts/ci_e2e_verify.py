@@ -513,7 +513,27 @@ def check_core_interactions(browser) -> None:
     page.wait_for_url("**/opportunities", timeout=10000)
     print("[interaction] Clickable breadcrumbs, flow stepper, and Back button navigation verified")
 
-    # 13. Role Switcher, Hide-Not-Disable Guards & External Role Isolation
+    # 13. Finance Daily Summary Generation (Manager on /reports)
+    page.goto(f"{BASE_URL}/reports", wait_until="networkidle")
+    summary_strip = page.locator('[data-testid="daily-sales-summary-strip"]')
+    assert summary_strip.is_visible(), "Daily Sales Summary strip missing on /reports"
+    strip_text = summary_strip.inner_text()
+    assert "November 05, 2026" not in strip_text and "$45,000" not in strip_text, (
+        f"Static Daily Sales Summary constants still present: {strip_text}"
+    )
+    gen_btn = page.locator('[data-testid="generate-daily-summary-btn"]')
+    assert gen_btn.is_visible(), "Generate now button must be visible for Sales Manager"
+    today_iso = page.evaluate("() => new Date().toISOString().slice(0, 10)")
+    gen_btn.click()
+    page.wait_for_timeout(300)
+    gen_btn.click()
+    page.wait_for_timeout(300)
+    assert f"Report Date: {today_iso}" in summary_strip.inner_text(), (
+        f"Generated summary date {today_iso} not shown in Reports strip"
+    )
+    print("[interaction] Manager 'Generate now' on /reports updates live summary without duplication")
+
+    # 14. Role Switcher, Hide-Not-Disable Guards & External Role Isolation
     page.goto(f"{BASE_URL}/", wait_until="networkidle")
     page.locator('[data-testid="user-profile-button"]:visible').first.click()
     page.locator('[data-testid="role-switch-USR-001"]:visible').first.click()
@@ -536,7 +556,13 @@ def check_core_interactions(browser) -> None:
     )
     page.goto(f"{BASE_URL}/", wait_until="networkidle")
     page.wait_for_url("**/leads", timeout=10000)
-    print("[interaction] Sales Rep role switch, reload persistence, Dashboard/Lead-Assign hiding, and / guard redirect verified")
+
+    # Verify Generate now button is hidden for Sales Rep on /reports
+    page.goto(f"{BASE_URL}/reports", wait_until="networkidle")
+    assert page.locator('[data-testid="generate-daily-summary-btn"]').count() == 0, (
+        "Generate now button must be hidden for Sales Rep"
+    )
+    print("[interaction] Sales Rep role switch, reload persistence, Dashboard/Lead-Assign/Generate-now hiding, and / guard redirect verified")
 
     # Verify all 3 external roles have minimal nav and redirect away from sales URLs
     external_checks = [
@@ -559,7 +585,35 @@ def check_core_interactions(browser) -> None:
         page.wait_for_url(f"**{home_route}", timeout=10000)
     print("[interaction] External roles (Legal, Warehousing, Finance) minimal nav & URL guard redirects verified")
 
-    # 14. Sign out + strict unauthenticated redirect
+    # 15. Finance Daily Summaries Inbox, Detail Page & CSV Export (as USR-008 on /finance)
+    finance_inbox = page.locator('[data-testid="finance-daily-summaries"]')
+    assert finance_inbox.is_visible(), "Finance daily summaries inbox missing on /finance"
+    today_rows = page.locator(f'[data-testid="finance-summary-row-{today_iso}"]')
+    assert today_rows.count() == 1, (
+        f"Expected exactly 1 summary row for {today_iso} (no duplicates), found {today_rows.count()}"
+    )
+    page.locator(f'[data-testid="view-summary-{today_iso}"]').click()
+    page.wait_for_url(f"**/finance/summaries/{today_iso}", timeout=10000)
+    detail_el = page.locator('[data-testid="finance-summary-detail"]')
+    detail_el.wait_for(state="visible", timeout=10000)
+    detail_text = detail_el.inner_text()
+    assert "Revenue Earned" in detail_text and "Cash Receipts" in detail_text and "Sales Tax" in detail_text, (
+        "Summary detail page missing required breakdown fields"
+    )
+    with page.expect_download(timeout=10000) as fin_dl:
+        page.locator('[data-testid="export-summary-csv-btn"]').click()
+    fin_download = fin_dl.value
+    assert fin_download.suggested_filename == f"Finance_Daily_Summary_{today_iso}.csv", (
+        f"Unexpected summary CSV filename: {fin_download.suggested_filename}"
+    )
+    fin_csv_path = os.path.join(tempfile.gettempdir(), fin_download.suggested_filename)
+    fin_download.save_as(fin_csv_path)
+    with open(fin_csv_path, "r", encoding="utf-8") as f:
+        fin_csv = f.read()
+    assert "Summary ID" in fin_csv and today_iso in fin_csv, "Summary CSV missing expected headers/date"
+    print("[interaction] Finance daily summaries inbox, dedicated detail page, and CSV export verified")
+
+    # 16. Sign out + strict unauthenticated redirect
     page.locator('button[aria-label="Sign out / switch user"]:visible').first.click()
     page.wait_for_url("**/login", timeout=10000)
     page.goto(f"{BASE_URL}/quotations", wait_until="networkidle")

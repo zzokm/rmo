@@ -12,6 +12,7 @@ import {
   PromotionalRule,
   BudgetRequest,
   NotificationItem,
+  DailySummary,
 } from '@/types';
 import { isValidUserRole } from './auth';
 import {
@@ -25,6 +26,7 @@ import {
   INITIAL_PROMO_RULES,
   INITIAL_BUDGET,
   INITIAL_NOTIFICATIONS,
+  INITIAL_DAILY_SUMMARIES,
 } from './mock-data';
 
 export type { AuthUser };
@@ -41,6 +43,7 @@ const STORAGE_KEYS = {
   PROMO_RULES: 'rmo_promo_rules_data_v2',
   BUDGET: 'rmo_budget_data_v2',
   NOTIFICATIONS: 'rmo_notifications_v1',
+  SUMMARIES: 'rmo_summaries_v1',
 };
 
 const notifyChange = (key: string) => {
@@ -471,6 +474,44 @@ export const markAllNotificationsRead = (): NotificationItem[] => {
   return updated;
 };
 
+export const getStoredDailySummaries = (): DailySummary[] => {
+  if (typeof window === 'undefined') return INITIAL_DAILY_SUMMARIES;
+  const val = localStorage.getItem(STORAGE_KEYS.SUMMARIES);
+  if (!val) {
+    localStorage.setItem(STORAGE_KEYS.SUMMARIES, JSON.stringify(INITIAL_DAILY_SUMMARIES));
+    return INITIAL_DAILY_SUMMARIES;
+  }
+  try {
+    const parsed = JSON.parse(val);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      localStorage.setItem(STORAGE_KEYS.SUMMARIES, JSON.stringify(INITIAL_DAILY_SUMMARIES));
+      return INITIAL_DAILY_SUMMARIES;
+    }
+    return [...(parsed as DailySummary[])].sort((a, b) => b.date.localeCompare(a.date));
+  } catch {
+    return INITIAL_DAILY_SUMMARIES;
+  }
+};
+
+export const saveStoredDailySummaries = (summaries: DailySummary[]) => {
+  if (typeof window !== 'undefined') {
+    const sorted = [...summaries].sort((a, b) => b.date.localeCompare(a.date));
+    localStorage.setItem(STORAGE_KEYS.SUMMARIES, JSON.stringify(sorted));
+    notifyChange(STORAGE_KEYS.SUMMARIES);
+  }
+};
+
+export const upsertDailySummary = (summary: DailySummary): DailySummary[] => {
+  const current = getStoredDailySummaries();
+  const exists = current.some((s) => s.date === summary.date);
+  const updated = exists
+    ? current.map((s) => (s.date === summary.date ? { ...summary, id: s.id || summary.id } : s))
+    : [summary, ...current];
+  const sorted = [...updated].sort((a, b) => b.date.localeCompare(a.date));
+  saveStoredDailySummaries(sorted);
+  return sorted;
+};
+
 export const resetAllToDemo = () => {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(INITIAL_LEADS));
@@ -483,6 +524,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.PROMO_RULES, JSON.stringify(INITIAL_PROMO_RULES));
     localStorage.setItem(STORAGE_KEYS.BUDGET, JSON.stringify(INITIAL_BUDGET));
     localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
+    localStorage.setItem(STORAGE_KEYS.SUMMARIES, JSON.stringify(INITIAL_DAILY_SUMMARIES));
     notifyChange('ALL');
   }
 };

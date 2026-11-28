@@ -4,11 +4,32 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useToast } from '@/components/ui/Toast';
-import { Download, Filter, ChevronDown, Calendar, Check } from 'lucide-react';
+import { Download, Filter, ChevronDown, Calendar, Check, RefreshCw } from 'lucide-react';
 import { exportWarehouseDemandForecast } from '@/lib/export-warehouse';
+import { useRmoData } from '@/lib/useStorage';
+import { can } from '@/lib/permissions';
+import { computeDailySummary } from '@/lib/finance-summary';
+import { upsertDailySummary } from '@/lib/storage';
 
 export default function ReportsPage() {
   const { toast } = useToast();
+  const { auth, salesOrders, opportunities, dailySummaries } = useRmoData();
+  const canGenerateSummary = can(auth?.role, 'generate_finance_summary');
+  const latestSummary = dailySummaries[0];
+
+  const handleGenerateDailySummary = () => {
+    if (!canGenerateSummary) return;
+    const summary = computeDailySummary({
+      salesOrders,
+      opportunities,
+      generatedBy: auth?.name || 'Sales Manager',
+    });
+    upsertDailySummary(summary);
+    toast('Daily Summary Generated', {
+      message: `${summary.date}: ${summary.closedDealsCount} closed deals (${summary.wonCount}W/${summary.lostCount}L), $${summary.revenueEarned.toLocaleString()} earned.`,
+      type: 'success',
+    });
+  };
 
   const [activeTab, setActiveTab] = useState<'Sales Reports' | 'Forecast'>('Sales Reports');
   const [dateRange, setDateRange] = useState('Oct 1, 2026 → Oct 31, 2026');
@@ -341,33 +362,71 @@ export default function ReportsPage() {
               )}
             </div>
 
-            {/* Inline Daily Sales Summary Strip (moved from Budget to Reports in latest Figma) */}
-            <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-[12px]">
-              <span className="text-[#252925] font-normal">Daily Sales Summary Report</span>
-              <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[11px]">
-                Submitted
-              </span>
-              <div className="flex items-center gap-3 sm:gap-4 text-[#252925]">
-                <div className="leading-tight">
-                  <div className="text-[10px] text-[#656665]">Closed Deals</div>
-                  <div className="font-bold text-[12px]">24</div>
-                </div>
-                <div className="leading-tight">
-                  <div className="text-[10px] text-[#656665]">Won/Lost</div>
-                  <div className="font-bold text-[12px]">6/18</div>
-                </div>
-                <div className="leading-tight">
-                  <div className="text-[10px] text-[#656665]">Revenue Earned</div>
-                  <div className="font-bold text-[12px]">$45,000</div>
-                </div>
-                <div className="leading-tight">
-                  <div className="text-[10px] text-[#656665]">Unrealized Revenue</div>
-                  <div className="font-bold text-[12px]">$12,000</div>
-                </div>
-              </div>
-              <span className="text-[11px] text-[#656665]">
-                Report Date: November 05, 2026
-              </span>
+            {/* Inline Daily Sales Summary Strip */}
+            <div
+              data-testid="daily-sales-summary-strip"
+              className="flex flex-wrap items-center gap-3 sm:gap-4 text-[12px]"
+            >
+              <span className="text-[#252925] font-medium">Daily Sales Summary Report</span>
+              {latestSummary ? (
+                <>
+                  <span className="px-2.5 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[11px] font-medium">
+                    {latestSummary.status}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-[#252925]">
+                    <div className="leading-tight">
+                      <div className="text-[10px] text-[#656665]">Closed Deals</div>
+                      <div className="font-bold text-[12px] tabular-nums">{latestSummary.closedDealsCount}</div>
+                    </div>
+                    <div className="leading-tight">
+                      <div className="text-[10px] text-[#656665]">Won/Lost</div>
+                      <div className="font-bold text-[12px] tabular-nums">
+                        {latestSummary.wonCount}/{latestSummary.lostCount}
+                      </div>
+                    </div>
+                    <div className="leading-tight">
+                      <div className="text-[10px] text-[#656665]">Revenue Earned</div>
+                      <div className="font-bold text-[12px] tabular-nums">
+                        ${latestSummary.revenueEarned.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="leading-tight">
+                      <div className="text-[10px] text-[#656665]">Unrealized Revenue</div>
+                      <div className="font-bold text-[12px] tabular-nums">
+                        ${latestSummary.unrealizedRevenue.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="leading-tight">
+                      <div className="text-[10px] text-[#656665]">Cash / Card</div>
+                      <div className="font-bold text-[12px] tabular-nums">
+                        ${latestSummary.cashReceipts.toLocaleString()} / ${latestSummary.cardReceipts.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="leading-tight">
+                      <div className="text-[10px] text-[#656665]">Sales Tax (14%)</div>
+                      <div className="font-bold text-[12px] tabular-nums">
+                        ${latestSummary.salesTax.toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-[11px] text-[#656665]">
+                    Report Date: {latestSummary.date}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[11px] text-[#656665]">No daily summary generated yet.</span>
+              )}
+              {canGenerateSummary && (
+                <button
+                  type="button"
+                  data-testid="generate-daily-summary-btn"
+                  onClick={handleGenerateDailySummary}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Generate now
+                </button>
+              )}
             </div>
           </div>
 
@@ -494,6 +553,9 @@ export default function ReportsPage() {
             <li>Marketing: Campaign sales feedback (top products, sales volumes, demand trends). Sent at end of each campaign.</li>
             <li>Warehousing: Sales forecast for demand planning. Sent on export.</li>
           </ul>
+          <p className="text-[11px] text-[#656665] pt-1">
+            Note: Daily sales summaries calculate sales tax at a flat 14% VAT on earned revenue; order payment method defaults to Card when unspecified.
+          </p>
         </div>
       </main>
     </div>

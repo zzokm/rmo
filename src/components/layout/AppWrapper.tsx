@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { Suspense, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
@@ -109,7 +109,9 @@ function AppGuard({ children }: { children: React.ReactNode }) {
 export function AppWrapper({ children }: { children: React.ReactNode }) {
   return (
     <ToastProvider>
-      <AppGuard>{children}</AppGuard>
+      <Suspense fallback={null}>
+        <AppGuard>{children}</AppGuard>
+      </Suspense>
     </ToastProvider>
   );
 }
