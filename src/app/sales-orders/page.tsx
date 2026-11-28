@@ -155,6 +155,7 @@ export default function SalesOrdersPage() {
       stockReserved: true,
       discountApproved: true,
       legalApproved: true,
+      paymentMethod: 'Card',
     };
 
     addSalesOrder(newOrder);

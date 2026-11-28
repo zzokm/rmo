@@ -177,6 +177,24 @@ export interface SalesOrder {
   discountApproved: boolean;
   legalApproved: boolean;
   transmissionFailed?: boolean;
+  paymentMethod?: 'Cash' | 'Card';
+}
+
+export interface DailySummary {
+  id: string;
+  date: string; // YYYY-MM-DD
+  closedDealsCount: number;
+  wonCount: number;
+  lostCount: number;
+  revenueEarned: number;
+  unrealizedRevenue: number;
+  cashReceipts: number;
+  cardReceipts: number;
+  salesTax: number;
+  redemptionsTotal?: number;
+  generatedBy: string;
+  generatedAt: string;
+  status: 'Generated' | 'Submitted';
 }
 
 export interface CancellationRefundRequest {
