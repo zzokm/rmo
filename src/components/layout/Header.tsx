@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, Bell, User, Check, X, ShieldCheck, ArrowRight, Tag, FileText, ShoppingBag, Users, Layers, Menu } from 'lucide-react';
+import { Search, Bell, User, X, ArrowRight, Tag, FileText, ShoppingBag, Users, Layers, Menu } from 'lucide-react';
 import { useRmoData } from '@/lib/useStorage';
 import { useMobileNav } from './Shell';
 

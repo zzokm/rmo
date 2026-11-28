@@ -6,7 +6,7 @@ import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
 import { addLead, updateLead } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, Check, X, UserPlus, Sparkles, AlertCircle } from 'lucide-react';
+import { ChevronDown, Check, X } from 'lucide-react';
 import { Lead } from '@/types';
 
 export default function LeadsPage() {
@@ -31,7 +31,7 @@ export default function LeadsPage() {
   // Inline Capture Form State (matching PDF Page 3)
   const [modalLeadName, setModalLeadName] = useState('Nora Patel');
   const [modalContactInfo, setModalContactInfo] = useState('nora.patel@');
-  const [modalLeadSource, setModalLeadSource] = useState('Web enquiry');
+  const [modalLeadSource, setModalLeadSource] = useState<Lead['source']>('Web enquiry');
   const [modalSourceRef, setModalSourceRef] = useState('WEB-2026-1030');
   const [modalInitialInterest, setModalInitialInterest] = useState('Winter team equipment');
   const [modalEstValue, setModalEstValue] = useState('$3,600');
@@ -106,7 +106,7 @@ export default function LeadsPage() {
       id: nextId,
       name: modalLeadName,
       email: modalContactInfo,
-      source: (modalLeadSource as any) || 'Web enquiry',
+      source: modalLeadSource || 'Web enquiry',
       sourceRef: modalSourceRef,
       assignedTo: 'Unassigned',
       assignedStatus: 'Active',
@@ -397,7 +397,7 @@ export default function LeadsPage() {
                     <div className="relative">
                       <select
                         value={modalLeadSource}
-                        onChange={(e) => setModalLeadSource(e.target.value)}
+                        onChange={(e) => setModalLeadSource(e.target.value as Lead['source'])}
                         className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
                       >
                         {['Web enquiry', 'Referral', 'Event', 'Partner', 'Direct'].map((s) => (

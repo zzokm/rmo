@@ -1,6 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
+import {
+  INITIAL_LEADS,
+  INITIAL_OPPORTUNITIES,
+  INITIAL_QUOTATION,
+  INITIAL_NEGOTIATION_ROUNDS,
+  INITIAL_SALES_ORDERS,
+  INITIAL_CANCELLATIONS,
+  INITIAL_PRODUCTS,
+  INITIAL_PROMO_RULES,
+  INITIAL_BUDGET,
+} from './mock-data';
 import {
   getStoredAuth,
   getStoredLeads,
@@ -14,62 +25,69 @@ import {
   getStoredBudget,
 } from './storage';
 
-export function useRmoData() {
-  const [auth, setAuth] = useState(getStoredAuth());
-  const [leads, setLeads] = useState(getStoredLeads());
-  const [opportunities, setOpportunities] = useState(getStoredOpportunities());
-  const [quotation, setQuotation] = useState(getStoredQuotation());
-  const [negotiations, setNegotiations] = useState(getStoredNegotiations());
-  const [salesOrders, setSalesOrders] = useState(getStoredSalesOrders());
-  const [cancellations, setCancellations] = useState(getStoredCancellations());
-  const [products, setProducts] = useState(getStoredProducts());
-  const [promoRules, setPromoRules] = useState(getStoredPromoRules());
-  const [budget, setBudget] = useState(getStoredBudget());
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    // Initial sync
-    setAuth(getStoredAuth());
-    setLeads(getStoredLeads());
-    setOpportunities(getStoredOpportunities());
-    setQuotation(getStoredQuotation());
-    setNegotiations(getStoredNegotiations());
-    setSalesOrders(getStoredSalesOrders());
-    setCancellations(getStoredCancellations());
-    setProducts(getStoredProducts());
-    setPromoRules(getStoredPromoRules());
-    setBudget(getStoredBudget());
-
-    const handler = () => {
-      setAuth(getStoredAuth());
-      setLeads(getStoredLeads());
-      setOpportunities(getStoredOpportunities());
-      setQuotation(getStoredQuotation());
-      setNegotiations(getStoredNegotiations());
-      setSalesOrders(getStoredSalesOrders());
-      setCancellations(getStoredCancellations());
-      setProducts(getStoredProducts());
-      setPromoRules(getStoredPromoRules());
-      setBudget(getStoredBudget());
-    };
-
-    window.addEventListener('rmo_storage_update', handler);
-    return () => window.removeEventListener('rmo_storage_update', handler);
-  }, []);
-
+function readClientSnapshot() {
   return {
-    mounted,
-    auth,
-    leads,
-    opportunities,
-    quotation,
-    negotiations,
-    salesOrders,
-    cancellations,
-    products,
-    promoRules,
-    budget,
+    mounted: true as const,
+    auth: getStoredAuth(),
+    leads: getStoredLeads(),
+    opportunities: getStoredOpportunities(),
+    quotation: getStoredQuotation(),
+    negotiations: getStoredNegotiations(),
+    salesOrders: getStoredSalesOrders(),
+    cancellations: getStoredCancellations(),
+    products: getStoredProducts(),
+    promoRules: getStoredPromoRules(),
+    budget: getStoredBudget(),
   };
 }
 
+type RmoSnapshot = Omit<ReturnType<typeof readClientSnapshot>, 'mounted'> & {
+  mounted: boolean;
+};
+
+const SERVER_SNAPSHOT: RmoSnapshot = {
+  mounted: false,
+  auth: { email: 's.ahmed@rmo.com', name: 'Sarah Ahmed', role: 'Sales Representative' },
+  leads: INITIAL_LEADS,
+  opportunities: INITIAL_OPPORTUNITIES,
+  quotation: INITIAL_QUOTATION,
+  negotiations: INITIAL_NEGOTIATION_ROUNDS,
+  salesOrders: INITIAL_SALES_ORDERS,
+  cancellations: INITIAL_CANCELLATIONS,
+  products: INITIAL_PRODUCTS,
+  promoRules: INITIAL_PROMO_RULES,
+  budget: INITIAL_BUDGET,
+};
+
+let cachedClientSnapshot: RmoSnapshot | null = null;
+
+function getClientSnapshot(): RmoSnapshot {
+  if (!cachedClientSnapshot) {
+    cachedClientSnapshot = readClientSnapshot();
+  }
+  return cachedClientSnapshot;
+}
+
+function getServerSnapshot(): RmoSnapshot {
+  return SERVER_SNAPSHOT;
+}
+
+function subscribe(callback: () => void) {
+  if (typeof window === 'undefined') return () => {};
+
+  const handler = () => {
+    cachedClientSnapshot = null;
+    callback();
+  };
+
+  window.addEventListener('rmo_storage_update', handler);
+  window.addEventListener('storage', handler);
+  return () => {
+    window.removeEventListener('rmo_storage_update', handler);
+    window.removeEventListener('storage', handler);
+  };
+}
+
+export function useRmoData() {
+  return useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
+}

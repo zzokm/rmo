@@ -2,13 +2,11 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
-import { useRmoData } from '@/lib/useStorage';
 import { useToast } from '@/components/ui/Toast';
-import { Download, Filter, ChevronDown, Calendar, Check, FileDown } from 'lucide-react';
+import { Download, Filter, ChevronDown, Calendar, Check } from 'lucide-react';
 import { exportScmDemandForecast } from '@/lib/export-scm';
 
 export default function ReportsPage() {
-  const { auth } = useRmoData();
   const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'Sales Reports' | 'Forecast'>('Sales Reports');

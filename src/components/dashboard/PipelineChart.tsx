@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Download, Info, CheckCircle2 } from 'lucide-react';
+import { Download, CheckCircle2 } from 'lucide-react';
 import { useToast } from '../ui/Toast';
 
 export function PipelineChart() {

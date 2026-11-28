@@ -25,6 +25,9 @@
 *.pem
 *.zip
 screenshots/
+screenshots_live/
+scripts/*.png
+scripts/*.csv
 corporate_nodes/
 
 # debug

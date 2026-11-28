@@ -1,21 +1,20 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
 import { saveStoredQuotation } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, AlertTriangle, Plus, Check, Trash2, CheckCircle2, Download } from 'lucide-react';
-import { QuotationLineItem } from '@/types';
+import { ChevronDown, AlertTriangle, Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import { Quotation, QuotationLineItem } from '@/types';
 
 export default function QuotationsPage() {
   const router = useRouter();
-  const { quotation, products, auth } = useRmoData();
+  const { quotation, products } = useRmoData();
   const { toast } = useToast();
 
-  const [status, setStatus] = useState(quotation?.status || 'Draft');
+  const [status, setStatus] = useState<Quotation['status']>(quotation?.status || 'Draft');
   const [discountPercentVal, setDiscountPercentVal] = useState(quotation?.discountPercent || 15);
   const [isRetryingScm, setIsRetryingScm] = useState(false);
   const [scmState, setScmState] = useState<'offline' | 'checked'>('offline');
@@ -46,6 +45,7 @@ export default function QuotationsPage() {
   ]);
 
   const catalogRef = useRef<HTMLDivElement>(null);
+  const nextItemIdRef = useRef(3);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -81,7 +81,7 @@ export default function QuotationsPage() {
     if (!p) return;
 
     const newItem: QuotationLineItem = {
-      id: `item-${Date.now()}`,
+      id: `item-${nextItemIdRef.current++}`,
       productName: p.name.split(' (')[0],
       sku: p.sku,
       quantity: 5,
@@ -129,7 +129,7 @@ export default function QuotationsPage() {
   const handleSaveDraft = () => {
     const updated = {
       ...quotation,
-      status: status as any,
+      status,
       discountPercent: discountPercentVal,
       discountAmount,
       subtotalGross,
@@ -140,36 +140,6 @@ export default function QuotationsPage() {
     saveStoredQuotation(updated);
     toast('Quotation Saved', {
       message: `QUO-001 draft saved with total $${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}.`,
-      type: 'success',
-    });
-  };
-
-  const handleExportQuote = () => {
-    const csvContent = [
-      'Quotation ID,Customer,Tier,Status,Valid Until',
-      'QUO-001,Summit Adventures,Trade,Draft,Nov 30 2026',
-      '',
-      'Line Items:',
-      'SKU,Product Name,Quantity,Unit Price,Discount %,Line Total',
-      ...lineItems.map(
-        (i) => `${i.sku},"${i.productName}",${i.quantity},${i.unitPrice},${discountPercentVal}%,${i.lineTotal}`
-      ),
-      '',
-      `Subtotal Gross,$${subtotalGross.toFixed(2)}`,
-      `Discount (${discountPercentVal}%),-$${discountAmount.toFixed(2)}`,
-      `Final Total,$${finalTotal.toFixed(2)}`,
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Quotation_QUO_001_Rev2.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-
-    toast('Quotation Exported', {
-      message: 'Downloaded Quotation_QUO_001_Rev2.csv with all line items and terms.',
       type: 'success',
     });
   };
@@ -244,7 +214,7 @@ export default function QuotationsPage() {
             <div className="relative">
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value as any)}
+                onChange={(e) => setStatus(e.target.value as Quotation['status'])}
                 className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
               >
                 <option value="Draft">Draft</option>

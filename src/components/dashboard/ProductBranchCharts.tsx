@@ -20,6 +20,61 @@ interface ProductBranchChartsProps {
   rep?: string;
 }
 
+interface BarTooltipPayloadItem {
+  payload: {
+    name: string;
+    fullLabel: string;
+    units: string;
+  };
+}
+
+interface CustomBarTooltipProps {
+  active?: boolean;
+  payload?: BarTooltipPayloadItem[];
+}
+
+function CustomBarTooltip({ active, payload }: CustomBarTooltipProps) {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload;
+    return (
+      <div className="bg-white border border-[#d1d6cd] px-3 py-2 rounded-[6px] shadow-sm text-[12px] z-50">
+        <div className="font-bold text-[#252925]">{data.name}</div>
+        <div className="text-[#2a5d34] font-semibold">{data.fullLabel}</div>
+        <div className="text-[#656665] text-[11px]">{data.units}</div>
+      </div>
+    );
+  }
+  return null;
+}
+
+interface PieTooltipPayloadItem {
+  payload: {
+    name: string;
+    label: string;
+    percent: string;
+  };
+}
+
+interface CustomPieTooltipProps {
+  active?: boolean;
+  payload?: PieTooltipPayloadItem[];
+}
+
+function CustomPieTooltip({ active, payload }: CustomPieTooltipProps) {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload;
+    return (
+      <div className="bg-white border border-[#d1d6cd] px-3 py-2 rounded-[6px] shadow-sm text-[12px] z-50">
+        <div className="font-bold text-[#252925]">{data.name} Branch</div>
+        <div className="text-[#2a5d34] font-semibold">
+          {data.label} ({data.percent})
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
 export function ProductBranchCharts({
   branch = 'All branches',
   productLine = 'All product lines',
@@ -50,35 +105,6 @@ export function ProductBranchCharts({
       : branch === 'Aspen'
       ? '$33.0k'
       : '$128.4k';
-
-  const CustomBarTooltip = ({ active, payload }: any) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <div className="bg-white border border-[#d1d6cd] px-3 py-2 rounded-[6px] shadow-sm text-[12px] z-50">
-          <div className="font-bold text-[#252925]">{data.name}</div>
-          <div className="text-[#2a5d34] font-semibold">{data.fullLabel}</div>
-          <div className="text-[#656665] text-[11px]">{data.units}</div>
-        </div>
-      );
-    }
-    return null;
-  };
-
-  const CustomPieTooltip = ({ active, payload }: any) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <div className="bg-white border border-[#d1d6cd] px-3 py-2 rounded-[6px] shadow-sm text-[12px] z-50">
-          <div className="font-bold text-[#252925]">{data.name} Branch</div>
-          <div className="text-[#2a5d34] font-semibold">
-            {data.label} ({data.percent})
-          </div>
-        </div>
-      );
-    }
-    return null;
-  };
 
   const pipelineStages = [
     { label: 'New', amount: '$36k', width: '40%' },

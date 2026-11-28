@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { useRmoData } from '@/lib/useStorage';
 import { updateOpportunity, updateOpportunityStage } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, Calendar, Search, ArrowRight, ArrowLeft, GripVertical, CheckCircle2 } from 'lucide-react';
-import { OpportunityStage, Opportunity } from '@/types';
+import { ChevronDown, Calendar, Search } from 'lucide-react';
+import { OpportunityStage } from '@/types';
 
 export default function OpportunitiesPage() {
   const { opportunities, auth } = useRmoData();
@@ -14,23 +14,25 @@ export default function OpportunitiesPage() {
 
   const [selectedOppId, setSelectedOppId] = useState('OPP-001');
   const [requestedStage, setRequestedStage] = useState<OpportunityStage>('Closed Won');
-  const [dealValue, setDealValue] = useState('$2,400');
-  const [closeDate, setCloseDate] = useState('Nov 12, 2026');
-  const [currentStage, setCurrentStage] = useState<OpportunityStage>('Negotiation');
+  const [draftDealValue, setDraftDealValue] = useState<{ oppId: string; value: string } | null>(null);
+  const [draftCloseDate, setDraftCloseDate] = useState<{ oppId: string; value: string } | null>(null);
   const [lostReason, setLostReason] = useState('');
   const [viewMode, setViewMode] = useState<'Kanban' | 'List'>('Kanban');
   const [searchVal, setSearchVal] = useState('');
   const [draggedOppId, setDraggedOppId] = useState<string | null>(null);
 
   const selectedOpp = opportunities.find((o) => o.id === selectedOppId) || opportunities[0];
-
-  useEffect(() => {
-    if (selectedOpp) {
-      setCurrentStage(selectedOpp.stage);
-      setDealValue(`$${selectedOpp.amount.toLocaleString()}`);
-      setCloseDate(selectedOpp.expectedCloseDate || 'Nov 12, 2026');
-    }
-  }, [selectedOppId, selectedOpp]);
+  const currentStage: OpportunityStage = selectedOpp?.stage ?? 'Negotiation';
+  const dealValue =
+    draftDealValue?.oppId === selectedOppId
+      ? draftDealValue.value
+      : selectedOpp
+      ? `$${selectedOpp.amount.toLocaleString()}`
+      : '$2,400';
+  const closeDate =
+    draftCloseDate?.oppId === selectedOppId
+      ? draftCloseDate.value
+      : selectedOpp?.expectedCloseDate || 'Nov 12, 2026';
 
   const stages: { stage: OpportunityStage; isPrimary: boolean }[] = [
     { stage: 'New', isPrimary: false },
@@ -41,13 +43,8 @@ export default function OpportunitiesPage() {
     { stage: 'Closed Lost', isPrimary: false },
   ];
 
-  const stageOrder: OpportunityStage[] = ['New', 'Qualified', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost'];
-
   const handleMoveStage = (oppId: string, targetStage: OpportunityStage) => {
     updateOpportunityStage(oppId, targetStage);
-    if (oppId === selectedOppId) {
-      setCurrentStage(targetStage);
-    }
     toast('Stage Moved', {
       message: `${oppId} moved to ${targetStage} stage.`,
       type: 'success',
@@ -70,7 +67,6 @@ export default function OpportunitiesPage() {
       return;
     }
 
-    setCurrentStage(requestedStage);
     updateOpportunity(selectedOppId, {
       stage: requestedStage,
       notes: requestedStage === 'Closed Lost' ? `Lost Reason: ${lostReason}` : selectedOpp?.notes,
@@ -83,12 +79,14 @@ export default function OpportunitiesPage() {
   };
 
   const handleSaveDetails = () => {
-    const numericValue = parseFloat(dealValue.replace('$', '').replace(',', '')) || 2400;
+    const numericValue = parseFloat(dealValue.replace(/[$,]/g, '')) || 2400;
     updateOpportunity(selectedOppId, {
       amount: numericValue,
       expectedCloseDate: closeDate,
       stage: currentStage,
     });
+    setDraftDealValue(null);
+    setDraftCloseDate(null);
     toast('Opportunity Saved', {
       message: `${selectedOppId} details persisted to state.`,
       type: 'success',
@@ -335,7 +333,7 @@ export default function OpportunitiesPage() {
               <input
                 type="text"
                 value={dealValue}
-                onChange={(e) => setDealValue(e.target.value)}
+                onChange={(e) => setDraftDealValue({ oppId: selectedOppId, value: e.target.value })}
                 className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
               />
             </div>
@@ -348,7 +346,7 @@ export default function OpportunitiesPage() {
                 <input
                   type="text"
                   value={closeDate}
-                  onChange={(e) => setCloseDate(e.target.value)}
+                  onChange={(e) => setDraftCloseDate({ oppId: selectedOppId, value: e.target.value })}
                   className="w-full outline-none bg-transparent"
                 />
                 <Calendar className="w-4 h-4 text-[#252925] shrink-0" />

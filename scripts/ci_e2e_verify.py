@@ -1,0 +1,322 @@
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+BASE_URL = os.environ.get("TEST_URL", "http://localhost:3000").rstrip("/")
+ROOT_DIR = Path(__file__).resolve().parent.parent
+
+ROUTES = [
+    "/login",
+    "/",
+    "/leads",
+    "/opportunities",
+    "/quotations",
+    "/negotiations",
+    "/sales-orders",
+    "/price-lists",
+    "/budget",
+    "/reports",
+]
+
+VIEWPORTS = [
+    {"name": "mobile_375", "width": 375, "height": 812},
+    {"name": "tablet_768", "width": 768, "height": 1024},
+    {"name": "desktop_1440", "width": 1440, "height": 900},
+]
+
+
+def is_server_reachable(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(f"{url}/login", timeout=2) as resp:
+            return resp.status == 200
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return False
+
+
+def ensure_standalone_assets() -> Path:
+    standalone_dir = ROOT_DIR / ".next" / "standalone"
+    server_js = standalone_dir / "server.js"
+    if not server_js.exists():
+        raise RuntimeError(
+            f"Standalone server not found at {server_js}. Run 'npm run build' first."
+        )
+
+    static_src = ROOT_DIR / ".next" / "static"
+    static_dst = standalone_dir / ".next" / "static"
+    if static_src.exists() and not static_dst.exists():
+        static_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(static_src, static_dst)
+
+    public_src = ROOT_DIR / "public"
+    public_dst = standalone_dir / "public"
+    if public_src.exists() and not public_dst.exists():
+        shutil.copytree(public_src, public_dst)
+
+    return server_js
+
+
+def start_local_server() -> subprocess.Popen:
+    server_js = ensure_standalone_assets()
+    env = os.environ.copy()
+    env.setdefault("PORT", "3000")
+    env.setdefault("HOSTNAME", "0.0.0.0")
+    proc = subprocess.Popen(
+        ["node", str(server_js)],
+        cwd=str(ROOT_DIR),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            output = proc.stdout.read().decode("utf-8", errors="replace") if proc.stdout else ""
+            raise RuntimeError(f"Standalone server exited early:\n{output}")
+        if is_server_reachable(BASE_URL):
+            return proc
+        time.sleep(0.5)
+
+    proc.terminate()
+    raise RuntimeError(f"Timed out waiting for standalone server at {BASE_URL}")
+
+
+def check_all_routes_and_viewports(browser) -> None:
+    for vp in VIEWPORTS:
+        vp_name = vp["name"]
+        width = vp["width"]
+        height = vp["height"]
+        print(f"\n=== Viewport {vp_name} ({width}x{height}) ===")
+
+        context = browser.new_context(viewport={"width": width, "height": height})
+        page = context.new_page()
+
+        console_errors: list[str] = []
+        page_errors: list[str] = []
+        http_errors: list[str] = []
+
+        page.on(
+            "console",
+            lambda msg, vp_label=vp_name: console_errors.append(
+                f"[{vp_label}] console.{msg.type}: {msg.text}"
+            )
+            if msg.type == "error"
+            else None,
+        )
+        page.on(
+            "pageerror",
+            lambda err, vp_label=vp_name: page_errors.append(f"[{vp_label}] pageerror: {err}"),
+        )
+        page.on(
+            "response",
+            lambda res, vp_label=vp_name: http_errors.append(
+                f"[{vp_label}] HTTP {res.status} for {res.url}"
+            )
+            if res.status >= 400 and res.url.startswith(BASE_URL)
+            else None,
+        )
+
+        # Authenticate via /login first
+        resp = page.goto(f"{BASE_URL}/login", wait_until="networkidle")
+        assert resp is not None and resp.status == 200, f"[{vp_name}] /login returned {resp}"
+        login_overflow = page.evaluate(
+            """() => ({
+                scrollW: document.documentElement.scrollWidth,
+                bodyScrollW: document.body.scrollWidth,
+                innerW: window.innerWidth,
+            })"""
+        )
+        assert (
+            login_overflow["scrollW"] <= login_overflow["innerW"] + 2
+            and login_overflow["bodyScrollW"] <= login_overflow["innerW"] + 2
+        ), f"[{vp_name}] /login horizontal overflow: {login_overflow}"
+        print(f"[{vp_name}] /login -> HTTP 200, no overflow ({login_overflow['scrollW']} <= {login_overflow['innerW']})")
+
+        page.click('button[type="submit"]')
+        page.wait_for_url(f"{BASE_URL}/", timeout=10000)
+
+        for route in ROUTES:
+            if route == "/login":
+                continue
+            r = page.goto(f"{BASE_URL}{route}", wait_until="networkidle")
+            assert r is not None and r.status == 200, f"[{vp_name}] {route} returned {r}"
+            page.wait_for_timeout(200)
+
+            metrics = page.evaluate(
+                """() => ({
+                    scrollW: document.documentElement.scrollWidth,
+                    bodyScrollW: document.body.scrollWidth,
+                    innerW: window.innerWidth,
+                })"""
+            )
+            has_overflow = (
+                metrics["scrollW"] > metrics["innerW"] + 2
+                or metrics["bodyScrollW"] > metrics["innerW"] + 2
+            )
+            assert not has_overflow, f"[{vp_name}] {route} horizontal overflow: {metrics}"
+            print(f"[{vp_name}] {route:<15} -> HTTP 200, no overflow ({metrics['scrollW']} <= {metrics['innerW']})")
+
+        if vp_name == "mobile_375":
+            # Verify mobile hamburger drawer and modal fit
+            page.goto(f"{BASE_URL}/", wait_until="networkidle")
+            menu_btn = page.locator('button[aria-label="Open mobile navigation"]')
+            assert menu_btn.is_visible(), "Mobile navigation button not visible at 375px"
+            menu_btn.click()
+            leads_link = page.locator('nav a:visible').filter(has_text="Leads")
+            assert leads_link.first.is_visible(), "Leads nav link not visible inside mobile drawer"
+            leads_link.first.click()
+            page.wait_for_url("**/leads", timeout=10000)
+
+            assign_btn = page.locator('button:has-text("Assign / Reassign"):visible').first
+            assign_btn.click()
+            modal_fit = page.evaluate(
+                """() => {
+                    const modal = document.querySelector('.fixed.inset-0 .bg-white');
+                    if (!modal) return null;
+                    const rect = modal.getBoundingClientRect();
+                    return { left: rect.left, right: rect.right, innerW: window.innerWidth };
+                }"""
+            )
+            assert modal_fit is not None, "Assign modal did not open on mobile"
+            assert (
+                modal_fit["left"] >= -2 and modal_fit["right"] <= modal_fit["innerW"] + 2
+            ), f"Assign modal overflows mobile viewport: {modal_fit}"
+            page.locator('button:has-text("Cancel"):visible').first.click()
+            print("[mobile_375] Mobile drawer navigation and modal fit verified.")
+
+        context.close()
+
+        assert not console_errors, "Console errors detected:\n" + "\n".join(console_errors)
+        assert not page_errors, "Uncaught page errors detected:\n" + "\n".join(page_errors)
+        assert not http_errors, "HTTP >=400 errors detected:\n" + "\n".join(http_errors)
+
+
+def check_core_interactions(browser) -> None:
+    print("\n=== Core Interactive Flows (desktop 1440x900) ===")
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+    page = context.new_page()
+
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    page.on(
+        "console",
+        lambda msg: console_errors.append(f"console.{msg.type}: {msg.text}")
+        if msg.type == "error"
+        else None,
+    )
+    page.on("pageerror", lambda err: page_errors.append(f"pageerror: {err}"))
+
+    # 1. Login & Dashboard Recharts
+    page.goto(f"{BASE_URL}/login", wait_until="networkidle")
+    page.click('button[type="submit"]')
+    page.wait_for_url(f"{BASE_URL}/", timeout=10000)
+    page.wait_for_selector(".recharts-responsive-container", timeout=10000)
+    charts_count = page.locator(".recharts-responsive-container").count()
+    assert charts_count >= 2, f"Expected >=2 Recharts containers, found {charts_count}"
+    print(f"[interaction] Dashboard rendered {charts_count} Recharts containers")
+
+    # 2. Header universal search
+    search_input = page.locator('header input[placeholder*="Search"]')
+    search_input.fill("QUO-001")
+    assert page.locator("text=Quotations").first.is_visible(), "Header search did not show Quotations"
+    search_input.fill("Maya")
+    maya_result = page.locator("text=Maya Chen").first
+    assert maya_result.is_visible(), "Header search did not show Maya Chen"
+    maya_result.click()
+    page.wait_for_url("**/leads", timeout=10000)
+    print("[interaction] Universal header search navigation verified")
+
+    # 3. Leads create + assign modal
+    page.locator('button:has-text("Qualified")').click()
+    page.locator('button:has-text("All")').first.click()
+    page.locator('input[placeholder="e.g. name@domain.com"]').fill("marcus.vance@vertexridge.com")
+    lead_name_input = page.locator('div:has(> label:has-text("Lead Name")) > input')
+    lead_name_input.fill("Vertex Ridge Alpine")
+    page.locator('button:has-text("Create Lead")').click()
+    assert page.locator("text=Vertex Ridge Alpine").first.is_visible(), "Created lead not visible"
+
+    page.locator('button:has-text("Assign / Reassign")').first.click()
+    page.locator('.fixed.inset-0 div:has-text("Jordan Lee")').last.click()
+    page.locator('.fixed.inset-0 button:has-text("Confirm Assignment")').click()
+    assert page.locator("text=Jordan Lee").first.is_visible(), "Lead reassignment not reflected"
+    print("[interaction] Leads creation and assignment modal verified")
+
+    # 4. Opportunities Kanban + List toggle
+    page.goto(f"{BASE_URL}/opportunities", wait_until="networkidle")
+    assert page.locator("text=Negotiation").first.is_visible(), "Opportunities Kanban column missing"
+    page.locator('button:has-text("List")').click()
+    assert page.locator('input[placeholder="Search opportunities..."]').is_visible(), "List view not active"
+    page.locator('button:has-text("Kanban")').click()
+    print("[interaction] Opportunities Kanban/List toggle verified")
+
+    # 5. Quotations warehouse check
+    page.goto(f"{BASE_URL}/quotations", wait_until="networkidle")
+    page.locator('button:has-text("Retry Warehouse")').click()
+    page.wait_for_selector("text=Warehouse Connected", timeout=5000)
+    print("[interaction] Quotations SCM warehouse check verified")
+
+    # 6. Sales Orders prerequisites + convert
+    page.goto(f"{BASE_URL}/sales-orders", wait_until="networkidle")
+    page.locator('[title="Click to record customer acceptance"]').click()
+    page.locator('[title="Click to verify Warehouse reservation"]').click()
+    page.locator('[title="Click to approve S&RO discount review"]').click()
+    convert_btn = page.locator('button:has-text("Convert & Confirm")')
+    assert convert_btn.is_enabled(), "Convert & Confirm remained disabled after resolving prerequisites"
+    convert_btn.click()
+    assert page.locator('button:has-text("Order Confirmed")').is_visible(), "Order confirmation state not updated"
+    print("[interaction] Sales Orders prerequisites & confirmation verified")
+
+    # 7. Reports SCM CSV export
+    page.goto(f"{BASE_URL}/reports", wait_until="networkidle")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with page.expect_download() as dl_info:
+            page.locator('button:has-text("Export for SCM")').click()
+        dl = dl_info.value
+        dest = Path(tmpdir) / dl.suggested_filename
+        dl.save_as(str(dest))
+        assert dest.exists() and dest.stat().st_size > 100, "SCM export CSV missing or empty"
+        print(f"[interaction] SCM CSV export verified ({dl.suggested_filename}, {dest.stat().st_size} bytes)")
+
+    context.close()
+    assert not console_errors, "Console errors during interactions:\n" + "\n".join(console_errors)
+    assert not page_errors, "Page errors during interactions:\n" + "\n".join(page_errors)
+
+
+def main() -> int:
+    server_proc: subprocess.Popen | None = None
+    try:
+        if not is_server_reachable(BASE_URL):
+            print(f"No server running at {BASE_URL}; starting standalone server...")
+            server_proc = start_local_server()
+        else:
+            print(f"Using running server at {BASE_URL}")
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                check_all_routes_and_viewports(browser)
+                check_core_interactions(browser)
+            finally:
+                browser.close()
+
+        print("\nALL E2E AND RESPONSIVE CHECKS PASSED (0 errors, 0 overflows).")
+        return 0
+    finally:
+        if server_proc is not None:
+            server_proc.terminate()
+            try:
+                server_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server_proc.kill()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -22,7 +22,7 @@ export default function SalesOrdersPage() {
   const [customerAccepted, setCustomerAccepted] = useState(false);
   const [stockReserved, setStockReserved] = useState(false);
   const [discountApproved, setDiscountApproved] = useState(false);
-  const [legalReview, setLegalReview] = useState(true);
+  const [legalReview] = useState(true);
 
   // Fulfillment handover state
   const [fulfillmentSent, setFulfillmentSent] = useState(false);
