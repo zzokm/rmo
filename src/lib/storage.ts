@@ -1188,8 +1188,30 @@ export const recordLegalDecision = (
   }
 
   const reviews = getStoredLegalReviews();
-  const reviewIndex = reviews.findIndex((r) => r.id === reviewId || r.quotationId === reviewId);
-  if (reviewIndex === -1) return null;
+  let reviewIndex = reviews.findIndex((r) => r.id === reviewId || r.quotationId === reviewId);
+  if (reviewIndex === -1) {
+    const quotationId = reviewId.startsWith('LGL-') ? reviewId.slice(4) : reviewId;
+    const now = new Date();
+    const dateStr = `${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, ${now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+    const newRev: LegalReview = {
+      id: reviewId.startsWith('LGL-') ? reviewId : `LGL-${reviewId}`,
+      quotationId,
+      termsNote: 'Non-standard contract terms.',
+      status: decision,
+      createdAt: dateStr,
+      updatedAt: dateStr,
+      history: [
+        {
+          actor: legalUser,
+          date: dateStr,
+          decision,
+          comment: trimmedComment,
+        },
+      ],
+    };
+    reviews.push(newRev);
+    reviewIndex = reviews.length - 1;
+  }
 
   const review = reviews[reviewIndex];
   const now = new Date();

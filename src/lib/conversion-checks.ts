@@ -77,12 +77,12 @@ export function getConversionReadiness(
     discountReason = `Discount exceeds remaining annual S&RO budget ($${policy.remainingBudget.toFixed(2)}).`;
   } else if (policy.requiresApproval) {
     const approval = approvals.find((a) => a.quotationId === quotation.id);
-    if (approval && approval.status === 'Approved') {
+    if ((approval && approval.status === 'Approved') || quotation.discountApprovalStatus === 'Approved') {
       discountSatisfied = true;
-      discountReason = `${quotation.discountPercent}% discount officially approved by ${approval.resolvedBy || policy.approver}.`;
+      discountReason = `${quotation.discountPercent}% discount officially approved by ${approval?.resolvedBy || quotation.discountApprovalComment || policy.approver}.`;
     } else {
       discountSatisfied = false;
-      discountReason = `${quotation.discountPercent}% discount requires ${policy.approver} sign-off. Status: ${approval?.status || 'Pending'}.`;
+      discountReason = `${quotation.discountPercent}% discount requires ${policy.approver} sign-off. Status: ${approval?.status || quotation.discountApprovalStatus || 'Pending'}.`;
     }
   }
 
