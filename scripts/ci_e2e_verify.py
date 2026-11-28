@@ -500,14 +500,71 @@ def check_core_interactions(browser) -> None:
         "Non-standard legal terms routing alert not shown"
     )
 
+    # Pre-check default state displays as "Availability not checked" (US-13)
+    precheck_badge = page.locator('[data-testid="stock-status-item-1"]')
+    assert "Availability not checked" in precheck_badge.inner_text(), "Expected 'Availability not checked' pre-check status"
+
     page.locator('button:has-text("Retry Warehouse")').click()
     page.wait_for_selector("text=Warehouse Connected", timeout=5000)
-    print("[interaction] Quotations Warehouse check, tiered discount escalation, and legal flag verified")
+    page.wait_for_timeout(500)
+    assert "In Stock" in precheck_badge.inner_text(), "Line item should be In Stock after availability check"
 
-    # 6. Sales Orders prerequisites (including Legal Review block) + convert
+    # Test shortage detection: change Alpine Shell quantity to 99 (stock is 45)
+    qty_input = page.locator('table input[type="number"]').first
+    qty_input.fill("99")
+    page.wait_for_timeout(300)
+    assert "Short" in precheck_badge.inner_text(), "Line item should show Short status when quantity exceeds stock"
+    shortage_box = page.locator('[data-testid="shortage-warning"]')
+    assert shortage_box.is_visible(), "Shortage warning banner must be visible"
+    shortage_text = shortage_box.inner_text().lower()
+    assert ("short by" in shortage_text or "shortfall" in shortage_text) and "nov 15, 2026" in shortage_text, (
+        "Shortage warning must show shortfall units and expected arrival date"
+    )
+
+    # Adjust quantity back to 10 and re-check -> line returns to In Stock, warning disappears
+    qty_input.fill("10")
+    page.locator('button:has-text("Recheck")').click()
+    page.wait_for_timeout(500)
+    assert "In Stock" in precheck_badge.inner_text(), "Line item should return to In Stock after adjusting quantity"
+    assert page.locator('[data-testid="shortage-warning"]').count() == 0, "Shortage warning should disappear after adjustment"
+
+    # Send reservation request to Warehousing inbox
+    req_res_btn = page.locator('[data-testid="request-reservation-btn"]')
+    assert req_res_btn.is_visible(), "Request Reservation button missing"
+    req_res_btn.click()
+    page.wait_for_selector('[data-testid="quotation-reservation-pending"]', timeout=5000)
+    assert "Pending" in page.locator('[data-testid="quotation-reservation-pending"]').inner_text(), (
+        "Pending reservation card not shown on quotation"
+    )
+    print("[interaction] Quotations warehouse check, per-line shortage/arrival warnings, and reservation request creation verified")
+
+    # Verify Warehousing workspace inbox and confirm reservation by switching to Warehousing user (USR-007)
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-007"]:visible').first.click()
+    page.wait_for_url("**/warehousing", timeout=10000)
+    page.wait_for_timeout(200)
+
+    inbox = page.locator('[data-testid="reservations-inbox"]')
+    assert inbox.is_visible(), "Warehousing reservations inbox not visible"
+    quo_res_row = inbox.locator('[data-testid^="reservation-row-"]:has-text("QUO-001")').first
+    assert quo_res_row.is_visible(), "Reservation request for QUO-001 missing in Warehousing inbox"
+    assert "Pending" in quo_res_row.inner_text(), "Reservation should be in Pending state"
+    quo_res_row.locator('button:has-text("Confirm Reservation")').click()
+    quo_res_row.locator("text=Confirmed").wait_for(state="visible", timeout=5000)
+    print("[interaction] Warehousing inbox, pending reservation display, and Warehouse user confirmation verified")
+
+    # Switch back to Sales Manager (USR-002) for sales orders and conversion
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-002"]:visible').first.click()
+    page.wait_for_url(f"{BASE_URL}/", timeout=10000)
+    page.wait_for_timeout(200)
+
+    # 6. Sales Orders prerequisites (including confirmed Warehouse reservation) + convert
     page.goto(f"{BASE_URL}/sales-orders", wait_until="networkidle")
+    assert page.locator('[data-testid="checklist-stock-reserved"]:has-text("Verified — Denver WH items locked")').is_visible(), (
+        "Stock Reserved checklist prerequisite should show confirmed status"
+    )
     page.locator('[title="Click to record customer acceptance"]').click()
-    page.locator('[title="Click to verify Warehouse reservation"]').click()
     page.locator('[title="Click to approve S&RO discount review"]').click()
     convert_btn = page.locator('button:has-text("Convert & Confirm")')
     assert not convert_btn.is_enabled(), (

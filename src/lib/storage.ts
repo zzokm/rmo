@@ -21,6 +21,7 @@ import {
   DiscountBudgetTracker,
   PostSalesFeedback,
   FeedbackRating,
+  WarehouseReservation,
 } from '@/types';
 import { isValidUserRole } from './auth';
 import { canTransition, formatStageTimestamp } from './pipeline';
@@ -39,6 +40,7 @@ import {
   INITIAL_NOTIFICATIONS,
   INITIAL_DAILY_SUMMARIES,
   INITIAL_FEEDBACKS,
+  INITIAL_RESERVATIONS,
   INITIAL_DISCOUNT_BUDGET,
   INITIAL_APPROVALS,
 } from './mock-data';
@@ -70,6 +72,7 @@ const STORAGE_KEYS = {
   LEGAL_REVIEWS: 'rmo_legal_v1',
   SUMMARIES: 'rmo_summaries_v1',
   FEEDBACKS: 'rmo_feedback_v1',
+  RESERVATIONS: 'rmo_reservations_v1',
   DISCOUNT_BUDGET: 'rmo_discount_budget_v1',
   APPROVALS: 'rmo_approvals_v1',
 };
@@ -1397,6 +1400,72 @@ export const upsertOrderFeedback = (input: {
   return updated;
 };
 
+export const getStoredReservations = (): WarehouseReservation[] => {
+  if (typeof window === 'undefined') return INITIAL_RESERVATIONS;
+  const val = localStorage.getItem(STORAGE_KEYS.RESERVATIONS);
+  if (!val) {
+    localStorage.setItem(STORAGE_KEYS.RESERVATIONS, JSON.stringify(INITIAL_RESERVATIONS));
+    return INITIAL_RESERVATIONS;
+  }
+  try {
+    const parsed = JSON.parse(val);
+    if (Array.isArray(parsed)) return parsed as WarehouseReservation[];
+    return INITIAL_RESERVATIONS;
+  } catch {
+    return INITIAL_RESERVATIONS;
+  }
+};
+
+export const saveStoredReservations = (reservations: WarehouseReservation[]) => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEYS.RESERVATIONS, JSON.stringify(reservations));
+    notifyChange(STORAGE_KEYS.RESERVATIONS);
+  }
+};
+
+export const addStoredReservation = (reservation: WarehouseReservation) => {
+  const current = getStoredReservations();
+  saveStoredReservations([reservation, ...current]);
+};
+
+export const updateStoredReservation = (reservation: WarehouseReservation) => {
+  const current = getStoredReservations();
+  const updated = current.map((r) => (r.id === reservation.id ? reservation : r));
+  saveStoredReservations(updated);
+};
+
+export const getReservationForQuotation = (quotationId: string): WarehouseReservation | undefined => {
+  const reservations = getStoredReservations();
+  return reservations.find((r) => r.quotationId === quotationId);
+};
+
+export const getReservedQuantityForSku = (
+  sku: string,
+  reservations?: WarehouseReservation[],
+  excludeResId?: string
+): number => {
+  const list = reservations ?? getStoredReservations();
+  return list
+    .filter((r) => r.status === 'Confirmed' && (!excludeResId || r.id !== excludeResId))
+    .reduce((sum, r) => {
+      const item = r.items.find((i) => i.sku === sku);
+      return sum + (item ? item.qty : 0);
+    }, 0);
+};
+
+export const getAvailableStockForSku = (
+  sku: string,
+  products?: ProductItem[],
+  reservations?: WarehouseReservation[],
+  excludeResId?: string
+): number => {
+  const prods = products ?? getStoredProducts();
+  const prod = prods.find((p) => p.sku === sku);
+  if (!prod) return 0;
+  const reserved = getReservedQuantityForSku(sku, reservations, excludeResId);
+  return Math.max(0, prod.stock - reserved);
+};
+
 export const resetAllToDemo = () => {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(INITIAL_LEADS));
@@ -1417,6 +1486,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.LEGAL_REVIEWS, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.SUMMARIES, JSON.stringify(INITIAL_DAILY_SUMMARIES));
     localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
+    localStorage.setItem(STORAGE_KEYS.RESERVATIONS, JSON.stringify(INITIAL_RESERVATIONS));
     localStorage.setItem(STORAGE_KEYS.DISCOUNT_BUDGET, JSON.stringify(INITIAL_DISCOUNT_BUDGET));
     localStorage.setItem(STORAGE_KEYS.APPROVALS, JSON.stringify(INITIAL_APPROVALS));
     try {

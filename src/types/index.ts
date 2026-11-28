@@ -92,8 +92,10 @@ export interface QuotationLineItem {
   quantity: number;
   unitPrice: number;
   discountPercent: number;
-  stockStatus: 'In Stock' | 'Low Stock' | 'Not checked' | 'Reserved';
+  stockStatus: 'In Stock' | 'Low Stock' | 'Not checked' | 'Reserved' | 'Short';
   lineTotal: number;
+  shortfall?: number;
+  expectedArrival?: string;
 }
 
 export interface QuotationSnapshot {
@@ -265,6 +267,7 @@ export interface ProductItem {
   tradePrice: number;
   stock: number;
   stockStatus: 'In Stock' | 'Low Stock' | 'Out of Stock';
+  expectedArrival?: string;
 }
 
 export interface PromotionalRule {
@@ -349,4 +352,30 @@ export interface NotificationItem {
   resolved?: NotificationResolution;
   actor?: string;
 }
+
+export type ReservationStatus = 'Pending' | 'Confirmed' | 'Shortage';
+
+export interface ReservationItem {
+  sku: string;
+  qty: number;
+}
+
+export interface ReservationShortage {
+  sku: string;
+  shortfall: number;
+  expectedArrival: string;
+}
+
+export interface WarehouseReservation {
+  id: string;
+  quotationId: string;
+  orderRef?: string;
+  items: ReservationItem[];
+  status: ReservationStatus;
+  shortage?: ReservationShortage[];
+  createdAt: string;
+  decidedBy?: string;
+  decidedAt?: string;
+}
+
 

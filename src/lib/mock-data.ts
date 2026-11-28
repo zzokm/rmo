@@ -12,6 +12,7 @@ import {
   RepresentativeQuota,
   PostSalesFeedback,
   NotificationItem,
+  WarehouseReservation,
   DailySummary,
   DiscountApproval,
   DiscountBudgetTracker,
@@ -553,7 +554,7 @@ export const INITIAL_QUOTATIONS: Quotation[] = [
         quantity: 10,
         unitPrice: 120.0,
         discountPercent: 15,
-        stockStatus: 'In Stock',
+        stockStatus: 'Not checked',
         lineTotal: 1020.0,
       },
       {
@@ -563,7 +564,7 @@ export const INITIAL_QUOTATIONS: Quotation[] = [
         quantity: 8,
         unitPrice: 150.0,
         discountPercent: 15,
-        stockStatus: 'In Stock',
+        stockStatus: 'Not checked',
         lineTotal: 1020.0,
       },
     ],
@@ -1087,6 +1088,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 102.0,
     stock: 45,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 15, 2026',
   },
   {
     sku: 'SKU-002',
@@ -1097,6 +1099,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 127.5,
     stock: 32,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 18, 2026',
   },
   {
     sku: 'SKU-003',
@@ -1107,6 +1110,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 153.0,
     stock: 18,
     stockStatus: 'Low Stock',
+    expectedArrival: 'Nov 12, 2026',
   },
   {
     sku: 'SKU-004',
@@ -1117,6 +1121,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 72.25,
     stock: 60,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 22, 2026',
   },
   {
     sku: 'SKU-005',
@@ -1127,6 +1132,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 55.25,
     stock: 80,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 20, 2026',
   },
   {
     sku: 'SKU-006',
@@ -1137,6 +1143,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 408.0,
     stock: 12,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 25, 2026',
   },
   {
     sku: 'SKU-007',
@@ -1147,6 +1154,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 63.75,
     stock: 95,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 16, 2026',
   },
   {
     sku: 'SKU-008',
@@ -1157,6 +1165,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 204.0,
     stock: 24,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 30, 2026',
   },
   {
     sku: 'SKU-009',
@@ -1167,6 +1176,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 119.0,
     stock: 40,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 19, 2026',
   },
   {
     sku: 'SKU-010',
@@ -1177,6 +1187,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 93.5,
     stock: 22,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 14, 2026',
   },
   {
     sku: 'SKU-011',
@@ -1187,6 +1198,7 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 272.0,
     stock: 15,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 28, 2026',
   },
   {
     sku: 'SKU-012',
@@ -1197,6 +1209,23 @@ export const INITIAL_PRODUCTS: ProductItem[] = [
     tradePrice: 114.75,
     stock: 50,
     stockStatus: 'In Stock',
+    expectedArrival: 'Nov 24, 2026',
+  },
+];
+
+export const INITIAL_RESERVATIONS: WarehouseReservation[] = [
+  {
+    id: 'RES-001',
+    quotationId: 'QUO-004',
+    orderRef: 'SO-002',
+    items: [
+      { sku: 'SKU-001', qty: 5 },
+      { sku: 'SKU-004', qty: 4 },
+    ],
+    status: 'Confirmed',
+    createdAt: '2026-10-29T16:30:00.000Z',
+    decidedBy: 'Ziad Adel',
+    decidedAt: '2026-10-29T16:45:00.000Z',
   },
 ];
 

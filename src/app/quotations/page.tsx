@@ -10,6 +10,8 @@ import {
   getSelectedQuotationId,
   saveStoredQuotation,
   setSelectedQuotationId,
+  getAvailableStockForSku,
+  addStoredReservation,
   recordLegalSubmission,
   unflagLegalTerms,
   createDiscountApproval,
@@ -39,8 +41,10 @@ import {
   Search,
   Lock,
   History,
+  Clock,
+  PackageCheck,
 } from 'lucide-react';
-import { Quotation, QuotationLineItem, QuotationStatus, UserRole } from '@/types';
+import { Quotation, QuotationLineItem, QuotationStatus, WarehouseReservation, UserRole } from '@/types';
 
 type QuotationFilterTab =
   | 'All'
@@ -94,7 +98,7 @@ function getStatusBadgeClass(status: QuotationStatus): string {
 function QuotationsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { auth, quotations, quotationRevisions, products, budget, legalReviews, discountBudget, approvals } = useRmoData();
+  const { auth, quotations, quotationRevisions, products, budget, reservations, legalReviews, discountBudget, approvals } = useRmoData();
   const { toast } = useToast();
 
   const queryQuoteId = searchParams.get('quotationId');
@@ -406,6 +410,10 @@ function QuotationsContent() {
     });
   };
 
+  const activeReservation = reservations.find((r) => r.quotationId === activeQuotation?.id);
+  const shortageItems = lineItems.filter((i) => i.stockStatus === 'Short');
+  const hasShortages = shortageItems.length > 0;
+
   const handleQuantityChange = (id: string, newQty: number) => {
     if (isReadOnlySnapshot) return;
     const qty = Math.max(1, newQty);
@@ -413,11 +421,34 @@ function QuotationsContent() {
       lineItems: lineItems.map((item) => {
         if (item.id === id) {
           const lineTot = qty * item.unitPrice * (1 - discountPercentVal / 100);
+          let stockStatus = item.stockStatus;
+          let shortfall = item.shortfall;
+          let expectedArrival = item.expectedArrival;
+
+          if (warehouseState === 'checked') {
+            const product = products.find((p) => p.sku === item.sku);
+            const availableStock = getAvailableStockForSku(item.sku, products, reservations);
+            if (activeReservation?.status === 'Confirmed') {
+              stockStatus = 'Reserved';
+            } else if (availableStock >= qty) {
+              stockStatus = 'In Stock';
+              shortfall = undefined;
+              expectedArrival = undefined;
+            } else {
+              stockStatus = 'Short';
+              shortfall = qty - availableStock;
+              expectedArrival = product?.expectedArrival || 'Nov 15, 2026';
+            }
+          }
+
           return {
             ...item,
             quantity: qty,
             discountPercent: discountPercentVal,
             lineTotal: lineTot,
+            stockStatus,
+            shortfall,
+            expectedArrival,
           };
         }
         return item;
@@ -468,6 +499,22 @@ function QuotationsContent() {
     if (!p) return;
 
     const defaultUnitPrice = getTierDefaultUnitPrice(p, activeQuotation?.customerTier);
+    let initialStockStatus: QuotationLineItem['stockStatus'] = 'Not checked';
+    let initialShortfall: number | undefined = undefined;
+    let initialArrival: string | undefined = undefined;
+
+    if (warehouseState === 'checked') {
+      const availableStock = getAvailableStockForSku(p.sku, products, reservations);
+      if (activeReservation?.status === 'Confirmed') {
+        initialStockStatus = 'Reserved';
+      } else if (availableStock >= 5) {
+        initialStockStatus = 'In Stock';
+      } else {
+        initialStockStatus = 'Short';
+        initialShortfall = 5 - availableStock;
+        initialArrival = p.expectedArrival || 'Nov 15, 2026';
+      }
+    }
 
     const newItem: QuotationLineItem = {
       id: `item-${nextItemIdRef.current++}`,
@@ -476,7 +523,9 @@ function QuotationsContent() {
       quantity: 5,
       unitPrice: defaultUnitPrice,
       discountPercent: discountPercentVal,
-      stockStatus: warehouseState === 'checked' ? 'In Stock' : 'Not checked',
+      stockStatus: initialStockStatus,
+      shortfall: initialShortfall,
+      expectedArrival: initialArrival,
       lineTotal: 5 * defaultUnitPrice * (1 - discountPercentVal / 100),
     };
 
@@ -514,12 +563,34 @@ function QuotationsContent() {
 
   const getSyncedLineItems = (checkedOverride?: boolean) => {
     const isChecked = checkedOverride ?? warehouseState === 'checked';
-    return lineItems.map((item) => ({
-      ...item,
-      discountPercent: discountPercentVal,
-      stockStatus: isChecked ? ('In Stock' as const) : ('Not checked' as const),
-      lineTotal: item.quantity * item.unitPrice * (1 - discountPercentVal / 100),
-    }));
+    return lineItems.map((item) => {
+      let stockStatus: QuotationLineItem['stockStatus'] = 'Not checked';
+      let shortfall: number | undefined = undefined;
+      let expectedArrival: string | undefined = undefined;
+
+      if (isChecked) {
+        const product = products.find((p) => p.sku === item.sku);
+        const availableStock = getAvailableStockForSku(item.sku, products, reservations);
+        if (activeReservation?.status === 'Confirmed') {
+          stockStatus = 'Reserved';
+        } else if (availableStock >= item.quantity) {
+          stockStatus = 'In Stock';
+        } else {
+          stockStatus = 'Short';
+          shortfall = item.quantity - availableStock;
+          expectedArrival = product?.expectedArrival || 'Nov 15, 2026';
+        }
+      }
+
+      return {
+        ...item,
+        discountPercent: discountPercentVal,
+        stockStatus,
+        shortfall,
+        expectedArrival,
+        lineTotal: item.quantity * item.unitPrice * (1 - discountPercentVal / 100),
+      };
+    });
   };
 
   const handleRetryWarehouse = () => {
@@ -528,6 +599,7 @@ function QuotationsContent() {
     setTimeout(() => {
       setIsRetryingWarehouse(false);
       const checkedItems = getSyncedLineItems(true);
+      const anyShortage = checkedItems.some((i) => i.stockStatus === 'Short');
       updateDraft({ warehouseChecked: true, lineItems: checkedItems });
       saveStoredQuotation({
         ...activeQuotation,
@@ -552,11 +624,43 @@ function QuotationsContent() {
           : 'Not Required',
         legalNotes,
       });
-      toast('Warehouse Stock Checked', {
-        message: 'Warehouse stock confirmed: Denver HQ stock reserved.',
-        type: 'success',
-      });
-    }, 600);
+      if (anyShortage) {
+        toast('Inventory Shortage Detected', {
+          message: 'One or more items exceed warehouse available stock. Expected arrival dates displayed.',
+          type: 'info',
+        });
+      } else {
+        toast('Warehouse Stock Checked', {
+          message: 'Warehouse stock confirmed: Denver HQ stock available.',
+          type: 'success',
+        });
+      }
+    }, 400);
+  };
+
+  const handleRequestWarehouseReservation = () => {
+    if (isReadOnlySnapshot || !activeQuotation) return;
+    const resId = `RES-${Date.now().toString().slice(-4)}`;
+    const newRes: WarehouseReservation = {
+      id: resId,
+      quotationId: activeQuotation.id,
+      items: lineItems.map((li) => ({ sku: li.sku, qty: li.quantity })),
+      status: 'Pending',
+      createdAt: new Date().toISOString(),
+    };
+    addStoredReservation(newRes);
+    notify('Warehousing', {
+      type: 'stock_reservation',
+      itemId: resId,
+      title: `Stock Reservation Request: ${activeQuotation.id}`,
+      body: `Reserve ${lineItems.map((li) => `${li.quantity}x ${li.sku}`).join(', ')} for ${activeQuotation.customerName}.`,
+      link: '/warehousing',
+      actor: auth?.name || 'Sales Representative',
+    });
+    toast('Reservation Requested', {
+      message: `Reservation request ${resId} dispatched to Denver Warehouse inbox.`,
+      type: 'success',
+    });
   };
 
   const handleToggleNonStandardLegal = (checked: boolean) => {
@@ -1285,21 +1389,51 @@ function QuotationsContent() {
                           </td>
                           <td className="px-4">{discountPercentVal}%</td>
                           <td className="px-4">
-                            <span
-                              className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
-                                (isReadOnlySnapshot
-                                  ? item.stockStatus === 'In Stock'
-                                  : warehouseState === 'checked')
-                                  ? 'bg-[#e5ede1] text-[#2a5d34]'
-                                  : 'bg-[#f0e7d8] text-[#735020]'
-                              }`}
-                            >
-                              {isReadOnlySnapshot
-                                ? item.stockStatus
-                                : warehouseState === 'checked'
-                                ? 'In Stock'
-                                : 'Not checked'}
-                            </span>
+                            {isReadOnlySnapshot ? (
+                              <span
+                                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
+                                  item.stockStatus === 'In Stock' || item.stockStatus === 'Reserved'
+                                    ? 'bg-[#e5ede1] text-[#2a5d34]'
+                                    : item.stockStatus === 'Short'
+                                    ? 'bg-[#f9e9e6] text-[#a12f2f]'
+                                    : 'bg-[#f0e7d8] text-[#735020]'
+                                }`}
+                              >
+                                {item.stockStatus}
+                              </span>
+                            ) : warehouseState === 'offline' ? (
+                              <span
+                                data-testid={`stock-status-${item.id}`}
+                                className="px-2.5 py-1 rounded-[6px] text-[12px] font-medium bg-[#f0e7d8] text-[#735020]"
+                              >
+                                Availability not checked
+                              </span>
+                            ) : item.stockStatus === 'Reserved' || activeReservation?.status === 'Confirmed' ? (
+                              <span
+                                data-testid={`stock-status-${item.id}`}
+                                className="px-2.5 py-1 rounded-[6px] text-[12px] font-medium bg-[#e5ede1] text-[#2a5d34]"
+                              >
+                                Reserved
+                              </span>
+                            ) : item.stockStatus === 'Short' ? (
+                              <div className="flex flex-col gap-0.5" data-testid={`stock-status-${item.id}`}>
+                                <span className="px-2 py-0.5 rounded-[4px] text-[11px] font-bold bg-[#f9e9e6] text-[#a12f2f] w-fit">
+                                  Short (-{item.shortfall || 1})
+                                </span>
+                                {item.expectedArrival && (
+                                  <span className="text-[10px] text-[#8a4b08]">
+                                    Arr: {item.expectedArrival}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span
+                                data-testid={`stock-status-${item.id}`}
+                                className="px-2.5 py-1 rounded-[6px] text-[12px] font-medium bg-[#e5ede1] text-[#2a5d34]"
+                              >
+                                In Stock
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 font-medium text-right">
                             ${computedLineTotal.toFixed(2)}
@@ -1343,22 +1477,130 @@ function QuotationsContent() {
                 </button>
               </div>
             ) : (
-              <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[8px] px-4 py-2.5 flex items-center justify-between gap-2 text-[13px] text-[#2a5d34]">
+              <div
+                className={`border rounded-[8px] px-4 py-2.5 flex items-center justify-between gap-2 text-[13px] ${
+                  hasShortages
+                    ? 'bg-[#fdf3e7] border-[#f5c796] text-[#8a4b08]'
+                    : 'bg-[#e5ede1] border-[#c4dcbe] text-[#2a5d34]'
+                }`}
+              >
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#2a5d34] shrink-0" />
+                  {hasShortages ? (
+                    <AlertTriangle className="w-4 h-4 text-[#c05621] shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 text-[#2a5d34] shrink-0" />
+                  )}
                   <span>
-                    Warehouse Connected · Stock confirmed available (Denver WH) ·{' '}
-                    {activeQuotation?.warehouseLastChecked || 'Just now'}
+                    Warehouse Connected ·{' '}
+                    {hasShortages
+                      ? `Shortages detected (${shortageItems.length} short)`
+                      : 'Stock confirmed available (Denver WH)'}{' '}
+                    · {activeQuotation?.warehouseLastChecked || 'Just now'}
                   </span>
                 </div>
                 <button
                   type="button"
                   disabled={isReadOnlySnapshot}
                   onClick={handleRetryWarehouse}
-                  className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#c4dcbe] rounded-[6px] text-[12px] font-medium text-[#2a5d34] cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className={`px-3.5 py-1 bg-white rounded-[6px] text-[12px] font-medium cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed border ${
+                    hasShortages
+                      ? 'hover:bg-[#fbf5ee] border-[#f5c796] text-[#8a4b08]'
+                      : 'hover:bg-[#f4f5f4] border-[#c4dcbe] text-[#2a5d34]'
+                  }`}
                 >
                   {isRetryingWarehouse ? 'Checking…' : 'Recheck'}
                 </button>
+              </div>
+            )}
+
+            {/* Shortage Warning Banner (when shortages exist) */}
+            {hasShortages && warehouseState === 'checked' && (
+              <div
+                data-testid="shortage-warning"
+                className="bg-[#fdf3e7] border border-[#f5c796] rounded-[8px] p-3.5 text-[13px] text-[#8a4b08] space-y-2"
+              >
+                <div className="flex items-center gap-2 font-semibold text-[#8a4b08]">
+                  <AlertTriangle className="w-4 h-4 text-[#c05621] shrink-0" />
+                  <span>
+                    Warehouse Shortage Warning: {shortageItems.length} {shortageItems.length === 1 ? 'item' : 'items'} exceed available stock
+                  </span>
+                </div>
+                <div className="pl-6 text-[12px] text-[#735020] space-y-1">
+                  {shortageItems.map((si) => (
+                    <div key={si.id} data-testid={`shortage-item-${si.id}`}>
+                      • <span className="font-semibold">{si.productName}</span> ({si.sku}): requested{' '}
+                      <span className="font-semibold">{si.quantity} units</span>, shortfall of{' '}
+                      <span className="font-bold text-[#c05621]">{si.shortfall || 1} units</span> (short by {si.shortfall || 1} units). Expected replenishment arrival:{' '}
+                      <span className="font-semibold underline">{si.expectedArrival || 'Nov 15, 2026'}</span>.
+                    </div>
+                  ))}
+                </div>
+                <div className="pl-6 text-[11px] text-[#8a4b08]">
+                  Adjust line item quantities above to match available stock and click Recheck, or coordinate with the customer based on expected arrival dates.
+                </div>
+              </div>
+            )}
+
+            {/* Reservation Status Card (if request exists) */}
+            {activeReservation && (
+              <div
+                data-testid={`quotation-reservation-${activeReservation.status.toLowerCase()}`}
+                className={`border rounded-[8px] p-3.5 flex items-start justify-between gap-3 text-[13px] ${
+                  activeReservation.status === 'Confirmed'
+                    ? 'bg-[#e5ede1] border-[#c4dcbe] text-[#2a5d34]'
+                    : activeReservation.status === 'Shortage'
+                    ? 'bg-[#f9e9e6] border-[#f2c6c0] text-[#a12f2f]'
+                    : 'bg-[#f0e7d8] border-[#e8d2b2] text-[#735020]'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {activeReservation.status === 'Confirmed' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#2a5d34]" />
+                  ) : activeReservation.status === 'Shortage' ? (
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#a12f2f]" />
+                  ) : (
+                    <Clock className="w-4 h-4 shrink-0 mt-0.5 text-[#735020]" />
+                  )}
+                  <div>
+                    <div className="font-semibold">
+                      Warehouse Stock Reservation: {activeReservation.status} ({activeReservation.id})
+                    </div>
+                    <div className="text-[12px] mt-0.5">
+                      {activeReservation.status === 'Confirmed' ? (
+                        <span>
+                          Confirmed by {activeReservation.decidedBy || 'Warehouse Staff'} · Denver WH inventory locked for {activeQuotation.id}.
+                        </span>
+                      ) : activeReservation.status === 'Shortage' ? (
+                        <span>
+                          Warehouse reported shortfall: {activeReservation.shortage?.map((s) => `${s.sku} short by ${s.shortfall} (arr. ${s.expectedArrival})`).join(', ') || 'Shortage exists'}. Adjust quantities above and re-request.
+                        </span>
+                      ) : (
+                        <span>
+                          Dispatched to Denver Warehouse inbox ({activeReservation.items.length} items). Awaiting Warehouse confirmation.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                {activeReservation.status === 'Shortage' ? (
+                  <button
+                    type="button"
+                    onClick={handleRequestWarehouseReservation}
+                    className="px-2.5 py-1 bg-[#a12f2f] hover:bg-[#852323] text-white text-xs font-semibold rounded shrink-0 cursor-pointer"
+                  >
+                    Re-request
+                  </button>
+                ) : (
+                  <span
+                    className={`px-2.5 py-0.5 text-xs font-semibold rounded shrink-0 ${
+                      activeReservation.status === 'Confirmed'
+                        ? 'bg-[#c4dcbe] text-[#2a5d34]'
+                        : 'bg-[#dfd3c3] text-[#735020]'
+                    }`}
+                  >
+                    {activeReservation.status}
+                  </span>
+                )}
               </div>
             )}
 
@@ -1772,6 +2014,16 @@ function QuotationsContent() {
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Check Warehouse Availability
+            </button>
+            <button
+              type="button"
+              data-testid="request-reservation-btn"
+              disabled={isReadOnlySnapshot || warehouseState !== 'checked' || hasShortages}
+              onClick={handleRequestWarehouseReservation}
+              className="px-3.5 py-1.5 bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#e5ede1] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+            >
+              <PackageCheck className="w-4 h-4" />
+              <span>Request Reservation</span>
             </button>
             <button
               type="button"
