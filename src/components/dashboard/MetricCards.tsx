@@ -1,126 +1,98 @@
 'use client';
 
 import React from 'react';
+import {
+  CSAT_TARGET_PERCENT,
+  DashboardMetrics,
+  QUOTA_ATTAINMENT_TARGET_PERCENT,
+  STAGE_CONVERSION_TARGET_PERCENT,
+  formatCurrencyCompact,
+  formatCurrencyFull,
+} from '@/lib/metrics';
 
 interface MetricCardsProps {
-  branch?: string;
-  productLine?: string;
-  rep?: string;
-  dateRange?: string;
+  metrics: DashboardMetrics;
 }
 
-export function MetricCards({ branch = 'All branches', productLine = 'All product lines', rep = 'All representatives' }: MetricCardsProps) {
-  // Base default metrics (exact 1:1 match with Figma design)
-  let revenue = '$128,400';
-  let pipeline = '$246,000';
-  let conversion = '32%';
-  let winRate = '64%';
-  let quota = '86%';
-  let quotaSub = '$128.4k of $150k';
-  let orders = '128';
-
-  // Dynamic calculation when filters apply
-  if (rep === 'Alex Morgan' || (branch === 'Denver' && rep === 'All representatives' && productLine === 'All product lines')) {
-    revenue = '$54,000';
-    pipeline = '$105,000';
-    conversion = '35%';
-    winRate = '72%';
-    quota = '90%';
-    quotaSub = '$54.0k of $60k';
-    orders = '54';
-  } else if (rep === 'Jordan Lee' || (branch === 'Boulder' && rep === 'All representatives' && productLine === 'All product lines')) {
-    revenue = '$41,400';
-    pipeline = '$82,000';
-    conversion = '30%';
-    winRate = '62%';
-    quota = '82.8%';
-    quotaSub = '$41.4k of $50k';
-    orders = '42';
-  } else if (rep === 'Sam Reyes' || (branch === 'Aspen' && rep === 'All representatives' && productLine === 'All product lines')) {
-    revenue = '$33,000';
-    pipeline = '$59,000';
-    conversion = '28%';
-    winRate = '58%';
-    quota = '82.5%';
-    quotaSub = '$33.0k of $40k';
-    orders = '32';
-  } else if (productLine === 'Apparel') {
-    revenue = '$58,400';
-    pipeline = '$112,000';
-    conversion = '34%';
-    winRate = '68%';
-    quota = '88%';
-    quotaSub = '$58.4k of $66k';
-    orders = '62';
-  } else if (productLine === 'Footwear') {
-    revenue = '$42,000';
-    pipeline = '$78,000';
-    conversion = '31%';
-    winRate = '60%';
-    quota = '84%';
-    quotaSub = '$42.0k of $50k';
-    orders = '40';
-  } else if (productLine === 'Equipment') {
-    revenue = '$28,000';
-    pipeline = '$56,000';
-    conversion = '29%';
-    winRate = '59%';
-    quota = '81%';
-    quotaSub = '$28.0k of $34k';
-    orders = '26';
-  }
+export function MetricCards({ metrics }: MetricCardsProps) {
+  const stageMeetsTarget = metrics.stageConversionRatePercent >= STAGE_CONVERSION_TARGET_PERCENT;
+  const quotaMeetsTarget = metrics.overallQuotaAttainmentPercent >= QUOTA_ATTAINMENT_TARGET_PERCENT;
+  const csatMeetsTarget = metrics.csatPercent >= CSAT_TARGET_PERCENT;
 
   const cards = [
     {
+      testId: 'kpi-card-revenue',
       title: 'Revenue',
-      value: revenue,
-      subtext: 'Current period',
+      value: formatCurrencyFull(metrics.revenue),
+      subtext: `${metrics.confirmedOrderCount} confirmed orders`,
+      valueTone: 'text-[#252925]',
     },
     {
+      testId: 'kpi-card-pipeline',
       title: 'Open Pipeline',
-      value: pipeline,
-      subtext: 'Current period',
+      value: formatCurrencyFull(metrics.openPipelineValue),
+      subtext: `${metrics.openOpportunityCount} open opportunities`,
+      valueTone: 'text-[#252925]',
     },
     {
-      title: 'Lead Conversion',
-      value: conversion,
-      subtext: 'Leads → Opp.',
+      testId: 'kpi-card-stage-conversion',
+      title: 'Stage Conversion',
+      value: `${metrics.stageConversionRatePercent.toFixed(1)}%`,
+      subtext: `${metrics.proposalToWonCount}/${metrics.proposalPoolCount} Proposal→Won · Target ≥${STAGE_CONVERSION_TARGET_PERCENT}%`,
+      valueTone: stageMeetsTarget ? 'text-[#2a5d34]' : 'text-[#8b5a19]',
     },
     {
+      testId: 'kpi-card-win-rate',
       title: 'Win Rate',
-      value: winRate,
-      subtext: '32 won / 18 lost',
+      value: `${metrics.winRatePercent.toFixed(0)}%`,
+      subtext: `${metrics.wonCount} won / ${metrics.lostCount} lost`,
+      valueTone: 'text-[#252925]',
     },
     {
+      testId: 'kpi-card-quota',
       title: 'Quota Attainment',
-      value: quota,
-      subtext: quotaSub,
+      value: `${metrics.overallQuotaAttainmentPercent.toFixed(1)}%`,
+      subtext: `${formatCurrencyCompact(metrics.closedWonRevenue)} of ${formatCurrencyCompact(metrics.totalQuota)} · Target ≥${QUOTA_ATTAINMENT_TARGET_PERCENT}%`,
+      valueTone: quotaMeetsTarget ? 'text-[#2a5d34]' : 'text-[#252925]',
     },
     {
+      testId: 'kpi-card-csat',
+      title: 'CSAT Score',
+      value: `${metrics.csatPercent.toFixed(1)}%`,
+      subtext: `${metrics.csatPositiveCount}/${metrics.csatTotalCount} positive · Target ≥${CSAT_TARGET_PERCENT}%`,
+      valueTone: csatMeetsTarget ? 'text-[#2a5d34]' : 'text-[#a12f2f]',
+    },
+    {
+      testId: 'kpi-card-orders',
       title: 'Orders',
-      value: orders,
-      subtext: 'Current period',
+      value: String(metrics.confirmedOrderCount),
+      subtext: 'Confirmed & delivered',
+      valueTone: 'text-[#252925]',
     },
   ];
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5 w-full">
+    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3 w-full">
       {cards.map((card) => (
         <div
           key={card.title}
-          className="bg-white rounded-[8px] h-[120px] sm:h-[138px] p-3 sm:p-4 border border-[#d1d6cd] flex flex-col justify-between shadow-none transition-all hover:border-[#2a5d34]/60 overflow-hidden"
+          data-testid={card.testId}
+          className="bg-white rounded-[8px] h-[120px] sm:h-[138px] p-3 sm:p-3.5 border border-[#d1d6cd] flex flex-col justify-between shadow-none transition-all hover:border-[#2a5d34]/60 overflow-hidden"
         >
-          <span className="text-[13px] sm:text-[14px] font-medium text-[#252925] truncate">
+          <span className="text-[12px] sm:text-[13px] font-medium text-[#252925] truncate">
             {card.title}
           </span>
 
           <div className="my-auto">
-            <span className="text-[20px] xs:text-[24px] lg:text-[28px] font-bold text-[#252925] tracking-tight leading-none block truncate">
+            <span
+              data-testid={`${card.testId}-value`}
+              className={`text-[20px] xs:text-[22px] lg:text-[24px] font-bold tracking-tight leading-none block truncate ${card.valueTone}`}
+            >
               {card.value}
             </span>
           </div>
 
-          <span className="text-[11px] sm:text-[12px] text-[#656665] truncate">
+          <span className="text-[11px] text-[#656665] truncate" title={card.subtext}>
             {card.subtext}
           </span>
         </div>

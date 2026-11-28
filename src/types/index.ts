@@ -185,9 +185,21 @@ export interface BudgetRequest {
 export interface RepresentativeQuota {
   name: string;
   repId: string;
+  branch: 'Denver' | 'Boulder' | 'Aspen';
   quota: number;
   closedWonRevenue: number;
   attainmentPercent: number;
+}
+
+export type FeedbackRating = 'positive' | 'negative';
+
+export interface PostSalesFeedback {
+  id: string;
+  orderId: string;
+  rating: FeedbackRating;
+  comment?: string;
+  recordedBy: string;
+  createdAt: string;
 }
 
 export type NotificationCategory =

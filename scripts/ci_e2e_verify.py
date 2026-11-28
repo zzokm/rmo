@@ -292,6 +292,28 @@ def check_core_interactions(browser) -> None:
     assert charts_count >= 2, f"Expected >=2 Recharts containers, found {charts_count}"
     print(f"[interaction] Dashboard rendered {charts_count} Recharts containers")
 
+    # 1b. Real Dashboard KPIs, dynamic filter recomputation, and targets
+    rev_val = page.locator('[data-testid="kpi-card-revenue-value"]').inner_text().strip()
+    csat_val = page.locator('[data-testid="kpi-card-csat-value"]').inner_text().strip()
+    stage_conv_val = page.locator('[data-testid="kpi-card-stage-conversion-value"]').inner_text().strip()
+    assert rev_val == "$8,750", f"Expected computed Revenue $8,750, got {rev_val}"
+    assert csat_val == "90.0%", f"Expected seeded CSAT 90.0%, got {csat_val}"
+    assert stage_conv_val == "25.0%", f"Expected Stage Conversion 25.0%, got {stage_conv_val}"
+    assert "Target ≥25%" in page.locator('[data-testid="kpi-card-stage-conversion"]').inner_text()
+    assert "Target ≥88%" in page.locator('[data-testid="kpi-card-csat"]').inner_text()
+    assert "Target ≥100%" in page.locator('[data-testid="kpi-card-quota"]').inner_text()
+
+    # Filter by Representative -> Alex Morgan and verify KPIs recompute dynamically
+    page.locator('button:has-text("All representatives")').click()
+    page.locator('button:has-text("Alex Morgan")').first.click()
+    page.wait_for_timeout(150)
+    filtered_rev = page.locator('[data-testid="kpi-card-revenue-value"]').inner_text().strip()
+    assert filtered_rev != rev_val, f"Expected Revenue to recompute when filtering by Alex Morgan, stayed {filtered_rev}"
+    page.locator('button:has-text("Alex Morgan")').first.click()
+    page.locator('button:has-text("All representatives")').first.click()
+    page.wait_for_timeout(150)
+    print("[interaction] Computed Dashboard KPIs & dynamic filter recomputation verified")
+
     # 2. Header universal search
     search_input = page.locator('header input[placeholder*="Search"]')
     search_input.fill("QUO-001")
@@ -372,7 +394,17 @@ def check_core_interactions(browser) -> None:
     assert convert_btn.is_enabled(), "Convert & Confirm remained disabled after recording Legal approval"
     convert_btn.click()
     assert page.locator('button:has-text("Order Confirmed")').is_visible(), "Order confirmation state not updated"
-    print("[interaction] Sales Orders prerequisites, legal review blocking, & confirmation verified")
+
+    # Record negative post-sales CSAT feedback on SO-002 and verify Dashboard CSAT updates after reload
+    page.locator('[data-testid="csat-order-select"]').select_option("SO-002")
+    page.locator('[data-testid="csat-rating-negative"]').click()
+    page.locator('[data-testid="csat-comment-input"]').fill("Delayed mountain freight arrival")
+    page.locator('[data-testid="csat-submit-button"]').click()
+    page.goto(f"{BASE_URL}/", wait_until="networkidle")
+    page.reload(wait_until="networkidle")
+    updated_csat = page.locator('[data-testid="kpi-card-csat-value"]').inner_text().strip()
+    assert updated_csat == "81.8%", f"Expected CSAT to update to 81.8% (9/11) after reload, got {updated_csat}"
+    print("[interaction] Sales Orders prerequisites, legal review blocking, confirmation & CSAT feedback persistence verified")
 
     # 7. Reports Warehouse CSV export
     page.goto(f"{BASE_URL}/reports", wait_until="networkidle")

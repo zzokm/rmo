@@ -40,10 +40,10 @@ export function DashboardFilters({
   }, []);
 
   const dateOptions = [
+    'FY2026 Year-to-Date',
     '01 Oct 2026 → 30 Oct 2026',
     'Current Month (Nov 2026)',
     'Q3 2026 (Jul – Sep)',
-    'FY2026 Year-to-Date',
   ];
 
   const branchOptions = ['All branches', 'Denver', 'Boulder', 'Aspen'];
@@ -53,7 +53,7 @@ export function DashboardFilters({
   const repOptions = ['All representatives', 'Alex Morgan', 'Jordan Lee', 'Sam Reyes'];
 
   const isFiltered =
-    dateRange !== '01 Oct 2026 → 30 Oct 2026' ||
+    dateRange !== 'FY2026 Year-to-Date' ||
     branch !== 'All branches' ||
     productLine !== 'All product lines' ||
     rep !== 'All representatives';

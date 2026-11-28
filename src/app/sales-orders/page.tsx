@@ -4,14 +4,15 @@ import React, { useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
-import { addCancellation, addSalesOrder, saveStoredQuotation } from '@/lib/storage';
+import { addCancellation, addSalesOrder, saveStoredQuotation, upsertOrderFeedback } from '@/lib/storage';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
 import { useToast } from '@/components/ui/Toast';
-import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2 } from 'lucide-react';
-import { CancellationRefundRequest, SalesOrder } from '@/types';
+import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { CancellationRefundRequest, FeedbackRating, SalesOrder } from '@/types';
+import { isConfirmedOrder } from '@/lib/metrics';
 
 export default function SalesOrdersPage() {
-  const { salesOrders, cancellations, quotation, budget, auth } = useRmoData();
+  const { salesOrders, cancellations, quotation, budget, auth, feedbacks } = useRmoData();
   const { toast } = useToast();
 
   const [requestType, setRequestType] = useState('Cancellation');
@@ -28,6 +29,34 @@ export default function SalesOrdersPage() {
   // Fulfillment handover state
   const [fulfillmentSent, setFulfillmentSent] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<SalesOrder | null>(null);
+
+  // Post-sales CSAT feedback state
+  const eligibleOrders = salesOrders.filter(isConfirmedOrder);
+  const [feedbackOrderId, setFeedbackOrderId] = useState<string>('SO-002');
+  const [feedbackRating, setFeedbackRating] = useState<FeedbackRating>('positive');
+  const [feedbackComment, setFeedbackComment] = useState<string>('');
+
+  const effectiveFeedbackOrderId = eligibleOrders.some((o) => o.id === feedbackOrderId)
+    ? feedbackOrderId
+    : eligibleOrders[0]?.id ?? '';
+
+  const feedbackByOrderId = new Map(feedbacks.map((f) => [f.orderId, f]));
+
+  const handleSaveFeedback = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!effectiveFeedbackOrderId) return;
+    upsertOrderFeedback({
+      orderId: effectiveFeedbackOrderId,
+      rating: feedbackRating,
+      comment: feedbackComment,
+      recordedBy: auth?.name || 'Sales Representative',
+    });
+    setFeedbackComment('');
+    toast('Post-Sales CSAT Recorded', {
+      message: `${feedbackRating === 'positive' ? 'Positive' : 'Negative'} feedback saved for ${effectiveFeedbackOrderId}.`,
+      type: 'success',
+    });
+  };
 
   const policy = evaluateDiscountPolicy(
     quotation?.discountPercent ?? 15,
@@ -433,6 +462,108 @@ export default function SalesOrdersPage() {
                   Acknowledged
                 </span>
               </div>
+            </div>
+
+            {/* Post-Sales CSAT Feedback Card */}
+            <div
+              data-testid="csat-feedback-card"
+              className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
+                    Post-Sales Customer Feedback (CSAT)
+                  </h3>
+                  <p className="text-[12px] text-[#656665]">
+                    Record positive or negative post-sales feedback for confirmed &amp; delivered orders.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[12px] font-medium self-start sm:self-auto">
+                  {feedbacks.filter((f) => f.rating === 'positive').length}/{feedbacks.length} positive
+                </span>
+              </div>
+
+              <form onSubmit={handleSaveFeedback} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Closed / Confirmed Order
+                    </label>
+                    <div className="relative">
+                      <select
+                        data-testid="csat-order-select"
+                        value={effectiveFeedbackOrderId}
+                        onChange={(e) => setFeedbackOrderId(e.target.value)}
+                        className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
+                      >
+                        {eligibleOrders.map((order) => {
+                          const existingFb = feedbackByOrderId.get(order.id);
+                          return (
+                            <option key={order.id} value={order.id}>
+                              {order.id} · {order.customerName} ({order.status})
+                              {existingFb ? ` — ${existingFb.rating}` : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-[#252925] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                      Customer Rating
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        data-testid="csat-rating-positive"
+                        onClick={() => setFeedbackRating('positive')}
+                        className={`h-[38px] rounded-[8px] border text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                          feedbackRating === 'positive'
+                            ? 'bg-[#e5ede1] border-[#2a5d34] text-[#2a5d34]'
+                            : 'bg-white border-[#d1d6cd] text-[#252925] hover:bg-[#f4f5f4]'
+                        }`}
+                      >
+                        <ThumbsUp className="w-3.5 h-3.5" />
+                        <span>Positive</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="csat-rating-negative"
+                        onClick={() => setFeedbackRating('negative')}
+                        className={`h-[38px] rounded-[8px] border text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                          feedbackRating === 'negative'
+                            ? 'bg-[#f9e9e6] border-[#a12f2f] text-[#a12f2f]'
+                            : 'bg-white border-[#d1d6cd] text-[#252925] hover:bg-[#f4f5f4]'
+                        }`}
+                      >
+                        <ThumbsDown className="w-3.5 h-3.5" />
+                        <span>Negative</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    data-testid="csat-comment-input"
+                    value={feedbackComment}
+                    onChange={(e) => setFeedbackComment(e.target.value)}
+                    placeholder="Optional post-sales note (e.g. delivery speed, product quality)..."
+                    className="flex-1 h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                  />
+                  <button
+                    type="submit"
+                    data-testid="csat-submit-button"
+                    disabled={!effectiveFeedbackOrderId}
+                    className="px-4 h-[38px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    Record Feedback
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
 
