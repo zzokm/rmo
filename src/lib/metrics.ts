@@ -211,7 +211,7 @@ export function filterDashboardRecords(
     const linkedQuote = opp.linkedQuoteId ? quoteById.get(opp.linkedQuoteId) : undefined;
     const quoteText = linkedQuote?.lineItems.map((i) => i.productName).join(' ');
     const productLine = inferProductLine(`${opp.title} ${opp.notes ?? ''} ${quoteText ?? ''}`);
-    const dateStr = opp.stageHistory?.[0]?.date || opp.expectedCloseDate;
+    const dateStr = opp.stageHistory?.[0]?.timestamp || opp.expectedCloseDate;
     return matchesCommonFilters(rep, branch, productLine, dateStr, filters);
   });
 
