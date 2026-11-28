@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Search,
   Bell,
@@ -15,6 +15,7 @@ import {
   Users,
   Layers,
   Menu,
+  Check,
   CheckCheck,
   Clock,
   Building2,
@@ -23,10 +24,13 @@ import {
 import { useRmoData } from '@/lib/useStorage';
 import {
   clearStoredAuth,
+  setStoredAuth,
   markNotificationRead,
   markAllNotificationsRead,
 } from '@/lib/storage';
-import { NotificationCategory, NotificationItem } from '@/types';
+import { SEEDED_USERS, toAuthUser } from '@/lib/auth';
+import { can, canAccessRoute, getDefaultRouteForRole } from '@/lib/permissions';
+import { NotificationCategory, NotificationItem, SeededUser } from '@/types';
 import { useToast } from '@/components/ui/Toast';
 import { useMobileNav } from './Shell';
 
@@ -102,6 +106,7 @@ export function Header({
   searchPlaceholder = 'Search records (e.g. QUO-001, Maya, SO-002)…',
   onSearch,
 }: HeaderProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const { toast } = useToast();
   const {
@@ -206,6 +211,21 @@ export function Header({
     });
     router.push('/login');
   };
+
+  const handleSwitchRole = (targetUser: SeededUser) => {
+    const nextAuth = toAuthUser(targetUser);
+    setStoredAuth(nextAuth);
+    setShowProfileMenu(false);
+    toast('Role Switched', {
+      message: `Switched to ${nextAuth.name} (${nextAuth.role}).`,
+      type: 'info',
+    });
+    if (!canAccessRoute(nextAuth.role, pathname)) {
+      router.replace(getDefaultRouteForRole(nextAuth.role));
+    }
+  };
+
+  const canSearchSales = can(auth?.role, 'search_sales_records');
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -322,16 +342,28 @@ export function Header({
                       /
                     </span>
                   )}
-                  <Link
-                    href={item.href}
-                    className={`hover:underline hover:text-[#2a5d34] transition-colors truncate ${
-                      isLast
-                        ? 'text-[#252925] font-semibold'
-                        : 'text-[#656665] font-normal'
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
+                  {canAccessRoute(auth?.role, item.href) ? (
+                    <Link
+                      href={item.href}
+                      className={`hover:underline hover:text-[#2a5d34] transition-colors truncate ${
+                        isLast
+                          ? 'text-[#252925] font-semibold'
+                          : 'text-[#656665] font-normal'
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  ) : (
+                    <span
+                      className={`truncate ${
+                        isLast
+                          ? 'text-[#252925] font-semibold'
+                          : 'text-[#656665] font-normal'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -339,8 +371,9 @@ export function Header({
         </nav>
 
         {/* Center / Right controls */}
-        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-          {/* Universal Search Field */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Universal Search Field (internal sales roles only) */}
+          {canSearchSales && (
           <div ref={searchContainerRef} className="relative w-32 sm:w-64 md:w-80 lg:w-96">
             <Search className="w-4 h-4 text-[#828c6f] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -548,8 +581,7 @@ export function Header({
               </div>
             )}
           </div>
-
-          {/* Notification Bell */}
+          )}
           <div ref={notifRef} className="relative">
             <button
               type="button"
@@ -676,30 +708,73 @@ export function Header({
             )}
           </div>
 
-          {/* User Icon + Profile Popover */}
+          {/* User Icon + Profile & Role Switcher Popover */}
           <div ref={profileRef} className="relative">
             <button
               type="button"
+              data-testid="user-profile-button"
               onClick={() => {
                 setShowProfileMenu((prev) => !prev);
                 setShowNotifications(false);
               }}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
+              className="h-9 px-2 rounded-lg flex items-center gap-2 text-[#252925] hover:bg-[#f4f5f4] border border-transparent hover:border-[#e1e3de] transition-colors cursor-pointer"
               title={auth?.email || 'Account'}
               aria-label="User Profile"
             >
-              <User className="w-[18px] h-[18px]" strokeWidth={1.8} />
+              <User className="w-[18px] h-[18px] shrink-0" strokeWidth={1.8} />
+              {auth?.role && (
+                <span className="hidden md:inline-block text-xs font-medium text-[#2a5d34] bg-[#e5ede1] px-2 py-0.5 rounded-md max-w-[140px] truncate">
+                  {auth.role}
+                </span>
+              )}
             </button>
 
             {showProfileMenu && (
-              <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-[#e1e3de] py-2 z-50 animate-in fade-in-50 duration-150">
+              <div
+                data-testid="user-profile-menu"
+                className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1rem)] bg-white rounded-xl shadow-lg border border-[#e1e3de] py-2 z-50 animate-in fade-in-50 duration-150"
+              >
                 <div className="px-4 py-2.5 border-b border-[#e1e3de]">
-                  <div className="text-sm font-semibold text-[#252925] truncate">{auth?.name || 'Sarah Ahmed'}</div>
-                  <div className="text-xs text-[#656665] truncate">{auth?.email || 's.ahmed@rmo.com'}</div>
-                  <div className="text-[11px] text-[#2a5d34] font-medium mt-1">
-                    {auth?.role || 'Sales Representative'} · {auth?.branch || 'Denver'}
+                  <div className="text-sm font-semibold text-[#252925] truncate">{auth?.name}</div>
+                  <div className="text-xs text-[#656665] truncate">{auth?.email}</div>
+                  <div className="text-[11px] text-[#2a5d34] font-medium mt-1 truncate">
+                    {auth?.role}
+                    {auth?.branch ? ` · ${auth.branch}` : ''}
                   </div>
                 </div>
+
+                <div className="px-2 py-1.5 border-b border-[#e1e3de]">
+                  <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#828c6f]">
+                    Switch Active Role
+                  </div>
+                  <div className="max-h-60 overflow-y-auto space-y-0.5">
+                    {SEEDED_USERS.map((u) => {
+                      const isCurrent = auth?.email.toLowerCase() === u.email.toLowerCase();
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          data-testid={`role-switch-${u.id}`}
+                          onClick={() => handleSwitchRole(u)}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
+                            isCurrent
+                              ? 'bg-[#e5ede1]/80 text-[#2a5d34]'
+                              : 'text-[#252925] hover:bg-[#f4f5f4]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold truncate">{u.role}</div>
+                            <div className="text-[11px] text-[#656665] truncate">
+                              {u.name} · {u.branch}
+                            </div>
+                          </div>
+                          {isCurrent && <Check className="w-3.5 h-3.5 text-[#2a5d34] shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="px-2 pt-1.5">
                   <button
                     type="button"
@@ -908,21 +983,23 @@ export function Header({
                       </div>
                     </div>
 
-                    <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const dest = activeModalNotif.targetRoute;
-                          setIsModalOpen(false);
-                          router.push(dest);
-                        }}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[#2a5d34] hover:bg-[#224b2a] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                      >
-                        <span>
-                          Open in {getSectionLabel(activeModalNotif.category, activeModalNotif.targetRoute)} →
-                        </span>
-                      </button>
-                    </div>
+                    {canAccessRoute(auth?.role, activeModalNotif.targetRoute) && (
+                      <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const dest = activeModalNotif.targetRoute;
+                            setIsModalOpen(false);
+                            router.push(dest);
+                          }}
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[#2a5d34] hover:bg-[#224b2a] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                        >
+                          <span>
+                            Open in {getSectionLabel(activeModalNotif.category, activeModalNotif.targetRoute)} →
+                          </span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="h-full flex items-center justify-center text-sm text-[#656665]">

@@ -1,3 +1,30 @@
+export type UserRole =
+  | 'Sales Representative'
+  | 'Sales Manager'
+  | 'S&RO Director'
+  | 'Executive'
+  | 'S&RO Staff'
+  | 'Legal & Compliance'
+  | 'Warehousing'
+  | 'Finance';
+
+export interface SeededUser {
+  id: string;
+  name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  branch?: string;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  branch?: string;
+}
+
 export type LeadStatus = 'New' | 'Assigned' | 'Qualified' | 'Converted' | 'Disqualified';
 
 export interface Lead {

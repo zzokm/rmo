@@ -1,0 +1,162 @@
+import { UserRole } from '@/types';
+import { isValidUserRole } from './auth';
+
+export type PermissionAction =
+  | 'view_dashboard'
+  | 'assign_lead'
+  | 'manage_leads'
+  | 'manage_opportunities'
+  | 'move_opportunity_backward'
+  | 'manage_quotations'
+  | 'approve_discount_manager'
+  | 'approve_discount_director'
+  | 'manage_negotiations'
+  | 'manage_budget'
+  | 'manage_sales_orders'
+  | 'view_price_lists'
+  | 'view_reports'
+  | 'search_sales_records'
+  | 'view_legal_inbox'
+  | 'view_warehouse_availability'
+  | 'view_finance_overview';
+
+export type NavIconKey =
+  | 'dashboard'
+  | 'leads'
+  | 'opportunities'
+  | 'quotations'
+  | 'negotiations'
+  | 'budget'
+  | 'sales-orders'
+  | 'price-lists'
+  | 'reports'
+  | 'legal'
+  | 'warehousing'
+  | 'finance';
+
+export interface RoleNavItem {
+  name: string;
+  href: string;
+  iconKey: NavIconKey;
+}
+
+const SALES_CORE_NAV: RoleNavItem[] = [
+  { name: 'Leads', href: '/leads', iconKey: 'leads' },
+  { name: 'Opportunities', href: '/opportunities', iconKey: 'opportunities' },
+  { name: 'Quotations', href: '/quotations', iconKey: 'quotations' },
+  { name: 'Negotiations', href: '/negotiations', iconKey: 'negotiations' },
+  { name: 'Annual Budget & Tracking', href: '/budget', iconKey: 'budget' },
+  { name: 'Sales Orders', href: '/sales-orders', iconKey: 'sales-orders' },
+  { name: 'Price Lists', href: '/price-lists', iconKey: 'price-lists' },
+  { name: 'Reports', href: '/reports', iconKey: 'reports' },
+];
+
+const DASHBOARD_NAV_ITEM: RoleNavItem = {
+  name: 'Dashboard',
+  href: '/',
+  iconKey: 'dashboard',
+};
+
+const ROLE_NAV_ITEMS: Record<UserRole, RoleNavItem[]> = {
+  'Sales Manager': [DASHBOARD_NAV_ITEM, ...SALES_CORE_NAV],
+  Executive: [DASHBOARD_NAV_ITEM, ...SALES_CORE_NAV],
+  'Sales Representative': [...SALES_CORE_NAV],
+  'S&RO Director': [...SALES_CORE_NAV],
+  'S&RO Staff': [...SALES_CORE_NAV],
+  'Legal & Compliance': [
+    { name: 'Legal Review Inbox', href: '/legal', iconKey: 'legal' },
+  ],
+  Warehousing: [
+    { name: 'Warehousing Availability', href: '/warehousing', iconKey: 'warehousing' },
+  ],
+  Finance: [
+    { name: 'Finance Overview & Budget', href: '/finance', iconKey: 'finance' },
+  ],
+};
+
+const DEFAULT_ROUTE_BY_ROLE: Record<UserRole, string> = {
+  'Sales Manager': '/',
+  Executive: '/',
+  'Sales Representative': '/leads',
+  'S&RO Director': '/quotations',
+  'S&RO Staff': '/leads',
+  'Legal & Compliance': '/legal',
+  Warehousing: '/warehousing',
+  Finance: '/finance',
+};
+
+const EXTERNAL_ROLES: readonly UserRole[] = [
+  'Legal & Compliance',
+  'Warehousing',
+  'Finance',
+] as const;
+
+const INTERNAL_SALES_ROLES: readonly UserRole[] = [
+  'Sales Representative',
+  'Sales Manager',
+  'S&RO Director',
+  'Executive',
+  'S&RO Staff',
+] as const;
+
+const ACTION_ROLES: Record<PermissionAction, readonly UserRole[]> = {
+  view_dashboard: ['Sales Manager', 'Executive'],
+  assign_lead: ['Sales Manager'],
+  manage_leads: INTERNAL_SALES_ROLES,
+  manage_opportunities: INTERNAL_SALES_ROLES,
+  move_opportunity_backward: ['Sales Manager'],
+  manage_quotations: INTERNAL_SALES_ROLES,
+  approve_discount_manager: ['Sales Manager'],
+  approve_discount_director: ['S&RO Director'],
+  manage_negotiations: INTERNAL_SALES_ROLES,
+  manage_budget: INTERNAL_SALES_ROLES,
+  manage_sales_orders: INTERNAL_SALES_ROLES,
+  view_price_lists: INTERNAL_SALES_ROLES,
+  view_reports: INTERNAL_SALES_ROLES,
+  search_sales_records: INTERNAL_SALES_ROLES,
+  view_legal_inbox: ['Legal & Compliance'],
+  view_warehouse_availability: ['Warehousing'],
+  view_finance_overview: ['Finance'],
+};
+
+function normalizePath(pathname: string): string {
+  if (!pathname) return '/';
+  const [withoutQuery] = pathname.split('?');
+  if (withoutQuery.length > 1 && withoutQuery.endsWith('/')) {
+    return withoutQuery.slice(0, -1);
+  }
+  return withoutQuery || '/';
+}
+
+export function isExternalRole(role?: string | null): boolean {
+  if (!isValidUserRole(role)) return false;
+  return (EXTERNAL_ROLES as readonly string[]).includes(role);
+}
+
+export function getNavItemsForRole(role?: string | null): RoleNavItem[] {
+  if (!isValidUserRole(role)) return [];
+  return ROLE_NAV_ITEMS[role];
+}
+
+export function getDefaultRouteForRole(role?: string | null): string {
+  if (!isValidUserRole(role)) return '/login';
+  return DEFAULT_ROUTE_BY_ROLE[role];
+}
+
+/**
+ * Hide-not-disable capability check for UI controls and actions.
+ */
+export function can(role: string | null | undefined, action: PermissionAction): boolean {
+  if (!isValidUserRole(role)) return false;
+  return ACTION_ROLES[action].includes(role);
+}
+
+/**
+ * Route-level authorization derived directly from per-role navigation config.
+ */
+export function canAccessRoute(role: string | null | undefined, pathname: string): boolean {
+  const cleanPath = normalizePath(pathname);
+  if (cleanPath === '/login') return true;
+  if (!isValidUserRole(role)) return false;
+  return ROLE_NAV_ITEMS[role].some((item) => item.href === cleanPath);
+}

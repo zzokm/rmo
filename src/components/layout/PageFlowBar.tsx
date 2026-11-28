@@ -4,6 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ArrowLeft, Check, ChevronRight } from 'lucide-react';
+import { useRmoData } from '@/lib/useStorage';
+import { canAccessRoute, getDefaultRouteForRole, isExternalRole } from '@/lib/permissions';
 import { NAV_HISTORY_KEY } from './Shell';
 
 const LIFECYCLE_STEPS = [
@@ -36,9 +38,21 @@ const BACK_FALLBACKS: Record<string, string> = {
 export function PageFlowBar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { auth } = useRmoData();
+  const role = auth?.role;
 
-  const activeLifecycleIndex = LIFECYCLE_STEPS.findIndex((s) => s.href === pathname);
-  const fallbackRoute = BACK_FALLBACKS[pathname] ?? '/';
+  if (isExternalRole(role)) {
+    return null;
+  }
+
+  const visibleSteps = LIFECYCLE_STEPS.filter((step) => canAccessRoute(role, step.href));
+  const visibleQuickLinks = QUICK_LINKS.filter((link) => canAccessRoute(role, link.href));
+
+  const activeLifecycleIndex = visibleSteps.findIndex((s) => s.href === pathname);
+  const rawFallback = BACK_FALLBACKS[pathname] ?? getDefaultRouteForRole(role);
+  const fallbackRoute = canAccessRoute(role, rawFallback)
+    ? rawFallback
+    : getDefaultRouteForRole(role);
 
   const handleBack = () => {
     if (typeof window !== 'undefined') {
@@ -48,7 +62,7 @@ export function PageFlowBar() {
         if (history.length >= 2) {
           const previousRoute = history[history.length - 2];
           sessionStorage.setItem(NAV_HISTORY_KEY, JSON.stringify(history.slice(0, -1)));
-          if (previousRoute && previousRoute !== '/login') {
+          if (previousRoute && previousRoute !== '/login' && canAccessRoute(role, previousRoute)) {
             router.back();
             return;
           }
@@ -81,7 +95,7 @@ export function PageFlowBar() {
         <span className="hidden sm:inline-block h-4 w-px bg-[#e1e3de]" aria-hidden="true" />
 
         <nav aria-label="Commercial lifecycle flow" className="flex flex-wrap items-center gap-1">
-          {LIFECYCLE_STEPS.map((step, index) => {
+          {visibleSteps.map((step, index) => {
             const isCurrent = index === activeLifecycleIndex;
             const isCompleted = activeLifecycleIndex > -1 && index < activeLifecycleIndex;
 
@@ -122,7 +136,7 @@ export function PageFlowBar() {
 
       {/* Right: Contextual Quick Links */}
       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-        {QUICK_LINKS.map((link) => {
+        {visibleQuickLinks.map((link) => {
           const isActive = pathname === link.href;
           return (
             <Link

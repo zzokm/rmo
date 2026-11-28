@@ -14,27 +14,39 @@ import {
   ShoppingBag,
   Tags,
   BarChart3,
+  Scale,
+  Warehouse,
+  Wallet,
   Menu,
   User,
   LogOut,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { useRmoData } from '@/lib/useStorage';
 import { clearStoredAuth } from '@/lib/storage';
+import {
+  getDefaultRouteForRole,
+  getNavItemsForRole,
+  type NavIconKey,
+} from '@/lib/permissions';
 import { useToast } from '@/components/ui/Toast';
 import { useShell } from './Shell';
 
-const NAV_ITEMS = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-  { name: 'Leads', href: '/leads', icon: Users },
-  { name: 'Opportunities', href: '/opportunities', icon: Target },
-  { name: 'Quotations', href: '/quotations', icon: FileSpreadsheet },
-  { name: 'Negotiations', href: '/negotiations', icon: Handshake },
-  { name: 'Annual Budget & Tracking', href: '/budget', icon: PiggyBank },
-  { name: 'Sales Orders', href: '/sales-orders', icon: ShoppingBag },
-  { name: 'Price Lists', href: '/price-lists', icon: Tags },
-  { name: 'Reports', href: '/reports', icon: BarChart3 },
-];
+const ICON_BY_KEY: Record<NavIconKey, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  leads: Users,
+  opportunities: Target,
+  quotations: FileSpreadsheet,
+  negotiations: Handshake,
+  budget: PiggyBank,
+  'sales-orders': ShoppingBag,
+  'price-lists': Tags,
+  reports: BarChart3,
+  legal: Scale,
+  warehousing: Warehouse,
+  finance: Wallet,
+};
 
 interface SidebarProps {
   isMobile?: boolean;
@@ -50,6 +62,8 @@ export function Sidebar({ isMobile, onCloseMobile }: SidebarProps) {
   const [tooltip, setTooltip] = useState<{ label: string; top: number } | null>(null);
 
   const collapsed = !isMobile && isSidebarCollapsed;
+  const navItems = getNavItemsForRole(auth?.role);
+  const homeHref = getDefaultRouteForRole(auth?.role);
 
   const handleLogout = () => {
     clearStoredAuth();
@@ -80,7 +94,7 @@ export function Sidebar({ isMobile, onCloseMobile }: SidebarProps) {
         {collapsed ? (
           <div className="shrink-0 flex flex-col items-center justify-center gap-2.5 py-3 px-2 border-b border-[#234d2b]/60">
             <Link
-              href="/"
+              href={homeHref}
               onClick={handleLinkClick}
               title="Ridgeline Mountain Outfitters"
               aria-label="Ridgeline Mountain Outfitters Home"
@@ -106,7 +120,7 @@ export function Sidebar({ isMobile, onCloseMobile }: SidebarProps) {
           </div>
         ) : (
           <div className="h-[80px] sm:h-[96px] shrink-0 flex items-center justify-between px-5 pt-2">
-            <Link href="/" onClick={handleLinkClick} className="flex items-center">
+            <Link href={homeHref} onClick={handleLinkClick} className="flex items-center">
               <Image
                 src="/rmo-logo-white.png"
                 alt="Ridgeline Mountain Outfitters"
@@ -140,15 +154,18 @@ export function Sidebar({ isMobile, onCloseMobile }: SidebarProps) {
           </div>
         )}
 
-        {/* Navigation items */}
-        <nav className={`space-y-1 mt-2 flex-1 ${collapsed ? 'px-2' : 'px-3.5'}`}>
-          {NAV_ITEMS.map((item) => {
+        {/* Role-gated Navigation items */}
+        <nav
+          aria-label={isMobile ? 'Mobile Navigation' : 'Primary Navigation'}
+          className={`space-y-1 mt-2 flex-1 ${collapsed ? 'px-2' : 'px-3.5'}`}
+        >
+          {navItems.map((item) => {
             const isActive = pathname === item.href;
-            const Icon = item.icon;
+            const Icon = ICON_BY_KEY[item.iconKey];
 
             return (
               <Link
-                key={item.name}
+                key={item.href}
                 href={item.href}
                 onClick={handleLinkClick}
                 aria-label={item.name}
@@ -197,7 +214,7 @@ export function Sidebar({ isMobile, onCloseMobile }: SidebarProps) {
           <div className="flex flex-col items-center gap-2.5">
             <div
               className="w-8 h-8 rounded-full bg-[#1c3e23] flex items-center justify-center shrink-0 border border-[#3b7a48]"
-              title={`${auth?.name || 'Sarah Ahmed'} · ${auth?.role || 'Sales Manager'} (${auth?.email || 's.ahmed@rmo.com'})`}
+              title={`${auth?.name ?? ''} · ${auth?.role ?? ''} (${auth?.email ?? ''})`}
             >
               <User className="w-4 h-4 text-[#d9c3a6]" />
             </div>
@@ -219,10 +236,10 @@ export function Sidebar({ isMobile, onCloseMobile }: SidebarProps) {
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="text-[13px] font-semibold text-white truncate leading-tight">
-                  {auth?.role || 'Sales Manager'}
+                  {auth?.role}
                 </span>
                 <span className="text-[11px] text-[#d4dad0] truncate" title={auth?.email}>
-                  {auth?.email || 's.ahmed@rmo.com'}
+                  {auth?.name} · {auth?.email}
                 </span>
               </div>
             </div>
