@@ -68,7 +68,8 @@ def ensure_standalone_assets() -> Path:
 def start_local_server() -> subprocess.Popen:
     server_js = ensure_standalone_assets()
     env = os.environ.copy()
-    env.setdefault("PORT", "3000")
+    parsed_port = urllib.parse.urlparse(BASE_URL).port
+    env.setdefault("PORT", str(parsed_port) if parsed_port else "3000")
     env.setdefault("HOSTNAME", "0.0.0.0")
     proc = subprocess.Popen(
         ["node", str(server_js)],
