@@ -1,66 +1,115 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { Loader2, ShieldCheck } from 'lucide-react';
+import { Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useRmoData } from '@/lib/useStorage';
+import { canAccessRoute, getDefaultRouteForRole } from '@/lib/permissions';
 import { Shell } from './Shell';
-import { ToastProvider } from '../ui/Toast';
+import { ToastProvider, useToast } from '../ui/Toast';
 
-export function AppWrapper({ children }: { children: React.ReactNode }) {
+function AppGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { mounted, auth } = useRmoData();
+  const { toast } = useToast();
   const isLoginPage = pathname === '/login';
+  const lastRedirectKeyRef = useRef<string | null>(null);
+
+  const isRouteAllowed = !auth ? false : canAccessRoute(auth.role, pathname);
 
   useEffect(() => {
-    if (!isLoginPage && mounted && !auth) {
+    if (isLoginPage || !mounted) return;
+    if (!auth) {
+      lastRedirectKeyRef.current = null;
       router.replace('/login');
+      return;
     }
-  }, [isLoginPage, mounted, auth, router]);
+
+    if (!isRouteAllowed) {
+      const target = getDefaultRouteForRole(auth.role);
+      const guardKey = `${auth.role}:${pathname}`;
+      if (lastRedirectKeyRef.current !== guardKey) {
+        lastRedirectKeyRef.current = guardKey;
+        toast('Access Restricted', {
+          message: `${auth.role} cannot access ${pathname}. Redirected to ${target}.`,
+          type: 'error',
+        });
+      }
+      router.replace(target);
+      return;
+    }
+
+    lastRedirectKeyRef.current = null;
+  }, [isLoginPage, mounted, auth, isRouteAllowed, pathname, router, toast]);
 
   if (isLoginPage) {
-    return <ToastProvider>{children}</ToastProvider>;
+    return <>{children}</>;
   }
 
   if (!mounted || !auth) {
     return (
-      <ToastProvider>
-        <div
-          className="min-h-screen w-full bg-[#F4F5F4] flex items-center justify-center p-6 font-sans"
-          data-auth-gate="true"
-        >
-          <div className="w-full max-w-sm rounded-2xl border border-[#E1E3DE] bg-white p-8 shadow-sm text-center">
-            <div className="mx-auto mb-6 flex h-12 items-center justify-center">
-              <Image
-                src="/rmo-logo-dark.png"
-                alt="Ridgeline Mountain Outfitters"
-                width={180}
-                height={54}
-                priority
-                className="h-11 w-auto object-contain"
-              />
-            </div>
-            <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#2A5D34]/10 text-[#2A5D34]">
-              <Loader2 className="h-5 w-5 animate-spin" />
-            </div>
-            <h1 className="text-base font-semibold text-[#252925] font-[family-name:var(--font-source-sans)]">
-              {mounted ? 'Redirecting to Sign In' : 'Verifying RMO Session'}
-            </h1>
-            <p className="mt-1.5 flex items-center justify-center gap-1.5 text-xs text-[#656665]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#2A5D34]" />
-              <span>Protected Revenue &amp; Sales Operations Workspace</span>
-            </p>
+      <div
+        className="min-h-screen w-full bg-[#F4F5F4] flex items-center justify-center p-6 font-sans"
+        data-auth-gate="true"
+      >
+        <div className="w-full max-w-sm rounded-2xl border border-[#E1E3DE] bg-white p-8 shadow-sm text-center">
+          <div className="mx-auto mb-6 flex h-12 items-center justify-center">
+            <Image
+              src="/rmo-logo-dark.png"
+              alt="Ridgeline Mountain Outfitters"
+              width={180}
+              height={54}
+              priority
+              className="h-11 w-auto object-contain"
+            />
           </div>
+          <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#2A5D34]/10 text-[#2A5D34]">
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </div>
+          <h1 className="text-base font-semibold text-[#252925] font-[family-name:var(--font-source-sans)]">
+            {mounted ? 'Redirecting to Sign In' : 'Verifying RMO Session'}
+          </h1>
+          <p className="mt-1.5 flex items-center justify-center gap-1.5 text-xs text-[#656665]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#2A5D34]" />
+            <span>Protected Revenue &amp; Sales Operations Workspace</span>
+          </p>
         </div>
-      </ToastProvider>
+      </div>
     );
   }
 
+  if (!isRouteAllowed) {
+    const target = getDefaultRouteForRole(auth.role);
+    return (
+      <div
+        className="min-h-screen w-full bg-[#F4F5F4] flex items-center justify-center p-6 font-sans"
+        data-role-gate="true"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-[#E1E3DE] bg-white p-8 shadow-sm text-center">
+          <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#FEF2F2] text-[#A12F2F]">
+            <ShieldAlert className="h-5 w-5" />
+          </div>
+          <h1 className="text-base font-semibold text-[#252925] font-[family-name:var(--font-source-sans)]">
+            Access Restricted for {auth.role}
+          </h1>
+          <p className="mt-1.5 text-xs text-[#656665]">
+            You do not have permission to open <span className="font-mono">{pathname}</span>. Redirecting to{' '}
+            <span className="font-mono font-medium text-[#2A5D34]">{target}</span>…
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <Shell>{children}</Shell>;
+}
+
+export function AppWrapper({ children }: { children: React.ReactNode }) {
   return (
     <ToastProvider>
-      <Shell>{children}</Shell>
+      <AppGuard>{children}</AppGuard>
     </ToastProvider>
   );
 }
