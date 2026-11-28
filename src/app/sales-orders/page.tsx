@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
@@ -11,16 +12,18 @@ import {
   saveStoredQuotation,
   setSelectedQuotationId,
   upsertOrderFeedback,
+  addStoredReservation,
+  updateStoredReservation,
 } from '@/lib/storage';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
 import { getEffectiveQuotationStatus, isQuotationExpired } from '@/lib/quotations';
 import { useToast } from '@/components/ui/Toast';
 import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2, ThumbsUp, ThumbsDown } from 'lucide-react';
-import { CancellationRefundRequest, FeedbackRating, SalesOrder } from '@/types';
+import { CancellationRefundRequest, FeedbackRating, SalesOrder, WarehouseReservation } from '@/types';
 import { isConfirmedOrder } from '@/lib/metrics';
 
 export default function SalesOrdersPage() {
-  const { salesOrders, cancellations, quotations, budget, auth, feedbacks } = useRmoData();
+  const { salesOrders, cancellations, quotations, budget, auth, feedbacks, reservations } = useRmoData();
   const { toast } = useToast();
 
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
@@ -81,6 +84,8 @@ export default function SalesOrdersPage() {
     quotation?.discountAmount ?? 360,
     budget
   );
+  const currentReservation = reservations.find((r) => r.quotationId === quotation?.id);
+  const isStockEffectivelyReserved = stockReserved || currentReservation?.status === 'Confirmed';
   const isExpired = quotation ? isQuotationExpired(quotation) : false;
   const effectiveQuotationStatus = quotation ? getEffectiveQuotationStatus(quotation) : 'Draft';
   const requiresLegalReview = Boolean(quotation?.nonStandardLegalTerms);
@@ -88,7 +93,7 @@ export default function SalesOrdersPage() {
   const allPrerequisitesMet =
     !isExpired &&
     customerAccepted &&
-    stockReserved &&
+    isStockEffectivelyReserved &&
     discountApproved &&
     legalReview &&
     !policy.exceedsBudget;
@@ -109,7 +114,33 @@ export default function SalesOrdersPage() {
         type: 'success',
       });
     } else if (key === 'stock') {
+      if (currentReservation?.status === 'Shortage') {
+        toast('Reservation Blocked', {
+          message: `Warehouse reported a shortage on ${quotation.id}. Please adjust line quantities on the quotation first.`,
+          type: 'error',
+        });
+        return;
+      }
       setStockReserved(true);
+      if (!currentReservation) {
+        const newRes: WarehouseReservation = {
+          id: `RES-${Date.now().toString().slice(-4)}`,
+          quotationId: quotation.id,
+          items: quotation.lineItems.map((li) => ({ sku: li.sku, qty: li.quantity })),
+          status: 'Confirmed',
+          createdAt: new Date().toISOString(),
+          decidedBy: auth?.name || 'Ziad Adel',
+          decidedAt: new Date().toISOString(),
+        };
+        addStoredReservation(newRes);
+      } else if (currentReservation.status === 'Pending') {
+        updateStoredReservation({
+          ...currentReservation,
+          status: 'Confirmed',
+          decidedBy: auth?.name || 'Ziad Adel',
+          decidedAt: new Date().toISOString(),
+        });
+      }
       toast('Stock Reserved via Warehouse', {
         message: 'Denver HQ warehouse inventory locked for quotation line items.',
         type: 'success',
@@ -355,25 +386,61 @@ export default function SalesOrdersPage() {
                 )}
 
                 {/* 2. Stock Reserved (Warehouse) */}
-                {!stockReserved ? (
+                {isStockEffectivelyReserved ? (
                   <div
-                    onClick={() => handleResolvePrerequisite('stock')}
-                    title="Click to verify Warehouse reservation"
-                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                    data-testid="checklist-stock-reserved"
+                    className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]"
                   >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div className="text-[12px]">
-                      <div className="font-bold text-[13px]">Stock Reserved (Warehouse)</div>
-                      <div>Stock reservation not verified by Warehouse</div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="text-[12px]">
                       <div className="font-bold text-[13px]">Stock Reserved (Warehouse)</div>
-                      <div>Verified — Denver WH items locked</div>
+                      <div>Verified — Denver WH items locked{currentReservation ? ` (${currentReservation.id})` : ''}</div>
                     </div>
+                  </div>
+                ) : currentReservation?.status === 'Shortage' ? (
+                  <div
+                    data-testid="checklist-stock-shortage"
+                    onClick={() => handleResolvePrerequisite('stock')}
+                    title="Warehouse reported stock shortage"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">Stock Reserved (Warehouse) — Shortage Reported</div>
+                        <div>
+                          Warehouse reported inventory shortage: {currentReservation.shortage?.map((s) => `${s.sku} short by ${s.shortfall} (arr. ${s.expectedArrival})`).join(', ') || 'Shortage exists'}. Blocked until adjusted.
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      href={`/quotations?quotationId=${quotation?.id || ''}`}
+                      className="px-2.5 py-1 bg-[#a12f2f] text-white text-[11px] font-semibold rounded shrink-0"
+                    >
+                      Adjust Quotation
+                    </Link>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => handleResolvePrerequisite('stock')}
+                    title="Click to verify Warehouse reservation"
+                    data-testid="checklist-stock-unverified"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">Stock Reserved (Warehouse)</div>
+                        <div>
+                          {currentReservation?.status === 'Pending'
+                            ? `Reservation ${currentReservation.id} pending Denver Warehouse confirmation. Click to verify.`
+                            : 'Stock reservation not verified by Warehouse. Click to verify.'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-0.5 bg-[#f2c6c0] text-[#a12f2f] text-[11px] font-semibold rounded shrink-0">
+                      {currentReservation?.status === 'Pending' ? 'Pending WH' : 'Verify'}
+                    </span>
                   </div>
                 )}
 
