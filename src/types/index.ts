@@ -155,3 +155,25 @@ export interface RepresentativeQuota {
   attainmentPercent: number;
 }
 
+export type NotificationCategory =
+  | 'Quotations'
+  | 'Warehouse'
+  | 'Leads'
+  | 'Opportunities'
+  | 'Budget'
+  | 'Sales Orders'
+  | 'Negotiations';
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  summary: string;
+  content: string;
+  category: NotificationCategory;
+  timestamp: string;
+  unread: boolean;
+  actor: string;
+  entityId: string;
+  targetRoute: string;
+}
+

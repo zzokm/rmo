@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Header } from '@/components/layout/Header';
+import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { MetricCards } from '@/components/dashboard/MetricCards';
 import { ProductBranchCharts } from '@/components/dashboard/ProductBranchCharts';
 import { RepQuotaTable } from '@/components/dashboard/RepQuotaTable';
@@ -21,6 +22,8 @@ export default function DashboardPage() {
       />
 
       <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+        <PageFlowBar />
+
         {/* Page Title */}
         <div className="pt-1">
           <h1 className="text-[24px] font-bold text-[#2a5d34] leading-tight font-sans">

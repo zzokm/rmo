@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Header } from '@/components/layout/Header';
+import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
 import { updateOpportunity, updateOpportunityStage } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
@@ -134,6 +135,8 @@ export default function OpportunitiesPage() {
       <Header breadcrumb="Workspace / Opportunities" searchPlaceholder="Search records..." />
 
       <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+        <PageFlowBar />
+
         {/* Title & View Toggle */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
           <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">

@@ -10,6 +10,7 @@ import {
   ProductItem,
   PromotionalRule,
   BudgetRequest,
+  NotificationItem,
 } from '@/types';
 import {
   INITIAL_LEADS,
@@ -21,6 +22,7 @@ import {
   INITIAL_PRODUCTS,
   INITIAL_PROMO_RULES,
   INITIAL_BUDGET,
+  INITIAL_NOTIFICATIONS,
 } from './mock-data';
 
 export interface AuthUser {
@@ -41,6 +43,7 @@ const STORAGE_KEYS = {
   PRODUCTS: 'rmo_products_data_v2',
   PROMO_RULES: 'rmo_promo_rules_data_v2',
   BUDGET: 'rmo_budget_data_v2',
+  NOTIFICATIONS: 'rmo_notifications_v1',
 };
 
 const notifyChange = (key: string) => {
@@ -336,6 +339,48 @@ export const saveStoredBudget = (b: BudgetRequest) => {
   }
 };
 
+export const getStoredNotifications = (): NotificationItem[] => {
+  if (typeof window === 'undefined') return INITIAL_NOTIFICATIONS;
+  const val = localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
+  if (!val) {
+    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
+    return INITIAL_NOTIFICATIONS;
+  }
+  try {
+    const parsed = JSON.parse(val);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
+      return INITIAL_NOTIFICATIONS;
+    }
+    return parsed as NotificationItem[];
+  } catch {
+    return INITIAL_NOTIFICATIONS;
+  }
+};
+
+export const saveStoredNotifications = (notifications: NotificationItem[]) => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(notifications));
+    notifyChange(STORAGE_KEYS.NOTIFICATIONS);
+  }
+};
+
+export const markNotificationRead = (id: string): NotificationItem[] => {
+  const current = getStoredNotifications();
+  const target = current.find((n) => n.id === id);
+  if (!target || !target.unread) return current;
+  const updated = current.map((n) => (n.id === id ? { ...n, unread: false } : n));
+  saveStoredNotifications(updated);
+  return updated;
+};
+
+export const markAllNotificationsRead = (): NotificationItem[] => {
+  const current = getStoredNotifications();
+  const updated = current.map((n) => ({ ...n, unread: false }));
+  saveStoredNotifications(updated);
+  return updated;
+};
+
 export const resetAllToDemo = () => {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(INITIAL_LEADS));
@@ -347,6 +392,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(INITIAL_PRODUCTS));
     localStorage.setItem(STORAGE_KEYS.PROMO_RULES, JSON.stringify(INITIAL_PROMO_RULES));
     localStorage.setItem(STORAGE_KEYS.BUDGET, JSON.stringify(INITIAL_BUDGET));
+    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
     notifyChange('ALL');
   }
 };

@@ -9,6 +9,7 @@ import {
   PromotionalRule,
   BudgetRequest,
   RepresentativeQuota,
+  NotificationItem,
 } from '@/types';
 
 export const INITIAL_LEADS: Lead[] = [
@@ -788,5 +789,112 @@ export const INITIAL_QUOTA_REPS: RepresentativeQuota[] = [
     quota: 40000,
     closedWonRevenue: 33000,
     attainmentPercent: 82.5,
+  },
+];
+
+export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
+  {
+    id: 'NOTIF-001',
+    title: 'Quotation QUO-001 Rev 2 Updated',
+    summary: 'Active revision 2 recorded at $2,040.00. Ready for Sales Manager confirmation.',
+    content:
+      'Quotation QUO-001 (Revision 2) for Summit Adventures has been updated with 15% Trade discount terms ($2,400.00 gross subtotal reduced to $2,040.00 final total). All line items—Alpine Shell (10x) and Trail Pack (8x)—remain reserved pending final customer sign-off and Warehouse stock re-verification.',
+    category: 'Quotations',
+    timestamp: '12m ago · Oct 30, 2026, 10:42 AM',
+    unread: true,
+    actor: 'Alex Morgan (Sales Rep)',
+    entityId: 'QUO-001',
+    targetRoute: '/quotations',
+  },
+  {
+    id: 'NOTIF-002',
+    title: 'Warehousing Dispatch Acknowledged',
+    summary: 'SO-002 order fulfillment packing confirmed by Denver Warehouse Hub.',
+    content:
+      'External Warehousing Operations has acknowledged Sales Order SO-002 for Colorado Expeditions Co. ($3,450.00). Pick-and-pack batch #WH-8841 is actively staged at Dock 4 with carrier pickup scheduled for 16:00 MDT.',
+    category: 'Warehouse',
+    timestamp: '38m ago · Oct 30, 2026, 10:16 AM',
+    unread: true,
+    actor: 'Denver Warehouse Hub',
+    entityId: 'SO-002',
+    targetRoute: '/sales-orders',
+  },
+  {
+    id: 'NOTIF-003',
+    title: 'Negotiation Round 2 Feedback Logged',
+    summary: 'Summit Adventures requested final offer confirmation on OPP-001.',
+    content:
+      'Customer procurement lead at Summit Adventures reviewed Round 2 terms ($2,040.00, 15% Trade discount) via phone call and requested final offer confirmation before issuing their purchase order. Review terms and accept or log Revision 3.',
+    category: 'Negotiations',
+    timestamp: '1h ago · Oct 30, 2026, 09:45 AM',
+    unread: true,
+    actor: 'Alex Morgan (Sales Rep)',
+    entityId: 'OPP-001',
+    targetRoute: '/negotiations',
+  },
+  {
+    id: 'NOTIF-004',
+    title: 'High-Value Inbound Lead Captured',
+    summary: 'Cascade Backcountry Guides ($18,500 est.) routed to Denver sales queue.',
+    content:
+      'New inbound web enquiry LEAD-011 from Cascade Backcountry Guides requesting winter expedition outerwear and 4-season avalanche equipment packages. Estimated deal value is $18,500. Assign a representative and initiate qualification within 4 business hours.',
+    category: 'Leads',
+    timestamp: '2h ago · Oct 30, 2026, 08:30 AM',
+    unread: true,
+    actor: 'Web Intake Automation',
+    entityId: 'LEAD-011',
+    targetRoute: '/leads',
+  },
+  {
+    id: 'NOTIF-005',
+    title: 'Low Warehouse Inventory: Summit Boots',
+    summary: 'SKU-003 (Summit Boots SB-003) dropped to 18 units across Denver Warehouse.',
+    content:
+      'Warehouse inventory telemetry flagged Summit Boots (SKU-003, Trade price $153.00 / Base $180.00) below the 20-unit safety buffer with 18 units remaining on hand. Confirm warehouse availability before committing large wholesale footwear quotations.',
+    category: 'Warehouse',
+    timestamp: '3h ago · Oct 30, 2026, 07:50 AM',
+    unread: true,
+    actor: 'Warehouse Inventory Control',
+    entityId: 'SKU-003',
+    targetRoute: '/price-lists',
+  },
+  {
+    id: 'NOTIF-006',
+    title: 'Opportunity OPP-007 Advanced Stage',
+    summary: 'Grand Teton Alpine Club ($12,500) moved to Negotiation stage.',
+    content:
+      'Grand Teton 4-Season Tents opportunity (OPP-007, 80% win probability) transitioned from Proposal to Negotiation. Expected close date is Nov 20, 2026. Special expedition pricing awaits Sales Manager sign-off.',
+    category: 'Opportunities',
+    timestamp: 'Yesterday · Oct 29, 2026, 04:15 PM',
+    unread: false,
+    actor: 'Alex Morgan (Sales Rep)',
+    entityId: 'OPP-007',
+    targetRoute: '/opportunities',
+  },
+  {
+    id: 'NOTIF-007',
+    title: 'FY2026 Annual Budget Approved',
+    summary: 'Finance Cost Control approved $350,000 FY2026 operational budget.',
+    content:
+      'Finance Cost Control completed review of the FY2026 Sales & Revenue Operations budget request. Full requested amount of $350,000.00 is approved with current utilization standing at 42.5%. Read-only budget tracking is live.',
+    category: 'Budget',
+    timestamp: 'Yesterday · Oct 29, 2026, 01:20 PM',
+    unread: false,
+    actor: 'Finance Cost Control',
+    entityId: 'FY2026',
+    targetRoute: '/budget',
+  },
+  {
+    id: 'NOTIF-008',
+    title: 'Sales Order SO-003 Shipped',
+    summary: 'Telluride Trekking School order ($4,100.00) departed Warehouse Hub.',
+    content:
+      'Sales Order SO-003 ($4,100.00) for Telluride Trekking School completed Warehousing staging and departed via regional freight carrier. Tracking and delivery confirmation are logged in Sales Orders.',
+    category: 'Sales Orders',
+    timestamp: 'Oct 28, 2026 · 09:40 AM',
+    unread: false,
+    actor: 'Warehousing Fulfillment',
+    entityId: 'SO-003',
+    targetRoute: '/sales-orders',
   },
 ];

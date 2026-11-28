@@ -124,6 +124,12 @@ def check_all_routes_and_viewports(browser) -> None:
             else None,
         )
 
+        # Verify unauthenticated access to / redirects to /login
+        if vp_name == "desktop_1440":
+            page.goto(f"{BASE_URL}/", wait_until="networkidle")
+            page.wait_for_url("**/login", timeout=10000)
+            print(f"[{vp_name}] Unauthenticated / redirected to /login cleanly")
+
         # Authenticate via /login first
         resp = page.goto(f"{BASE_URL}/login", wait_until="networkidle")
         assert resp is not None and resp.status == 200, f"[{vp_name}] /login returned {resp}"
@@ -190,7 +196,26 @@ def check_all_routes_and_viewports(browser) -> None:
                 modal_fit["left"] >= -2 and modal_fit["right"] <= modal_fit["innerW"] + 2
             ), f"Assign modal overflows mobile viewport: {modal_fit}"
             page.locator('button:has-text("Cancel"):visible').first.click()
-            print("[mobile_375] Mobile drawer navigation and modal fit verified.")
+
+            # Verify Notifications Modal fits within mobile 375x812 viewport
+            page.locator('[data-testid="notifications-bell"]:visible').first.click()
+            page.locator('button:has-text("Open Notifications Center"):visible').first.click()
+            notif_modal = page.locator('[data-testid="notifications-modal"]:visible').first
+            assert notif_modal.is_visible(), "Notifications modal did not open on mobile"
+            notif_fit = page.evaluate(
+                """() => {
+                    const els = Array.from(document.querySelectorAll('[data-testid="notifications-modal"] > div'));
+                    const el = els.find((node) => node.getBoundingClientRect().width > 0);
+                    if (!el) return null;
+                    const rect = el.getBoundingClientRect();
+                    return { left: rect.left, right: rect.right, innerW: window.innerWidth };
+                }"""
+            )
+            assert notif_fit is not None and notif_fit["left"] >= -2 and notif_fit["right"] <= notif_fit["innerW"] + 2, (
+                f"Notifications modal overflows mobile viewport: {notif_fit}"
+            )
+            page.locator('button[aria-label="Close notifications modal"]:visible').first.click()
+            print("[mobile_375] Mobile drawer navigation, Assign modal, and Notifications modal fit verified.")
 
         context.close()
 
@@ -341,6 +366,76 @@ def check_core_interactions(browser) -> None:
         with urllib.request.urlopen(f"{BASE_URL}{icon_path}", timeout=5) as icon_resp:
             assert icon_resp.status == 200, f"{icon_path} returned {icon_resp.status}"
     print("[interaction] Budget footer removed and /favicon.ico + /icon.svg HTTP 200 verified")
+
+    # 10. Desktop Sidebar Collapse & Expand (256px <-> 76px)
+    page.goto(f"{BASE_URL}/", wait_until="networkidle")
+    sidebar = page.locator('[data-testid="desktop-sidebar"]:visible').first
+    initial_width = sidebar.evaluate("el => Math.round(el.getBoundingClientRect().width)")
+    assert initial_width == 256, f"Expected initial desktop sidebar width 256px, got {initial_width}"
+    page.locator('button[aria-label="Collapse Navigation Sidebar"]:visible').first.click()
+    page.wait_for_timeout(300)
+    collapsed_width = sidebar.evaluate("el => Math.round(el.getBoundingClientRect().width)")
+    assert collapsed_width == 76, f"Expected collapsed desktop sidebar width 76px, got {collapsed_width}"
+    page.locator('button[aria-label="Expand Navigation Sidebar"]:visible').first.click()
+    page.wait_for_timeout(300)
+    expanded_width = sidebar.evaluate("el => Math.round(el.getBoundingClientRect().width)")
+    assert expanded_width == 256, f"Expected re-expanded desktop sidebar width 256px, got {expanded_width}"
+    print("[interaction] Desktop sidebar collapse & expand (256px <-> 76px) verified")
+
+    # 11. Notifications Unread Badge, Split-pane Modal, Read Transition & Read Filter
+    badge = page.locator('[data-testid="notifications-unread-badge"]:visible').first
+    assert badge.is_visible(), "Notifications unread badge not visible"
+    initial_unread = int(badge.inner_text().strip())
+    assert initial_unread == 5, f"Expected initial unread badge count 5, got {initial_unread}"
+
+    page.locator('[data-testid="notifications-bell"]:visible').first.click()
+    # Click the notification row in the dropdown to open the modal and mark it read
+    page.locator("text=Quotation QUO-001 Rev 2 Updated").first.click()
+    page.wait_for_timeout(600)
+    notif_modal = page.locator('[data-testid="notifications-modal"]')
+    notif_modal.wait_for(state="visible", timeout=8000)
+    modal_list = page.locator('[data-testid="notifications-modal-list"]')
+    modal_detail = page.locator('[data-testid="notifications-modal-detail"]')
+    assert modal_list.is_visible(), "Modal left list pane missing"
+    assert modal_detail.is_visible(), "Modal right detail pane missing"
+    # Entity ID badge (QUO-001) must appear somewhere in the detail pane
+    assert modal_detail.locator("text=QUO-001").count() > 0, "Entity ID QUO-001 missing in modal detail"
+
+    # Badge count must have decremented after markNotificationRead
+    page.wait_for_timeout(400)
+    updated_unread = int(badge.inner_text().strip())
+    assert updated_unread == initial_unread - 1, f"Expected unread count {initial_unread - 1}, got {updated_unread}"
+
+    # Switch modal list to Read filter — the newly-read notification must appear
+    read_filter_btn = modal_list.locator('[data-testid="notifications-modal-filter-read"]')
+    read_filter_btn.click()
+    modal_list.locator("text=Quotation QUO-001 Rev 2 Updated").first.wait_for(state="visible", timeout=5000)
+    assert modal_list.locator("text=Quotation QUO-001 Rev 2 Updated").count() > 0, (
+        "Newly read notification not visible under Read filter"
+    )
+    assert modal_list.locator("text=FY2026 Annual Budget Approved").count() > 0, (
+        "Seeded read notification not visible under Read filter"
+    )
+    page.locator('[aria-label="Close notifications modal"]').click()
+    page.wait_for_timeout(200)
+    print("[interaction] Notifications unread badge, split-pane modal, read decrement, and Read filter verified")
+
+    # 12. Clickable Breadcrumbs, Flow Stepper & Back Button Navigation
+    page.goto(f"{BASE_URL}/", wait_until="networkidle")
+    page.locator('[data-testid="page-flow-bar"]:visible a:has-text("Leads")').first.click()
+    page.wait_for_url("**/leads", timeout=10000)
+    page.locator('[data-testid="page-flow-bar"]:visible a:has-text("Quotations")').first.click()
+    page.wait_for_url("**/quotations", timeout=10000)
+
+    # Click Back button -> returns to /leads
+    page.locator('[data-testid="page-back-button"]:visible').first.click()
+    page.wait_for_url("**/leads", timeout=10000)
+
+    # Clickable breadcrumb on /negotiations
+    page.goto(f"{BASE_URL}/negotiations", wait_until="networkidle")
+    page.locator('header nav[aria-label="Breadcrumb"]:visible a:has-text("OPP-001 Summit Adventures")').first.click()
+    page.wait_for_url("**/opportunities", timeout=10000)
+    print("[interaction] Clickable breadcrumbs, flow stepper, and Back button navigation verified")
 
     context.close()
     assert not console_errors, "Console errors during interactions:\n" + "\n".join(console_errors)

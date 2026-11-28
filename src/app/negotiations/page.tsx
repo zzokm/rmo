@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
+import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
 import { addNegotiationRound, saveStoredQuotation, updateOpportunityStage } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
@@ -95,11 +96,18 @@ export default function NegotiationsPage() {
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
       <Header
-        breadcrumb="Negotiations / QUO-001 · OPP-001 Summit Adventures"
+        breadcrumbs={[
+          { label: 'Sales', href: '/' },
+          { label: 'Negotiations', href: '/negotiations' },
+          { label: 'QUO-001', href: '/quotations' },
+          { label: 'OPP-001 Summit Adventures', href: '/opportunities' },
+        ]}
         searchPlaceholder="Search records..."
       />
 
       <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-3.5">
+        <PageFlowBar />
+
         {/* Title & Subtitle */}
         <div className="pt-1">
           <h1 className="text-[24px] sm:text-[28px] font-bold text-[#252925] leading-tight">
