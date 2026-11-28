@@ -10,6 +10,8 @@ import {
   getSelectedQuotationId,
   saveStoredQuotation,
   setSelectedQuotationId,
+  recordLegalSubmission,
+  unflagLegalTerms,
 } from '@/lib/storage';
 import {
   getEffectiveQuotationStatus,
@@ -82,7 +84,7 @@ function getStatusBadgeClass(status: QuotationStatus): string {
 function QuotationsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { quotations, quotationRevisions, products, budget } = useRmoData();
+  const { quotations, quotationRevisions, products, budget, legalReviews, auth } = useRmoData();
   const { toast } = useToast();
 
   const queryQuoteId = searchParams.get('quotationId');
@@ -218,6 +220,22 @@ function QuotationsContent() {
   const nonStandardLegalTerms =
     activeDraft?.nonStandardLegal ?? Boolean(activeQuotation?.nonStandardLegalTerms);
   const legalNotes = activeDraft?.legalNotes ?? activeQuotation?.legalNotes ?? '';
+
+  const activeLegalReview = useMemo(
+    () => legalReviews.find((r) => r.quotationId === activeQuotation?.id),
+    [legalReviews, activeQuotation?.id]
+  );
+
+  const currentLegalStatus: 'Not required' | 'Pending' | 'Approved' | 'Redlined' | 'Rejected' = useMemo(() => {
+    if (!activeQuotation) return 'Not required';
+    if (activeLegalReview) return activeLegalReview.status;
+    if (!nonStandardLegalTerms) return 'Not required';
+    if (activeQuotation.legalStatus) return activeQuotation.legalStatus;
+    if (activeQuotation.legalReviewStatus === 'Approved') return 'Approved';
+    if (activeQuotation.legalReviewStatus === 'Redlines Required') return 'Redlined';
+    if (activeQuotation.legalReviewStatus === 'Rejected') return 'Rejected';
+    return 'Pending';
+  }, [activeQuotation, activeLegalReview, nonStandardLegalTerms]);
 
   const validUntil = isReadOnlySnapshot
     ? inspectedEarlierRevision!.snapshot.validUntil
@@ -390,30 +408,46 @@ function QuotationsContent() {
   const handleToggleNonStandardLegal = (checked: boolean) => {
     if (isReadOnlySnapshot || !activeQuotation) return;
     updateDraft({ nonStandardLegal: checked });
-    const nextLegalStatus = checked ? 'Pending Legal Review' : 'Not Required';
-    saveStoredQuotation({
-      ...activeQuotation,
-      status: rawStatus,
-      discountPercent: discountPercentVal,
-      discountAmount,
-      subtotalGross,
-      finalTotal,
-      validUntil,
-      paymentTerms,
-      deliveryTerms,
-      notes,
-      lineItems: getSyncedLineItems(),
-      promoEligible: isPromoEligible,
-      warehouseStatus: warehouseState === 'checked' ? 'Checked' : 'Offline',
-      nonStandardLegalTerms: checked,
-      legalReviewStatus: nextLegalStatus,
-      legalNotes: checked ? legalNotes : '',
-    });
-    toast(checked ? 'Routed to Legal & Compliance' : 'Standard Legal Terms Restored', {
-      message: checked
-        ? 'Non-standard clauses flagged. Order confirmation is locked until Legal approval.'
-        : 'Standard contract terms restored.',
-      type: checked ? 'info' : 'success',
+    const actor = auth?.name || 'Omar Khaled (Sales Rep)';
+
+    if (checked) {
+      const defaultNote =
+        (legalNotes || '').trim() ||
+        activeLegalReview?.termsNote ||
+        activeQuotation.legalNotes ||
+        'Non-standard commercial terms: custom liability limits and modified warranty riders.';
+      if (!legalNotes.trim()) {
+        updateDraft({ legalNotes: defaultNote });
+      }
+      recordLegalSubmission(activeQuotation.id, defaultNote, actor);
+      toast('Routed to Legal & Compliance', {
+        message: 'Non-standard clauses flagged. Order confirmation is locked until Legal approval.',
+        type: 'info',
+      });
+    } else {
+      unflagLegalTerms(activeQuotation.id);
+      toast('Standard Legal Terms Restored', {
+        message: 'Standard contract terms restored.',
+        type: 'success',
+      });
+    }
+  };
+
+  const handleResubmitTerms = () => {
+    if (isReadOnlySnapshot || !activeQuotation) return;
+    const note = (legalNotes || '').trim();
+    if (!note) {
+      toast('Descriptive Note Required', {
+        message: 'Please provide a descriptive note of the modified terms.',
+        type: 'error',
+      });
+      return;
+    }
+    const actor = auth?.name || 'Omar Khaled (Sales Rep)';
+    recordLegalSubmission(activeQuotation.id, note, actor);
+    toast('Terms Submitted to Legal', {
+      message: `Quotation ${activeQuotation.id} terms submitted to Legal & Compliance.`,
+      type: 'success',
     });
   };
 
@@ -1020,31 +1054,133 @@ function QuotationsContent() {
                   <div
                     data-testid="legal-routing-alert"
                     className={`rounded-[6px] px-3 py-2 text-[12px] flex items-start gap-2 border ${
-                      activeQuotation?.legalReviewStatus === 'Approved'
+                      currentLegalStatus === 'Approved'
                         ? 'bg-[#e5ede1] border-[#c4dcbe] text-[#2a5d34]'
+                        : currentLegalStatus === 'Redlined'
+                        ? 'bg-[#fdf4e7] border-[#f5d8a0] text-[#9a5b13]'
+                        : currentLegalStatus === 'Rejected'
+                        ? 'bg-[#f9e9e6] border-[#f2c6c0] text-[#a12f2f]'
                         : 'bg-[#f9e9e6] border-[#f2c6c0] text-[#a12f2f]'
                     }`}
                   >
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
                       <span className="font-semibold">
-                        {activeQuotation?.legalReviewStatus === 'Approved'
+                        {currentLegalStatus === 'Approved'
                           ? 'Legal & Compliance Approved: '
+                          : currentLegalStatus === 'Redlined'
+                          ? 'Redlines Required by Legal: '
+                          : currentLegalStatus === 'Rejected'
+                          ? 'Rejected by Legal Counsel: '
                           : 'Routed to Legal & Compliance: '}
                       </span>
-                      {activeQuotation?.legalReviewStatus === 'Approved'
+                      {currentLegalStatus === 'Approved'
                         ? 'Order confirmation block lifted for this quotation.'
+                        : currentLegalStatus === 'Redlined'
+                        ? 'Legal Counsel requested contract redlines. Revise terms note and resubmit.'
+                        : currentLegalStatus === 'Rejected'
+                        ? 'Non-standard terms rejected. Order conversion blocked until terms are revised or restored.'
                         : 'Order confirmation is locked until Legal & Compliance records approval.'}
                     </div>
                   </div>
-                  <input
-                    type="text"
-                    disabled={isReadOnlySnapshot}
-                    value={legalNotes}
-                    onChange={(e) => updateDraft({ legalNotes: e.target.value })}
-                    placeholder="Specify non-standard clause notes for Legal Counsel..."
-                    className="w-full h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 text-[12px] text-[#252925] outline-none focus:bg-white focus:border-[#2a5d34]"
-                  />
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-medium text-[#656665]">
+                      Non-Standard Terms Note (mandatory for Legal review):
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        data-testid="legal-notes-input"
+                        disabled={isReadOnlySnapshot}
+                        value={legalNotes}
+                        onChange={(e) => updateDraft({ legalNotes: e.target.value })}
+                        placeholder="Specify non-standard clause notes for Legal Counsel..."
+                        className="flex-1 h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 text-[12px] text-[#252925] outline-none focus:bg-white focus:border-[#2a5d34]"
+                      />
+                      <button
+                        type="button"
+                        data-testid="legal-submit-terms-btn"
+                        onClick={handleResubmitTerms}
+                        disabled={isReadOnlySnapshot}
+                        className="px-3 h-[34px] bg-[#2a5d34] text-white rounded-[6px] text-[12px] font-semibold hover:bg-[#204727] transition-colors shrink-0 disabled:opacity-50 cursor-pointer"
+                      >
+                        {currentLegalStatus === 'Redlined'
+                          ? 'Resubmit Terms'
+                          : currentLegalStatus === 'Rejected'
+                          ? 'Revise & Resubmit'
+                          : 'Submit Terms'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Read-Only Legal Decision Log (FR-22) */}
+            <div
+              data-testid="legal-decision-log"
+              className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 space-y-2.5"
+            >
+              <div className="flex items-center justify-between">
+                <div className="font-semibold text-[#252925] flex items-center gap-1.5 text-[13px]">
+                  <Scale className="w-4 h-4 text-[#2a5d34]" />
+                  <span>Legal &amp; Compliance Audit Log</span>
+                </div>
+                <span
+                  data-testid="legal-status-badge"
+                  className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                    currentLegalStatus === 'Approved'
+                      ? 'bg-[#e5ede1] text-[#2a5d34]'
+                      : currentLegalStatus === 'Pending'
+                      ? 'bg-[#f0e7d8] text-[#735020]'
+                      : currentLegalStatus === 'Redlined'
+                      ? 'bg-[#fdf4e7] text-[#9a5b13]'
+                      : currentLegalStatus === 'Rejected'
+                      ? 'bg-[#f9e9e6] text-[#a12f2f]'
+                      : 'bg-[#e1e3de] text-[#252925]'
+                  }`}
+                >
+                  {currentLegalStatus}
+                </span>
+              </div>
+
+              {activeLegalReview && activeLegalReview.history && activeLegalReview.history.length > 0 ? (
+                <div className="space-y-2 pt-1 border-t border-[#e1e3de]">
+                  {activeLegalReview.history.map((entry, idx) => (
+                    <div
+                      key={idx}
+                      data-testid={`legal-log-entry-${idx}`}
+                      className="bg-[#f9faf9] border border-[#e1e3de] rounded-[6px] p-2.5 text-[12px] space-y-1"
+                    >
+                      <div className="flex items-center justify-between text-[#656665]">
+                        <span className="font-semibold text-[#252925]">{entry.actor}</span>
+                        <span className="text-[11px]">{entry.date}</span>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 mt-0.5 ${
+                            entry.decision === 'Approved'
+                              ? 'bg-[#e5ede1] text-[#2a5d34]'
+                              : entry.decision === 'Redlined'
+                              ? 'bg-[#fdf4e7] text-[#9a5b13]'
+                              : entry.decision === 'Rejected'
+                              ? 'bg-[#f9e9e6] text-[#a12f2f]'
+                              : 'bg-[#f0e7d8] text-[#735020]'
+                          }`}
+                        >
+                          {entry.decision}
+                        </span>
+                        <span className="text-[#252925] break-words">{entry.comment}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-[12px] text-[#656665] py-1 border-t border-[#e1e3de]">
+                  {nonStandardLegalTerms
+                    ? 'Pending initial legal review. Awaiting Legal & Compliance action.'
+                    : 'No legal review history. Quotation uses standard RMO contract terms.'}
                 </div>
               )}
             </div>

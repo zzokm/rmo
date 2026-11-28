@@ -29,6 +29,7 @@ import {
   getStoredPromoRules,
   getStoredBudget,
   getStoredNotifications,
+  getStoredLegalReviews,
 } from './storage';
 
 function readClientSnapshot() {
@@ -48,6 +49,7 @@ function readClientSnapshot() {
     promoRules: getStoredPromoRules(),
     budget: getStoredBudget(),
     notifications: getStoredNotifications(),
+    legalReviews: getStoredLegalReviews(),
   };
 }
 
@@ -70,6 +72,7 @@ const SERVER_SNAPSHOT: RmoSnapshot = {
   promoRules: INITIAL_PROMO_RULES,
   budget: INITIAL_BUDGET,
   notifications: INITIAL_NOTIFICATIONS,
+  legalReviews: [],
 };
 
 let cachedClientSnapshot: RmoSnapshot | null = null;

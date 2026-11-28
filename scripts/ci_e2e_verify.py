@@ -577,6 +577,125 @@ def check_core_interactions(browser) -> None:
     page.locator('[data-testid="quotation-row-QUO-001"]').click()
     print("[interaction] Multi-quotation creation, status filters, negotiation revisions, & read-only snapshots verified")
 
+    # 6c. Legal & Compliance review end-to-end workflow (FR-22 / Issue #4)
+    # 1) Flag non-standard terms on QUO-002 with mandatory note as Sales Rep
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-001"]:visible').first.click()
+    page.wait_for_url("**/leads", timeout=10000)
+
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-002", wait_until="networkidle")
+    quo2_toggle = page.locator('[data-testid="non-standard-legal-toggle"]')
+    quo2_toggle.check()
+    notes_input = page.locator('[data-testid="legal-notes-input"]')
+    notes_input.fill("Custom 3-year warranty and unlimited liability rider requested by customer.")
+    page.locator('[data-testid="legal-submit-terms-btn"]').click()
+    page.wait_for_timeout(300)
+
+    # Verify decision log has initial submission entry
+    log_section = page.locator('[data-testid="legal-decision-log"]')
+    assert log_section.is_visible(), "Legal decision log not visible on quotation"
+    assert "Custom 3-year warranty" in log_section.inner_text(), "Initial terms note not recorded in decision log"
+    assert "Pending" in page.locator('[data-testid="legal-status-badge"]').inner_text(), "Expected Pending status badge"
+
+    # Verify Sales Orders shows Legal Review: Pending and blocks conversion for QUO-002
+    page.goto(f"{BASE_URL}/sales-orders", wait_until="networkidle")
+    page.locator('select').first.select_option("QUO-002")
+    page.wait_for_timeout(200)
+    quo2_legal_blocked = page.locator('[data-testid="sales-order-legal-blocked"]')
+    assert quo2_legal_blocked.is_visible(), "Sales Order should show blocked Legal Review for QUO-002"
+    assert "Pending" in quo2_legal_blocked.inner_text(), "Expected Pending in Sales Order legal status"
+    assert not page.locator('button:has-text("Convert & Confirm")').is_enabled(), "Convert & Confirm should be disabled"
+
+    # 2) Switch to Legal role (Hana Nabil, USR-006)
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-006"]:visible').first.click()
+    page.wait_for_url("**/legal", timeout=10000)
+
+    # In Legal inbox, verify QUO-002 review item is listed with terms note
+    review_item = page.locator('[data-testid="legal-review-item-QUO-002"]')
+    assert review_item.is_visible(), "QUO-002 not listed in Legal Review Inbox"
+    terms_text = review_item.locator('[data-testid="legal-terms-note"]').inner_text()
+    assert "Custom 3-year warranty" in terms_text, f"Terms note missing in legal inbox: {terms_text}"
+
+    # Test mandatory comment validation on decision
+    comment_input = review_item.locator('[data-testid="legal-comment-input"]')
+    comment_input.fill("")
+    review_item.locator('[data-testid="legal-redline-btn"]').click()
+    assert review_item.locator('[data-testid="legal-comment-error"]').is_visible(), (
+        "Mandatory comment validation error not shown when submitting empty comment"
+    )
+
+    # Legal redlines the contract terms
+    comment_input.fill("Unlimited liability is rejected per RMO risk policy. Cap liability at 1x contract value.")
+    review_item.locator('[data-testid="legal-redline-btn"]').click()
+    page.wait_for_timeout(400)
+    assert "Redlined" in review_item.locator('[data-testid="legal-review-status-QUO-002"]').inner_text(), (
+        "Review status did not update to Redlined after Legal decision"
+    )
+
+    # 3) Switch back to Sales Representative (Omar Khaled, USR-001)
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-001"]:visible').first.click()
+    page.wait_for_url("**/leads", timeout=10000)
+
+    # View QUO-002: verify Redlined state, Legal comments in decision log, and resubmit flow
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-002", wait_until="networkidle")
+    assert "Redlined" in page.locator('[data-testid="legal-status-badge"]').inner_text(), "Quotation should show Redlined"
+    assert "Cap liability at 1x contract value" in page.locator('[data-testid="legal-decision-log"]').inner_text(), (
+        "Legal comment not displayed in decision log"
+    )
+
+    # Sales rep revises terms note and resubmits
+    notes_input = page.locator('[data-testid="legal-notes-input"]')
+    notes_input.fill("Liability capped at 1x contract value ($10,496) per Legal guidance; warranty revised to 2-year standard.")
+    resubmit_btn = page.locator('[data-testid="legal-submit-terms-btn"]')
+    assert "Resubmit" in resubmit_btn.inner_text(), "Button should offer Resubmit for Redlined quote"
+    resubmit_btn.click()
+    page.wait_for_timeout(300)
+    assert "Pending" in page.locator('[data-testid="legal-status-badge"]').inner_text(), (
+        "Status should return to Pending after resubmission"
+    )
+
+    # 4) Switch back to Legal role to approve revised terms
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-006"]:visible').first.click()
+    page.wait_for_url("**/legal", timeout=10000)
+
+    review_item = page.locator('[data-testid="legal-review-item-QUO-002"]')
+    assert "Pending" in review_item.locator('[data-testid="legal-review-status-QUO-002"]').inner_text()
+    comment_input = review_item.locator('[data-testid="legal-comment-input"]')
+    comment_input.fill("Revised terms are compliant with corporate policy. Approved.")
+    review_item.locator('[data-testid="legal-approve-btn"]').click()
+    page.wait_for_timeout(400)
+    assert "Approved" in review_item.locator('[data-testid="legal-review-status-QUO-002"]').inner_text(), (
+        "Status did not transition to Approved after Legal approval"
+    )
+
+    # 5) Switch back to Sales Manager (Karim Mansour, USR-002) to verify unlock
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-002"]:visible').first.click()
+    page.wait_for_url(f"{BASE_URL}/", timeout=10000)
+
+    # Check Sales Orders for QUO-002: verify Legal Review shows Approved
+    page.goto(f"{BASE_URL}/sales-orders", wait_until="networkidle")
+    page.locator('select').first.select_option("QUO-002")
+    page.wait_for_timeout(200)
+    legal_status_box = page.locator('[data-testid="sales-order-legal-status"]')
+    assert legal_status_box.is_visible() and "Approved" in legal_status_box.inner_text(), (
+        "Sales Order should display Approved status for QUO-002"
+    )
+
+    # Check read-only audit log on Quotations has all events (Submitted, Redlined, Resubmitted, Approved)
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-002", wait_until="networkidle")
+    quo2_log = page.locator('[data-testid="legal-decision-log"]').inner_text()
+    assert "Submitted" in quo2_log and "Redlined" in quo2_log and "Resubmitted" in quo2_log and "Approved" in quo2_log, (
+        f"Decision log missing complete lifecycle events: {quo2_log}"
+    )
+
+    # Restore QUO-001 as active selection for downstream assertions
+    page.locator('[data-testid="quotation-row-QUO-001"]').click()
+    print("[interaction] Legal & Compliance flagging, inbox, redline, resubmission, approval & audit log verified")
+
     # 7. Reports Warehouse CSV export
     page.goto(f"{BASE_URL}/reports", wait_until="networkidle")
     with tempfile.TemporaryDirectory() as tmpdir:
