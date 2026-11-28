@@ -13,11 +13,12 @@ import {
   Pie,
   LabelList,
 } from 'recharts';
+import { DashboardMetrics, formatCurrencyCompact } from '@/lib/metrics';
 
 interface ProductBranchChartsProps {
+  metrics: DashboardMetrics;
   branch?: string;
   productLine?: string;
-  rep?: string;
 }
 
 interface BarTooltipPayloadItem {
@@ -75,43 +76,68 @@ function CustomPieTooltip({ active, payload }: CustomPieTooltipProps) {
   return null;
 }
 
+const PRODUCT_COLORS: Record<string, string> = {
+  Apparel: '#2a5d34',
+  Footwear: '#828c6f',
+  Equipment: '#d9c3a6',
+};
+
+const BRANCH_COLORS: Record<string, string> = {
+  Denver: '#2a5d34',
+  Boulder: '#828c6f',
+  Aspen: '#d9c3a6',
+};
+
 export function ProductBranchCharts({
+  metrics,
   branch = 'All branches',
   productLine = 'All product lines',
 }: ProductBranchChartsProps) {
-  // 1. Data for Sales by Product
-  const productData = [
-    { name: 'Apparel', value: 58.4, color: '#2a5d34', fullLabel: '$58.4k', units: '340 units' },
-    { name: 'Footwear', value: 42.0, color: '#828c6f', fullLabel: '$42.0k', units: '210 units' },
-    { name: 'Equipment', value: 28.0, color: '#d9c3a6', fullLabel: '$28.0k', units: '180 units' },
-  ];
+  const productData = metrics.salesByProduct.map((item) => ({
+    name: item.name,
+    value: Number((item.amount / 1000).toFixed(2)),
+    color: PRODUCT_COLORS[item.name] ?? '#2a5d34',
+    fullLabel: formatCurrencyCompact(item.amount),
+    units: `${item.count} ${item.count === 1 ? 'order' : 'orders'}`,
+  }));
 
-  // 2. Data for Sales by Branch
-  const branchData = [
-    { name: 'Denver', value: 54.0, percent: '42%', color: '#2a5d34', label: '$54.0k' },
-    { name: 'Boulder', value: 41.4, percent: '32%', color: '#828c6f', label: '$41.4k' },
-    { name: 'Aspen', value: 33.0, percent: '26%', color: '#d9c3a6', label: '$33.0k' },
-  ];
+  const maxProductVal = Math.max(1, ...productData.map((d) => d.value));
+
+  const branchData = metrics.salesByBranch.map((item) => ({
+    name: item.name,
+    value: item.amount > 0 ? Number((item.amount / 1000).toFixed(2)) : 0,
+    percent: `${item.percent.toFixed(0)}%`,
+    color: BRANCH_COLORS[item.name] ?? '#2a5d34',
+    label: formatCurrencyCompact(item.amount),
+  }));
+
+  const nonZeroBranchData = branchData.some((b) => b.value > 0)
+    ? branchData
+    : branchData.map((b) => ({ ...b, value: 1 }));
+
+  const totalBranchAmount = metrics.salesByBranch.reduce((sum, b) => sum + b.amount, 0);
+  const selectedBranchEntry =
+    branch !== 'All branches'
+      ? metrics.salesByBranch.find((b) => b.name === branch)
+      : undefined;
+  const branchTotalLabel = formatCurrencyCompact(
+    selectedBranchEntry ? selectedBranchEntry.amount : totalBranchAmount
+  );
+
+  const maxStageAmount = Math.max(1, ...metrics.pipelineByStage.map((s) => s.amount));
+  const pipelineStages = metrics.pipelineByStage.map((s) => ({
+    label: s.stage,
+    amount: formatCurrencyCompact(s.amount),
+    width: `${Math.round((s.amount / maxStageAmount) * 100)}%`,
+  }));
+
+  const denverEntry = branchData.find((b) => b.name === 'Denver');
+  const boulderEntry = branchData.find((b) => b.name === 'Boulder');
+  const aspenEntry = branchData.find((b) => b.name === 'Aspen');
 
   const isDenver = branch === 'All branches' || branch === 'Denver';
   const isBoulder = branch === 'All branches' || branch === 'Boulder';
   const isAspen = branch === 'All branches' || branch === 'Aspen';
-
-  const branchTotalLabel =
-    branch === 'Denver'
-      ? '$54.0k'
-      : branch === 'Boulder'
-      ? '$41.4k'
-      : branch === 'Aspen'
-      ? '$33.0k'
-      : '$128.4k';
-
-  const pipelineStages = [
-    { label: 'New', amount: '$36k', width: '40%' },
-    { label: 'Qualified', amount: '$54k', width: '60%' },
-    { label: 'Proposal', amount: '$66k', width: '73%' },
-    { label: 'Negotiation', amount: '$90k', width: '100%' },
-  ];
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full lg:h-[270px] min-w-0">
@@ -121,12 +147,11 @@ export function ProductBranchCharts({
           Sales by Product
         </h3>
 
-        {/* Recharts Bar Container */}
         <div className="w-full h-[160px] relative">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={productData} margin={{ top: 24, right: 12, left: 12, bottom: 0 }}>
               <XAxis dataKey="name" hide />
-              <YAxis hide domain={[0, 68]} />
+              <YAxis hide domain={[0, maxProductVal * 1.25]} />
               <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'transparent' }} />
               <Bar dataKey="value" radius={[6, 6, 0, 0]} barSize={36}>
                 <LabelList
@@ -154,7 +179,6 @@ export function ProductBranchCharts({
           </ResponsiveContainer>
         </div>
 
-        {/* Legend */}
         <div className="flex items-center justify-center gap-4 text-[12px] text-[#252925] pt-1">
           <div className={`flex items-center gap-1.5 ${productLine === 'Apparel' ? 'font-bold' : ''}`}>
             <span className="w-2.5 h-2.5 rounded-full bg-[#2a5d34]" />
@@ -177,14 +201,13 @@ export function ProductBranchCharts({
           Sales by Branch
         </h3>
 
-        {/* Donut Chart + Big Right Total */}
         <div className="flex items-center justify-center gap-5 h-[160px]">
           <div className="relative w-[136px] h-[136px] flex items-center justify-center shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Tooltip content={<CustomPieTooltip />} />
                 <Pie
-                  data={branchData}
+                  data={nonZeroBranchData}
                   cx="50%"
                   cy="50%"
                   innerRadius={36}
@@ -194,7 +217,7 @@ export function ProductBranchCharts({
                   startAngle={90}
                   endAngle={-270}
                 >
-                  {branchData.map((entry) => {
+                  {nonZeroBranchData.map((entry) => {
                     let isDim = false;
                     if (branch === 'Denver' && entry.name !== 'Denver') isDim = true;
                     if (branch === 'Boulder' && entry.name !== 'Boulder') isDim = true;
@@ -213,13 +236,17 @@ export function ProductBranchCharts({
               </PieChart>
             </ResponsiveContainer>
 
-            {/* Labels overlay around donut matching Figma placement */}
-            <span className={`absolute left-[-12px] top-[30px] text-[11px] font-bold text-[#252925] pointer-events-none ${isBoulder ? 'opacity-100' : 'opacity-30'}`}>$41.4k</span>
-            <span className={`absolute right-[-14px] top-[30px] text-[11px] font-bold text-[#252925] pointer-events-none ${isAspen ? 'opacity-100' : 'opacity-30'}`}>$33.0k</span>
-            <span className={`absolute bottom-[-2px] text-[11px] font-bold text-[#252925] pointer-events-none ${isDenver ? 'opacity-100' : 'opacity-30'}`}>$54.0k</span>
+            <span className={`absolute left-[-12px] top-[30px] text-[11px] font-bold text-[#252925] pointer-events-none ${isBoulder ? 'opacity-100' : 'opacity-30'}`}>
+              {boulderEntry?.label ?? '$0'}
+            </span>
+            <span className={`absolute right-[-14px] top-[30px] text-[11px] font-bold text-[#252925] pointer-events-none ${isAspen ? 'opacity-100' : 'opacity-30'}`}>
+              {aspenEntry?.label ?? '$0'}
+            </span>
+            <span className={`absolute bottom-[-2px] text-[11px] font-bold text-[#252925] pointer-events-none ${isDenver ? 'opacity-100' : 'opacity-30'}`}>
+              {denverEntry?.label ?? '$0'}
+            </span>
           </div>
 
-          {/* Right Big Total */}
           <div className="flex flex-col text-left">
             <div className="text-[20px] font-bold text-[#252925] leading-tight">
               {branchTotalLabel}
@@ -230,7 +257,6 @@ export function ProductBranchCharts({
           </div>
         </div>
 
-        {/* Bottom Legend */}
         <div className="flex items-center justify-center gap-4 text-[12px] text-[#252925] pt-1">
           <div className={`flex items-center gap-1.5 ${isDenver && branch === 'Denver' ? 'font-bold' : ''}`}>
             <span className="w-2.5 h-2.5 rounded-full bg-[#2a5d34]" />
@@ -253,7 +279,6 @@ export function ProductBranchCharts({
           Pipeline by Stage
         </h3>
 
-        {/* 4 Horizontal Bars */}
         <div className="space-y-3 py-1">
           {pipelineStages.map((s) => (
             <div key={s.label} className="group cursor-pointer">
@@ -271,9 +296,8 @@ export function ProductBranchCharts({
           ))}
         </div>
 
-        {/* Closed Deals Footnote */}
         <div className="text-[12px] text-[#656665] pt-1">
-          Closed deals: 32 won · 18 lost
+          Closed deals: {metrics.wonCount} won · {metrics.lostCount} lost
         </div>
       </div>
     </div>

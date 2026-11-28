@@ -1,22 +1,65 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Download, CheckCircle2 } from 'lucide-react';
 import { useToast } from '../ui/Toast';
+import { useRmoData } from '@/lib/useStorage';
+import {
+  DEFAULT_DATE_RANGE,
+  DashboardMetrics,
+  computeDashboardMetrics,
+  formatCurrencyCompact,
+  formatCurrencyFull,
+} from '@/lib/metrics';
+import { exportWarehouseDemandForecast } from '@/lib/export-warehouse';
 
-export function PipelineChart() {
+interface PipelineChartProps {
+  metrics?: DashboardMetrics;
+}
+
+const STAGE_COLORS: Record<string, string> = {
+  New: 'bg-[#828c6f]',
+  Qualified: 'bg-[#5b7352]',
+  Proposal: 'bg-[#3b6b3e]',
+  Negotiation: 'bg-[#2a5d34]',
+};
+
+export function PipelineChart({ metrics: providedMetrics }: PipelineChartProps) {
   const { toast } = useToast();
+  const { leads, opportunities, quotation, salesOrders, feedbacks } = useRmoData();
 
-  const stages = [
-    { name: 'New', amount: '$36k', count: 4, width: '15%', color: 'bg-[#828c6f]' },
-    { name: 'Qualified', amount: '$54k', count: 5, width: '22%', color: 'bg-[#5b7352]' },
-    { name: 'Proposal', amount: '$66k', count: 4, width: '27%', color: 'bg-[#3b6b3e]' },
-    { name: 'Negotiation', amount: '$90k', count: 5, width: '36%', color: 'bg-[#2a5d34]' },
-  ];
+  const metrics = useMemo(
+    () =>
+      providedMetrics ??
+      computeDashboardMetrics(
+        { leads, opportunities, quotation, salesOrders, feedbacks },
+        {
+          dateRange: DEFAULT_DATE_RANGE,
+          branch: 'All branches',
+          productLine: 'All product lines',
+          rep: 'All representatives',
+        }
+      ),
+    [providedMetrics, leads, opportunities, quotation, salesOrders, feedbacks]
+  );
+
+  const stages = metrics.pipelineByStage.map((st) => ({
+    name: st.stage,
+    amount: formatCurrencyCompact(st.amount),
+    count: st.count,
+    width: `${Math.max(4, Math.round(st.sharePercent))}%`,
+    color: STAGE_COLORS[st.stage] ?? 'bg-[#2a5d34]',
+  }));
+
+  const forecastShare =
+    metrics.openPipelineValue > 0
+      ? ((metrics.pipelineForecast / metrics.openPipelineValue) * 100).toFixed(1)
+      : '0.0';
 
   const handleExportWarehouse = () => {
+    const count = exportWarehouseDemandForecast({ filename: 'Warehouse_Demand_Forecast_Q4_2026.csv' });
     toast('Export for Warehouse Generated', {
-      message: 'Pipeline demand matrix (Nov–Dec 2026) dispatched to Warehouse logistics team.',
+      message: `Downloaded Warehouse_Demand_Forecast_Q4_2026.csv (${count} SKU projections synchronized).`,
       type: 'success',
     });
   };
@@ -28,11 +71,15 @@ export function PipelineChart() {
           <div className="flex items-center gap-2">
             <h3 className="text-base font-bold text-[#252925]">Pipeline by Stage</h3>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#f4f5f4] text-[#252925] border border-[#e1e3de] font-medium">
-              Closed deals: 32 won · 18 lost
+              Closed deals: {metrics.wonCount} won · {metrics.lostCount} lost
             </span>
           </div>
           <p className="text-xs text-[#656665] mt-1">
-            Total active pipeline value: <span className="font-semibold text-[#252925]">$246,000</span> across 18 qualified opportunities
+            Total active pipeline value:{' '}
+            <span className="font-semibold text-[#252925]">
+              {formatCurrencyFull(metrics.openPipelineValue)}
+            </span>{' '}
+            across {metrics.openOpportunityCount} open opportunities
           </p>
         </div>
 
@@ -86,7 +133,9 @@ export function PipelineChart() {
               <span className="text-xs font-bold text-[#252925] uppercase tracking-wider">
                 Pipeline Forecast
               </span>
-              <span className="text-xs font-extrabold text-[#2a5d34]">$117,600</span>
+              <span className="text-xs font-extrabold text-[#2a5d34]">
+                {formatCurrencyFull(metrics.pipelineForecast)}
+              </span>
             </div>
             <p className="text-xs text-[#252925]/80 mt-0.5">
               Expected revenue = deal value × close probability, summed per stage
@@ -97,11 +146,10 @@ export function PipelineChart() {
         <div className="flex items-center gap-4 text-xs font-medium text-[#252925] shrink-0">
           <div className="px-3 py-1.5 rounded-md bg-white border border-[#cbe4d1] text-center">
             <span className="text-[10px] text-[#828c6f] block">Probability-Weighted</span>
-            <span className="font-bold text-[#2a5d34]">47.8% of Total</span>
+            <span className="font-bold text-[#2a5d34]">{forecastShare}% of Total</span>
           </div>
         </div>
       </div>
     </div>
   );
 }
-
