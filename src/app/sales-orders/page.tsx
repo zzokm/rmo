@@ -967,41 +967,53 @@ export default function SalesOrdersPage() {
               </div>
 
               {activeTab === 'Previous Requests' ? (
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {cancellations.map((c) => (
-                    <div
-                      key={c.id}
-                      className="p-3 bg-[#f4f5f4] rounded-[6px] border border-[#d1d6cd] text-[12px] space-y-1"
-                    >
-                      <div className="flex items-center justify-between font-bold text-[#252925]">
-                        <span>{c.id} · {c.orderId}</span>
-                        <span className="px-2 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[11px] font-normal">
-                          {c.status}
-                        </span>
+                cancellations.length === 0 ? (
+                  <div className="p-6 text-center text-[#656665] text-xs">
+                    No cancellation or refund requests recorded.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                    {cancellations.map((c) => (
+                      <div
+                        key={c.id}
+                        className="p-3 bg-[#f4f5f4] rounded-[6px] border border-[#d1d6cd] text-[12px] space-y-1"
+                      >
+                        <div className="flex items-center justify-between font-bold text-[#252925]">
+                          <span>{c.id} · {c.orderId}</span>
+                          <span className="px-2 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[11px] font-normal">
+                            {c.status}
+                          </span>
+                        </div>
+                        <div className="text-[#656665]">{c.financeNotified || c.requestedAt}</div>
+                        <div className="text-[#252925]">{c.reason || c.details}</div>
                       </div>
-                      <div className="text-[#656665]">{c.financeNotified || c.requestedAt}</div>
-                      <div className="text-[#252925]">{c.reason || c.details}</div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )
               ) : (
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {salesOrders.map((so) => (
-                    <div
-                      key={so.id}
-                      className="p-3 bg-[#f4f5f4] rounded-[6px] border border-[#d1d6cd] text-[12px] space-y-1"
-                    >
-                      <div className="flex items-center justify-between font-bold text-[#252925]">
-                        <span>{so.id} · {so.customerName}</span>
-                        <span className="px-2 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[11px] font-medium">
-                          {so.status}
-                        </span>
+                salesOrders.length === 0 ? (
+                  <div className="p-6 text-center text-[#656665] text-xs">
+                    No confirmed sales orders found.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                    {salesOrders.map((so) => (
+                      <div
+                        key={so.id}
+                        className="p-3 bg-[#f4f5f4] rounded-[6px] border border-[#d1d6cd] text-[12px] space-y-1"
+                      >
+                        <div className="flex items-center justify-between font-bold text-[#252925]">
+                          <span>{so.id} · {so.customerName}</span>
+                          <span className="px-2 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[11px] font-medium">
+                            {so.status}
+                          </span>
+                        </div>
+                        <div className="text-[#656665]">Total: ${so.orderTotal?.toLocaleString()} · {so.createdAt}</div>
+                        <div className="text-[#252925]">{so.warehouseAcknowledgedTime || 'Dispatched via Denver'}</div>
                       </div>
-                      <div className="text-[#656665]">Total: ${so.orderTotal?.toLocaleString()} · {so.createdAt}</div>
-                      <div className="text-[#252925]">{so.warehouseAcknowledgedTime || 'Dispatched via Denver'}</div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )
               )}
             </div>
           </div>

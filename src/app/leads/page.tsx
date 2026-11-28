@@ -464,8 +464,25 @@ export default function LeadsPage() {
                     })}
                     {filteredLeads.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="px-4 py-10 text-center text-[#656665]">
-                          No leads matching current filters.
+                        <td colSpan={5} className="px-4 py-12 text-center text-[#656665]">
+                          <div className="flex flex-col items-center justify-center gap-1.5">
+                            <p className="text-[13px] font-medium text-[#252925]">No leads match your current filters</p>
+                            <p className="text-[12px] text-[#656665]">Try adjusting your search query, status tab, or representative filter.</p>
+                            {(activeTab !== 'All' || searchVal || selectedSource !== 'All approved sources' || selectedOwner !== 'All representatives') && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveTab('All');
+                                  setSearchVal('');
+                                  setSelectedSource('All approved sources');
+                                  setSelectedOwner('All representatives');
+                                }}
+                                className="mt-2 px-3 py-1.5 text-xs font-semibold text-[#2a5d34] bg-[#e5ede1] hover:bg-[#d8e5d3] rounded-md transition-colors cursor-pointer"
+                              >
+                                Clear filters
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     )}
