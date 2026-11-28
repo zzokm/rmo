@@ -16,6 +16,8 @@ import {
   BudgetRequest,
   NotificationItem,
   DailySummary,
+  DiscountApproval,
+  DiscountBudgetTracker,
   PostSalesFeedback,
   FeedbackRating,
 } from '@/types';
@@ -36,6 +38,8 @@ import {
   INITIAL_NOTIFICATIONS,
   INITIAL_DAILY_SUMMARIES,
   INITIAL_FEEDBACKS,
+  INITIAL_DISCOUNT_BUDGET,
+  INITIAL_APPROVALS,
 } from './mock-data';
 import {
   buildInitialLineItemsForOpportunity,
@@ -63,6 +67,8 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'rmo_notifications_v1',
   SUMMARIES: 'rmo_summaries_v1',
   FEEDBACKS: 'rmo_feedback_v1',
+  DISCOUNT_BUDGET: 'rmo_discount_budget_v1',
+  APPROVALS: 'rmo_approvals_v1',
 };
 
 const SELECTED_QUOTATION_KEY = 'rmo_selected_quotation_id';
@@ -937,6 +943,139 @@ export const markAllNotificationsRead = (role?: string): NotificationItem[] => {
   return updated;
 };
 
+export const getStoredDiscountBudget = (): DiscountBudgetTracker => {
+  if (typeof window === 'undefined') return INITIAL_DISCOUNT_BUDGET;
+  const val = localStorage.getItem(STORAGE_KEYS.DISCOUNT_BUDGET);
+  if (!val) {
+    localStorage.setItem(STORAGE_KEYS.DISCOUNT_BUDGET, JSON.stringify(INITIAL_DISCOUNT_BUDGET));
+    return INITIAL_DISCOUNT_BUDGET;
+  }
+  try {
+    return JSON.parse(val);
+  } catch {
+    return INITIAL_DISCOUNT_BUDGET;
+  }
+};
+
+export const saveStoredDiscountBudget = (b: DiscountBudgetTracker) => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEYS.DISCOUNT_BUDGET, JSON.stringify(b));
+    // Also synchronize budgetUtilization into stored budget
+    const currentBudget = getStoredBudget();
+    const util =
+      b.allocatedBudget > 0
+        ? Number((((b.allocatedBudget - b.remainingBudget) / b.allocatedBudget) * 100).toFixed(1))
+        : 100;
+    saveStoredBudget({
+      ...currentBudget,
+      budgetUtilization: util,
+    });
+    notifyChange(STORAGE_KEYS.DISCOUNT_BUDGET);
+  }
+};
+
+export const deductDiscountBudget = (amount: number): DiscountBudgetTracker => {
+  const current = getStoredDiscountBudget();
+  const amt = Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  const remaining = Math.max(0, current.remainingBudget - amt);
+  const updated: DiscountBudgetTracker = {
+    ...current,
+    remainingBudget: remaining,
+    utilizedBudget: current.allocatedBudget - remaining,
+  };
+  saveStoredDiscountBudget(updated);
+  return updated;
+};
+
+export const getStoredApprovals = (): DiscountApproval[] => {
+  if (typeof window === 'undefined') return INITIAL_APPROVALS;
+  const val = localStorage.getItem(STORAGE_KEYS.APPROVALS);
+  if (!val) {
+    localStorage.setItem(STORAGE_KEYS.APPROVALS, JSON.stringify(INITIAL_APPROVALS));
+    return INITIAL_APPROVALS;
+  }
+  try {
+    return JSON.parse(val);
+  } catch {
+    return INITIAL_APPROVALS;
+  }
+};
+
+export const saveStoredApprovals = (approvals: DiscountApproval[]) => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEYS.APPROVALS, JSON.stringify(approvals));
+    notifyChange(STORAGE_KEYS.APPROVALS);
+  }
+};
+
+export const createDiscountApproval = (
+  data: Omit<DiscountApproval, 'id' | 'createdAt' | 'status'>
+): DiscountApproval => {
+  const current = getStoredApprovals();
+  // If there's an existing Pending approval for this quotation, update or return it
+  const existingPending = current.find(
+    (a) => a.quotationId === data.quotationId && a.status === 'Pending'
+  );
+  if (existingPending) {
+    const updated = current.map((a) =>
+      a.id === existingPending.id
+        ? {
+            ...a,
+            discountPercent: data.discountPercent,
+            discountAmount: data.discountAmount,
+            requiredRole: data.requiredRole,
+            createdBy: data.createdBy,
+          }
+        : a
+    );
+    saveStoredApprovals(updated);
+    return {
+      ...existingPending,
+      discountPercent: data.discountPercent,
+      discountAmount: data.discountAmount,
+      requiredRole: data.requiredRole,
+      createdBy: data.createdBy,
+    };
+  }
+
+  const nextId = `APPR-${String(current.length + 1).padStart(3, '0')}-${Date.now().toString().slice(-4)}`;
+  const newApproval: DiscountApproval = {
+    ...data,
+    id: nextId,
+    status: 'Pending',
+    createdAt: new Date().toISOString(),
+  };
+  saveStoredApprovals([newApproval, ...current]);
+  return newApproval;
+};
+
+export const resolveDiscountApproval = (
+  approvalId: string,
+  status: 'Approved' | 'Rejected',
+  comment: string,
+  resolvedBy: string
+): DiscountApproval | null => {
+  const current = getStoredApprovals();
+  let resolved: DiscountApproval | null = null;
+  const updated = current.map((a) => {
+    if (a.id === approvalId) {
+      resolved = {
+        ...a,
+        status,
+        comment,
+        resolvedAt: new Date().toISOString(),
+        resolvedBy,
+      };
+      return resolved;
+    }
+    return a;
+  });
+  if (resolved) {
+    saveStoredApprovals(updated);
+  }
+  return resolved;
+};
+
 export const getStoredDailySummaries = (): DailySummary[] => {
   if (typeof window === 'undefined') return INITIAL_DAILY_SUMMARIES;
   const val = localStorage.getItem(STORAGE_KEYS.SUMMARIES);
@@ -1064,6 +1203,8 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
     localStorage.setItem(STORAGE_KEYS.SUMMARIES, JSON.stringify(INITIAL_DAILY_SUMMARIES));
     localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
+    localStorage.setItem(STORAGE_KEYS.DISCOUNT_BUDGET, JSON.stringify(INITIAL_DISCOUNT_BUDGET));
+    localStorage.setItem(STORAGE_KEYS.APPROVALS, JSON.stringify(INITIAL_APPROVALS));
     try {
       sessionStorage.removeItem(SELECTED_QUOTATION_KEY);
     } catch {

@@ -16,6 +16,7 @@ export type PermissionAction =
   | 'view_price_lists'
   | 'view_reports'
   | 'search_sales_records'
+  | 'view_approvals'
   | 'view_legal_inbox'
   | 'view_warehouse_availability'
   | 'view_finance_overview'
@@ -58,11 +59,17 @@ const DASHBOARD_NAV_ITEM: RoleNavItem = {
   iconKey: 'dashboard',
 };
 
+const APPROVALS_NAV_ITEM: RoleNavItem = {
+  name: 'Approvals',
+  href: '/approvals',
+  iconKey: 'quotations',
+};
+
 const ROLE_NAV_ITEMS: Record<UserRole, RoleNavItem[]> = {
-  'Sales Manager': [DASHBOARD_NAV_ITEM, ...SALES_CORE_NAV],
-  Executive: [DASHBOARD_NAV_ITEM, ...SALES_CORE_NAV],
+  'Sales Manager': [DASHBOARD_NAV_ITEM, ...SALES_CORE_NAV, APPROVALS_NAV_ITEM],
+  Executive: [DASHBOARD_NAV_ITEM, ...SALES_CORE_NAV, APPROVALS_NAV_ITEM],
   'Sales Representative': [...SALES_CORE_NAV],
-  'S&RO Director': [...SALES_CORE_NAV],
+  'S&RO Director': [...SALES_CORE_NAV, APPROVALS_NAV_ITEM],
   'S&RO Staff': [...SALES_CORE_NAV],
   'Legal & Compliance': [
     { name: 'Legal Review Inbox', href: '/legal', iconKey: 'legal' },
@@ -115,6 +122,7 @@ const ACTION_ROLES: Record<PermissionAction, readonly UserRole[]> = {
   view_price_lists: INTERNAL_SALES_ROLES,
   view_reports: INTERNAL_SALES_ROLES,
   search_sales_records: INTERNAL_SALES_ROLES,
+  view_approvals: ['Sales Manager', 'S&RO Director', 'Executive'],
   view_legal_inbox: ['Legal & Compliance'],
   view_warehouse_availability: ['Warehousing'],
   view_finance_overview: ['Finance'],
