@@ -7,6 +7,7 @@ export type PermissionAction =
   | 'manage_leads'
   | 'manage_opportunities'
   | 'move_opportunity_backward'
+  | 'override_closed_opportunity'
   | 'manage_quotations'
   | 'approve_discount_manager'
   | 'approve_discount_director'
@@ -70,7 +71,7 @@ const ROLE_NAV_ITEMS: Record<UserRole, RoleNavItem[]> = {
   'Sales Manager': [DASHBOARD_NAV_ITEM, ...SALES_CORE_NAV, APPROVALS_NAV_ITEM],
   Executive: [DASHBOARD_NAV_ITEM, ...SALES_CORE_NAV, APPROVALS_NAV_ITEM],
   'Sales Representative': [...SALES_CORE_NAV],
-  'S&RO Director': [...SALES_CORE_NAV, APPROVALS_NAV_ITEM],
+  'S&RO Director': [DASHBOARD_NAV_ITEM, ...SALES_CORE_NAV, APPROVALS_NAV_ITEM],
   'S&RO Staff': [...SALES_CORE_NAV],
   'Legal & Compliance': [
     { name: 'Legal Review Inbox', href: '/legal', iconKey: 'legal' },
@@ -91,7 +92,7 @@ const DEFAULT_ROUTE_BY_ROLE: Record<UserRole, string> = {
   'Sales Manager': '/',
   Executive: '/',
   'Sales Representative': '/leads',
-  'S&RO Director': '/quotations',
+  'S&RO Director': '/',
   'S&RO Staff': '/leads',
   'Legal & Compliance': '/legal',
   Warehousing: '/warehousing',
@@ -114,14 +115,15 @@ const INTERNAL_SALES_ROLES: readonly UserRole[] = [
 ] as const;
 
 const ACTION_ROLES: Record<PermissionAction, readonly UserRole[]> = {
-  view_dashboard: ['Sales Manager', 'Executive'],
-  assign_lead: ['Sales Manager'],
+  view_dashboard: ['Sales Manager', 'S&RO Director', 'Executive'],
+  assign_lead: ['Sales Manager', 'S&RO Director', 'Executive'],
   manage_leads: INTERNAL_SALES_ROLES,
   manage_opportunities: INTERNAL_SALES_ROLES,
-  move_opportunity_backward: ['Sales Manager'],
+  move_opportunity_backward: ['Sales Manager', 'S&RO Director', 'Executive'],
+  override_closed_opportunity: ['Executive', 'S&RO Director'],
   manage_quotations: INTERNAL_SALES_ROLES,
-  approve_discount_manager: ['Sales Manager'],
-  approve_discount_director: ['S&RO Director'],
+  approve_discount_manager: ['Sales Manager', 'S&RO Director', 'Executive'],
+  approve_discount_director: ['S&RO Director', 'Executive'],
   manage_negotiations: INTERNAL_SALES_ROLES,
   manage_budget: INTERNAL_SALES_ROLES,
   manage_sales_orders: INTERNAL_SALES_ROLES,
@@ -130,10 +132,10 @@ const ACTION_ROLES: Record<PermissionAction, readonly UserRole[]> = {
   view_reports: [...INTERNAL_SALES_ROLES, 'Marketing'],
   search_sales_records: INTERNAL_SALES_ROLES,
   view_approvals: ['Sales Manager', 'S&RO Director', 'Executive'],
-  view_legal_inbox: ['Legal & Compliance'],
-  view_warehouse_availability: ['Warehousing'],
-  view_finance_overview: ['Finance'],
-  generate_finance_summary: ['Sales Manager'],
+  view_legal_inbox: ['Legal & Compliance', 'S&RO Director', 'Executive'],
+  view_warehouse_availability: ['Warehousing', 'S&RO Director', 'Executive'],
+  view_finance_overview: ['Finance', 'S&RO Director', 'Executive'],
+  generate_finance_summary: ['Sales Manager', 'S&RO Director', 'Executive'],
 };
 
 function normalizePath(pathname: string): string {
@@ -175,6 +177,9 @@ export function canAccessRoute(role: string | null | undefined, pathname: string
   const cleanPath = normalizePath(pathname);
   if (cleanPath === '/login') return true;
   if (!isValidUserRole(role)) return false;
+  if (role === 'Executive' || role === 'S&RO Director') {
+    return true;
+  }
   if (role === 'Finance' && cleanPath.startsWith('/finance/summaries/')) {
     return true;
   }
@@ -182,14 +187,20 @@ export function canAccessRoute(role: string | null | undefined, pathname: string
 }
 
 /**
- * Lead status can only be updated by the assigned Sales Representative or a Sales Manager.
+ * Lead status can be updated by the assigned Sales Representative, Sales Manager, S&RO Director, or Executive.
  */
 export function canUpdateLeadStatus(
   auth: Pick<AuthUser, 'role' | 'name'> | null | undefined,
   assignedTo: string
 ): boolean {
   if (!auth || !isValidUserRole(auth.role)) return false;
-  if (auth.role === 'Sales Manager') return true;
+  if (
+    auth.role === 'Sales Manager' ||
+    auth.role === 'S&RO Director' ||
+    auth.role === 'Executive'
+  ) {
+    return true;
+  }
   if (auth.role === 'Sales Representative') {
     return assignedTo === auth.name;
   }

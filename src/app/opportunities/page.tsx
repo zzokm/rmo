@@ -13,6 +13,7 @@ import {
   updateOpportunityStage,
 } from '@/lib/storage';
 import { canTransition } from '@/lib/pipeline';
+import { can } from '@/lib/permissions';
 import { isQuotationActiveForOpportunity } from '@/lib/quotations';
 import { useToast } from '@/components/ui/Toast';
 import { ChevronDown, ChevronLeft, ChevronRight, Calendar, Search, FileSpreadsheet, X } from 'lucide-react';
@@ -59,6 +60,11 @@ export default function OpportunitiesPage() {
     if (current === 'Qualified') return 'New';
     if (current === 'Proposal') return 'Qualified';
     if (current === 'Negotiation') return 'Proposal';
+    if (current === 'Closed Won' || current === 'Closed Lost') {
+      if (can(auth?.role, 'override_closed_opportunity') || auth?.role === 'Executive' || auth?.role === 'S&RO Director') {
+        return 'Negotiation';
+      }
+    }
     return null;
   };
 
@@ -67,6 +73,11 @@ export default function OpportunitiesPage() {
     if (current === 'Qualified') return 'Proposal';
     if (current === 'Proposal') return 'Negotiation';
     if (current === 'Negotiation') return 'Closed Won';
+    if (current === 'Closed Lost') {
+      if (can(auth?.role, 'override_closed_opportunity') || auth?.role === 'Executive' || auth?.role === 'S&RO Director') {
+        return 'Closed Won';
+      }
+    }
     return null;
   };
 
