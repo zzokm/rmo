@@ -16,8 +16,8 @@ export default function QuotationsPage() {
 
   const [status, setStatus] = useState<Quotation['status']>(quotation?.status || 'Draft');
   const [discountPercentVal, setDiscountPercentVal] = useState(quotation?.discountPercent || 15);
-  const [isRetryingScm, setIsRetryingScm] = useState(false);
-  const [scmState, setScmState] = useState<'offline' | 'checked'>('offline');
+  const [isRetryingWarehouse, setIsRetryingWarehouse] = useState(false);
+  const [warehouseState, setWarehouseState] = useState<'offline' | 'checked'>('offline');
   const [openCatalogMenu, setOpenCatalogMenu] = useState(false);
 
   // Line items state
@@ -68,8 +68,8 @@ export default function QuotationsPage() {
     setLineItems((prev) =>
       prev.map((item) => {
         if (item.id === id) {
-          const lineTot = qty * item.unitPrice * (1 - item.discountPercent / 100);
-          return { ...item, quantity: qty, lineTotal: lineTot };
+          const lineTot = qty * item.unitPrice * (1 - discountPercentVal / 100);
+          return { ...item, quantity: qty, discountPercent: discountPercentVal, lineTotal: lineTot };
         }
         return item;
       })
@@ -87,7 +87,7 @@ export default function QuotationsPage() {
       quantity: 5,
       unitPrice: p.basePrice,
       discountPercent: discountPercentVal,
-      stockStatus: scmState === 'checked' ? 'In Stock' : 'Not checked',
+      stockStatus: warehouseState === 'checked' ? 'In Stock' : 'Not checked',
       lineTotal: 5 * p.basePrice * (1 - discountPercentVal / 100),
     };
 
@@ -111,20 +111,27 @@ export default function QuotationsPage() {
     toast('Item Removed', { message: 'Line item deleted.' });
   };
 
-  const handleRetryScm = () => {
-    setIsRetryingScm(true);
+  const handleRetryWarehouse = () => {
+    setIsRetryingWarehouse(true);
     setTimeout(() => {
-      setIsRetryingScm(false);
-      setScmState('checked');
+      setIsRetryingWarehouse(false);
+      setWarehouseState('checked');
       setLineItems((prev) =>
         prev.map((item) => ({ ...item, stockStatus: 'In Stock' }))
       );
-      toast('SCM Stock Checked', {
+      toast('Warehouse Stock Checked', {
         message: 'Warehouse stock confirmed: Denver HQ stock reserved.',
         type: 'success',
       });
     }, 600);
   };
+
+  const getSyncedLineItems = () =>
+    lineItems.map((item) => ({
+      ...item,
+      discountPercent: discountPercentVal,
+      lineTotal: item.quantity * item.unitPrice * (1 - discountPercentVal / 100),
+    }));
 
   const handleSaveDraft = () => {
     const updated = {
@@ -134,8 +141,9 @@ export default function QuotationsPage() {
       discountAmount,
       subtotalGross,
       finalTotal,
-      lineItems,
+      lineItems: getSyncedLineItems(),
       promoEligible: isPromoEligible,
+      warehouseStatus: warehouseState === 'checked' ? ('Checked' as const) : ('Offline' as const),
     };
     saveStoredQuotation(updated);
     toast('Quotation Saved', {
@@ -152,7 +160,8 @@ export default function QuotationsPage() {
       discountAmount,
       subtotalGross,
       finalTotal,
-      lineItems,
+      lineItems: getSyncedLineItems(),
+      warehouseStatus: warehouseState === 'checked' ? ('Checked' as const) : ('Offline' as const),
     });
     setStatus('Sent');
     toast('Quotation Dispatched', {
@@ -268,18 +277,24 @@ export default function QuotationsPage() {
 
           <div>
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
-              Requested Discount
+              Requested Discount (%)
             </label>
-            <div className="relative">
+            <div className="relative flex items-center">
               <input
-                type="text"
-                value={`${discountPercentVal}% · $${discountAmount.toFixed(2)}`}
+                type="number"
+                min={0}
+                max={50}
+                step={1}
+                value={discountPercentVal}
                 onChange={(e) => {
-                  const num = parseFloat(e.target.value.replace(/[^0-9.]/g, ''));
-                  if (!isNaN(num)) setDiscountPercentVal(Math.min(50, num));
+                  const num = parseFloat(e.target.value);
+                  setDiscountPercentVal(isNaN(num) ? 0 : Math.min(50, Math.max(0, num)));
                 }}
-                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] pl-3 pr-24 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
               />
+              <span className="absolute right-3 text-[12px] text-[#656665] pointer-events-none">
+                % · -${discountAmount.toFixed(2)}
+              </span>
             </div>
           </div>
         </div>
@@ -299,7 +314,7 @@ export default function QuotationsPage() {
               <ChevronDown className="w-4 h-4 text-[#252925] shrink-0" />
             </button>
             {openCatalogMenu && (
-              <div className="absolute top-[68px] left-0 w-full sm:w-[420px] bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30 max-h-56 overflow-y-auto">
+              <div className="absolute top-full mt-1 left-0 w-full sm:w-[420px] bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30 max-h-56 overflow-y-auto">
                 {products.map((p) => (
                   <button
                     key={p.sku}
@@ -352,7 +367,9 @@ export default function QuotationsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                  {lineItems.map((item) => (
+                  {lineItems.map((item) => {
+                    const computedLineTotal = item.quantity * item.unitPrice * (1 - discountPercentVal / 100);
+                    return (
                     <tr key={item.id} className="h-[44px]">
                       <td className="px-4 font-medium">{item.productName}</td>
                       <td className="px-4">
@@ -368,12 +385,12 @@ export default function QuotationsPage() {
                       <td className="px-4">{discountPercentVal}%</td>
                       <td className="px-4">
                         <span className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
-                          scmState === 'checked' ? 'bg-[#e5ede1] text-[#2a5d34]' : 'bg-[#f0e7d8] text-[#735020]'
+                          warehouseState === 'checked' ? 'bg-[#e5ede1] text-[#2a5d34]' : 'bg-[#f0e7d8] text-[#735020]'
                         }`}>
-                          {scmState === 'checked' ? 'In Stock' : 'Not checked'}
+                          {warehouseState === 'checked' ? 'In Stock' : 'Not checked'}
                         </span>
                       </td>
-                      <td className="px-4 font-medium text-right">${item.lineTotal.toFixed(2)}</td>
+                      <td className="px-4 font-medium text-right">${computedLineTotal.toFixed(2)}</td>
                       <td className="pr-3 text-right">
                         <button
                           type="button"
@@ -385,14 +402,15 @@ export default function QuotationsPage() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
               </div>
             </div>
 
             {/* Warehouse Alert Box */}
-            {scmState === 'offline' ? (
+            {warehouseState === 'offline' ? (
               <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-4 py-2.5 flex items-center justify-between gap-2 text-[13px] text-[#252925]">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-[#252925] shrink-0" />
@@ -402,10 +420,10 @@ export default function QuotationsPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={handleRetryScm}
+                  onClick={handleRetryWarehouse}
                   className="px-3.5 py-1 bg-[#f4f5f4] hover:bg-white border border-[#828c6f] rounded-[6px] text-[12px] font-medium text-[#252925] cursor-pointer transition-colors shrink-0"
                 >
-                  {isRetryingScm ? 'Checking…' : 'Retry Warehouse'}
+                  {isRetryingWarehouse ? 'Checking…' : 'Retry Warehouse'}
                 </button>
               </div>
             ) : (
@@ -418,10 +436,10 @@ export default function QuotationsPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={handleRetryScm}
+                  onClick={handleRetryWarehouse}
                   className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#c4dcbe] rounded-[6px] text-[12px] font-medium text-[#2a5d34] cursor-pointer shrink-0"
                 >
-                  {isRetryingScm ? 'Checking…' : 'Recheck'}
+                  {isRetryingWarehouse ? 'Checking…' : 'Recheck'}
                 </button>
               </div>
             )}
@@ -493,7 +511,10 @@ export default function QuotationsPage() {
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
             <button
               type="button"
-              onClick={() => setOpenCatalogMenu(true)}
+              onClick={() => {
+                setOpenCatalogMenu(true);
+                catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -508,7 +529,7 @@ export default function QuotationsPage() {
             </button>
             <button
               type="button"
-              onClick={handleRetryScm}
+              onClick={handleRetryWarehouse}
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
             >
               Check Warehouse Availability
