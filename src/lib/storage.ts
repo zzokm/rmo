@@ -818,6 +818,20 @@ export const saveStoredBudget = (b: BudgetRequest) => {
   }
 };
 
+const isValidNotificationShape = (item: unknown): item is NotificationItem => {
+  if (!item || typeof item !== 'object') return false;
+  const n = item as Partial<NotificationItem>;
+  return (
+    typeof n.id === 'string' &&
+    typeof n.role === 'string' &&
+    isValidUserRole(n.role) &&
+    typeof n.title === 'string' &&
+    typeof n.body === 'string' &&
+    typeof n.link === 'string' &&
+    typeof n.createdAt === 'string'
+  );
+};
+
 export const getStoredNotifications = (): NotificationItem[] => {
   if (typeof window === 'undefined') return INITIAL_NOTIFICATIONS;
   const val = localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
@@ -827,11 +841,15 @@ export const getStoredNotifications = (): NotificationItem[] => {
   }
   try {
     const parsed = JSON.parse(val);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length === 0 ||
+      !parsed.every(isValidNotificationShape)
+    ) {
       localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
       return INITIAL_NOTIFICATIONS;
     }
-    return parsed as NotificationItem[];
+    return parsed;
   } catch {
     return INITIAL_NOTIFICATIONS;
   }
@@ -847,16 +865,26 @@ export const saveStoredNotifications = (notifications: NotificationItem[]) => {
 export const markNotificationRead = (id: string): NotificationItem[] => {
   const current = getStoredNotifications();
   const target = current.find((n) => n.id === id);
-  if (!target || !target.unread) return current;
-  const updated = current.map((n) => (n.id === id ? { ...n, unread: false } : n));
+  if (!target || target.readAt) return current;
+  const now = new Date().toISOString();
+  const updated = current.map((n) => (n.id === id ? { ...n, readAt: now } : n));
   saveStoredNotifications(updated);
   return updated;
 };
 
-export const markAllNotificationsRead = (): NotificationItem[] => {
+export const markAllNotificationsRead = (role?: string): NotificationItem[] => {
   const current = getStoredNotifications();
-  const updated = current.map((n) => ({ ...n, unread: false }));
-  saveStoredNotifications(updated);
+  const now = new Date().toISOString();
+  let changed = false;
+  const updated = current.map((n) => {
+    if (role && n.role !== role) return n;
+    if (n.readAt) return n;
+    changed = true;
+    return { ...n, readAt: now };
+  });
+  if (changed) {
+    saveStoredNotifications(updated);
+  }
   return updated;
 };
 
