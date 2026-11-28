@@ -14,6 +14,7 @@ export type PermissionAction =
   | 'manage_budget'
   | 'manage_sales_orders'
   | 'view_price_lists'
+  | 'manage_promotional_rules'
   | 'view_reports'
   | 'search_sales_records'
   | 'view_approvals'
@@ -120,6 +121,7 @@ const ACTION_ROLES: Record<PermissionAction, readonly UserRole[]> = {
   manage_budget: INTERNAL_SALES_ROLES,
   manage_sales_orders: INTERNAL_SALES_ROLES,
   view_price_lists: INTERNAL_SALES_ROLES,
+  manage_promotional_rules: ['Sales Manager', 'S&RO Director', 'Executive'],
   view_reports: INTERNAL_SALES_ROLES,
   search_sales_records: INTERNAL_SALES_ROLES,
   view_approvals: ['Sales Manager', 'S&RO Director', 'Executive'],

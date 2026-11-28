@@ -64,6 +64,9 @@ export function computeDailySummary({
   );
 
   const salesTax = round2(revenueEarned * SALES_TAX_RATE);
+  const redemptionsTotal = round2(
+    earnedOrders.reduce((sum, o) => sum + (o.mountainBucksRedeemed ?? 0), 0)
+  );
 
   return {
     id: `SUM-${date}`,
@@ -76,6 +79,7 @@ export function computeDailySummary({
     cashReceipts,
     cardReceipts,
     salesTax,
+    redemptionsTotal,
     generatedBy,
     generatedAt: new Date().toISOString(),
     status,

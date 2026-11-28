@@ -15,8 +15,10 @@ import {
   upsertOrderFeedback,
   addStoredReservation,
   updateStoredReservation,
+  awardMountainBucks,
 } from '@/lib/storage';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
+import { getConversionReadiness } from '@/lib/conversion-checks';
 import { getEffectiveQuotationStatus, isQuotationExpired } from '@/lib/quotations';
 import { useToast } from '@/components/ui/Toast';
 import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2, ThumbsUp, ThumbsDown } from 'lucide-react';
@@ -24,7 +26,19 @@ import { CancellationRefundRequest, FeedbackRating, SalesOrder, WarehouseReserva
 import { isConfirmedOrder } from '@/lib/metrics';
 
 export default function SalesOrdersPage() {
-  const { salesOrders, cancellations, quotations, budget, auth, feedbacks, reservations, legalReviews } = useRmoData();
+  const {
+    salesOrders,
+    cancellations,
+    quotations,
+    budget,
+    auth,
+    feedbacks,
+    reservations,
+    legalReviews,
+    approvals,
+    discountBudget,
+    customersLoyalty,
+  } = useRmoData();
   const { toast } = useToast();
 
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
@@ -36,6 +50,27 @@ export default function SalesOrdersPage() {
     }
     return quotations[0];
   }, [quotations, selectedQuoteId]);
+
+  const readiness = useMemo(
+    () =>
+      getConversionReadiness(
+        quotation,
+        reservations,
+        approvals,
+        legalReviews,
+        budget,
+        discountBudget?.remainingBudget
+      ),
+    [quotation, reservations, approvals, legalReviews, budget, discountBudget?.remainingBudget]
+  );
+
+  const customerLoyalty = useMemo(
+    () =>
+      customersLoyalty.find(
+        (c) => c.customerName.toLowerCase().trim() === quotation?.customerName.toLowerCase().trim()
+      ),
+    [customersLoyalty, quotation?.customerName]
+  );
 
   const [requestType, setRequestType] = useState('Cancellation');
   const [reason, setReason] = useState('Customer requested cancellation before shipment.');
@@ -107,25 +142,30 @@ export default function SalesOrdersPage() {
   }, [quotation, currentLegalReview]);
 
   const legalReview = currentLegalStatus === 'Not required' || currentLegalStatus === 'Approved';
-  const allPrerequisitesMet =
-    !isExpired &&
-    customerAccepted &&
-    isStockEffectivelyReserved &&
-    discountApproved &&
-    legalReview &&
-    !policy.exceedsBudget;
+  const allPrerequisitesMet = readiness.canConvert;
+
+  const isCustomerAccepted = Boolean(quotation?.customerAcceptedAt) || quotation?.status === 'Accepted';
+  const isDiscountApproved =
+    !policy.requiresApproval ||
+    quotation?.discountApprovalStatus === 'Approved' ||
+    approvals.some((a) => a.quotationId === quotation?.id && a.status === 'Approved');
 
   const handleResolvePrerequisite = (key: 'customer' | 'stock' | 'discount' | 'legal') => {
     if (!quotation) return;
-    if (isExpired && key === 'customer') {
+    if (isExpired) {
       toast('Quotation Expired', {
-        message: `${quotation.id} expired on ${quotation.validUntil} and cannot be accepted or converted.`,
+        message: `${quotation.id} expired on ${quotation.validUntil} and cannot be converted.`,
         type: 'error',
       });
       return;
     }
     if (key === 'customer') {
-      setCustomerAccepted(true);
+      const acceptedAt = new Date().toISOString();
+      saveStoredQuotation({
+        ...quotation,
+        status: 'Accepted',
+        customerAcceptedAt: acceptedAt,
+      });
       toast('Customer Acceptance Confirmed', {
         message: `${quotation.customerName} customer signature recorded on ${quotation.id}.`,
         type: 'success',
@@ -133,12 +173,11 @@ export default function SalesOrdersPage() {
     } else if (key === 'stock') {
       if (currentReservation?.status === 'Shortage') {
         toast('Reservation Blocked', {
-          message: `Warehouse reported a shortage on ${quotation.id}. Please adjust line quantities on the quotation first.`,
+          message: `Warehouse reported a shortage on ${quotation.id}. Adjust line quantities first.`,
           type: 'error',
         });
         return;
       }
-      setStockReserved(true);
       if (!currentReservation) {
         const newRes: WarehouseReservation = {
           id: `RES-${Date.now().toString().slice(-4)}`,
@@ -150,7 +189,7 @@ export default function SalesOrdersPage() {
           decidedAt: new Date().toISOString(),
         };
         addStoredReservation(newRes);
-      } else if (currentReservation.status === 'Pending') {
+      } else {
         updateStoredReservation({
           ...currentReservation,
           status: 'Confirmed',
@@ -163,42 +202,43 @@ export default function SalesOrdersPage() {
         type: 'success',
       });
     } else if (key === 'discount') {
-      if (policy.exceedsBudget) {
-        toast('Budget Limit Exceeded', {
-          message: 'Discount exceeds remaining annual S&RO budget. Adjust quotation discount first.',
-          type: 'error',
-        });
-        return;
-      }
-      setDiscountApproved(true);
+      saveStoredQuotation({
+        ...quotation,
+        discountApprovalStatus: 'Approved',
+        discountApprovalComment: 'Approved via Sales Order prerequisite check.',
+      });
       toast('Discount Approved', {
         message: `${quotation.discountPercent ?? 15}% commercial discount approved by ${policy.approver}.`,
         type: 'success',
       });
     } else if (key === 'legal') {
-      if (quotation) {
-        recordLegalDecision(
-          `LGL-${quotation.id}`,
-          'Approved',
-          'Fast-track approved via Sales Order prerequisite check.',
-          auth?.name || 'Hana Nabil (Legal Counsel)'
-        );
-        saveStoredQuotation({
-          ...quotation,
-          nonStandardLegalTerms: true,
-          legalStatus: 'Approved',
-          legalReviewStatus: 'Approved',
-        });
-        toast('Legal Review Approved', {
-          message: `Legal & Compliance approved non-standard contract terms on ${quotation.id}.`,
-          type: 'success',
-        });
-      }
+      recordLegalDecision(
+        `LGL-${quotation.id}`,
+        'Approved',
+        'Approved via Sales Order prerequisite check.',
+        auth?.name || 'Hana Nabil (Legal Counsel)'
+      );
+      saveStoredQuotation({
+        ...quotation,
+        nonStandardLegalTerms: true,
+        legalStatus: 'Approved',
+        legalReviewStatus: 'Approved',
+      });
+      toast('Legal Review Approved', {
+        message: `Legal & Compliance approved non-standard contract terms on ${quotation.id}.`,
+        type: 'success',
+      });
     }
   };
 
   const handleConvertAndConfirm = () => {
-    if (!allPrerequisitesMet || !quotation || isQuotationExpired(quotation)) return;
+    if (!readiness.canConvert || !quotation || isQuotationExpired(quotation)) {
+      toast('Conversion Blocked', {
+        message: 'All conversion prerequisites must be met before creating a Sales Order.',
+        type: 'error',
+      });
+      return;
+    }
     const newOrderId = `SO-${String(salesOrders.length + 2).padStart(3, '0')}`;
     const newOrder: SalesOrder = {
       id: newOrderId,
@@ -213,13 +253,20 @@ export default function SalesOrdersPage() {
       discountApproved: true,
       legalApproved: true,
       paymentMethod: 'Card',
+      customerAcceptedAt: quotation.customerAcceptedAt || new Date().toISOString(),
+      mountainBucksRedeemed: quotation.mountainBucksRedeemed ?? 0,
+      appliedPromoCodes: quotation.appliedPromoCodes ?? [],
     };
 
     addSalesOrder(newOrder);
     saveStoredQuotation({ ...quotation, status: 'Converted' });
     setCreatedOrder(newOrder);
+
+    // Award Mountain Bucks to customer (1 buck per $10 of confirmed order)
+    const bucksAward = awardMountainBucks(quotation.customerName, quotation.finalTotal, newOrderId);
+
     toast('Order Confirmed', {
-      message: `${newOrderId} created from ${quotation.id}. Ready for Warehousing handover.`,
+      message: `${newOrderId} created from ${quotation.id}. Awarded ${bucksAward.awarded} Mountain Bucks to ${quotation.customerName}.`,
       type: 'success',
     });
   };
@@ -372,7 +419,40 @@ export default function SalesOrdersPage() {
                 </span>
               </div>
 
-              {/* 4 Alert Banners */}
+              {quotation && (
+                <div className="bg-[#f9faf9] border border-[#d1d6cd] rounded-[6px] p-3 text-[12px] space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#252925]">{quotation.customerName}</span>
+                    <span className="font-bold text-[#2a5d34] text-[13px]">
+                      ${quotation.finalTotal.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-[#656665] text-[11px]">
+                    <span>Linked: {quotation.id}</span>
+                    <span>Valid until: {quotation.validUntil}</span>
+                    {quotation.customerAcceptedAt && (
+                      <span className="text-[#2a5d34] font-medium">
+                        Accepted: {new Date(quotation.customerAcceptedAt).toLocaleDateString()}
+                      </span>
+                    )}
+                    {customerLoyalty && (
+                      <span>Loyalty: {customerLoyalty.balance} Bucks available</span>
+                    )}
+                    {quotation.mountainBucksRedeemed && quotation.mountainBucksRedeemed > 0 ? (
+                      <span className="text-[#2a5d34] font-medium">
+                        Redeemed: ${quotation.mountainBucksRedeemed} Bucks
+                      </span>
+                    ) : null}
+                    {quotation.appliedPromoCodes && quotation.appliedPromoCodes.length > 0 && (
+                      <span className="font-mono text-[#2a5d34] font-semibold">
+                        Promos: {quotation.appliedPromoCodes.join(', ')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Live Prerequisite Checks (Issue #9) */}
               <div className="space-y-2.5">
                 {isExpired && quotation && (
                   <div
@@ -390,17 +470,26 @@ export default function SalesOrdersPage() {
                 )}
 
                 {/* 1. Customer Acceptance */}
-                {!customerAccepted ? (
+                {!isCustomerAccepted ? (
                   <div
                     onClick={() => handleResolvePrerequisite('customer')}
                     title="Click to record customer acceptance"
-                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                    data-testid="checklist-customer-acceptance"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
                   >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div className="text-[12px]">
-                      <div className="font-bold text-[13px]">Customer Acceptance</div>
-                      <div>Draft — customer acceptance required</div>
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">Customer Acceptance</div>
+                        <div>Draft — customer acceptance required</div>
+                      </div>
                     </div>
+                    <Link
+                      href={`/quotations?quotationId=${quotation?.id || ''}`}
+                      className="px-2.5 py-1 bg-[#a12f2f] hover:bg-[#852323] text-white text-[11px] font-semibold rounded shrink-0"
+                    >
+                      Record Acceptance
+                    </Link>
                   </div>
                 ) : (
                   <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
@@ -472,17 +561,26 @@ export default function SalesOrdersPage() {
                 )}
 
                 {/* 3. S&RO Discount Review */}
-                {!discountApproved ? (
+                {!isDiscountApproved ? (
                   <div
                     onClick={() => handleResolvePrerequisite('discount')}
                     title="Click to approve S&RO discount review"
-                    className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#735020] cursor-pointer hover:bg-[#ede0ce] transition-colors"
+                    data-testid="checklist-discount-unapproved"
+                    className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#735020] cursor-pointer hover:bg-[#ede0ce] transition-colors"
                   >
-                    <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div className="text-[12px]">
-                      <div className="font-bold text-[13px]">S&amp;RO Discount Review</div>
-                      <div>Approval status not recorded — {policy.badgeLabel}.</div>
+                    <div className="flex items-start gap-2.5">
+                      <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">S&amp;RO Discount Review</div>
+                        <div>Approval status not recorded — {policy.badgeLabel}.</div>
+                      </div>
                     </div>
+                    <Link
+                      href="/approvals"
+                      className="px-2.5 py-1 bg-[#735020] text-white text-[11px] font-semibold rounded shrink-0"
+                    >
+                      Review Approvals
+                    </Link>
                   </div>
                 ) : (
                   <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">

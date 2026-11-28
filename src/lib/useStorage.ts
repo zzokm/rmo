@@ -19,6 +19,7 @@ import {
   INITIAL_RESERVATIONS,
   INITIAL_DISCOUNT_BUDGET,
   INITIAL_APPROVALS,
+  INITIAL_CUSTOMERS_LOYALTY,
 } from './mock-data';
 import {
   getStoredAuth,
@@ -40,6 +41,7 @@ import {
   getStoredReservations,
   getStoredDiscountBudget,
   getStoredApprovals,
+  getStoredCustomersLoyalty,
 } from './storage';
 
 function readClientSnapshot() {
@@ -65,6 +67,7 @@ function readClientSnapshot() {
     reservations: getStoredReservations(),
     discountBudget: getStoredDiscountBudget(),
     approvals: getStoredApprovals(),
+    customersLoyalty: getStoredCustomersLoyalty(),
   };
 }
 
@@ -93,6 +96,7 @@ const SERVER_SNAPSHOT: RmoSnapshot = {
   reservations: INITIAL_RESERVATIONS,
   discountBudget: INITIAL_DISCOUNT_BUDGET,
   approvals: INITIAL_APPROVALS,
+  customersLoyalty: INITIAL_CUSTOMERS_LOYALTY,
 };
 
 let cachedClientSnapshot: RmoSnapshot | null = null;
