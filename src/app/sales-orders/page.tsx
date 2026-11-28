@@ -144,6 +144,92 @@ export default function SalesOrdersPage() {
   const legalReview = currentLegalStatus === 'Not required' || currentLegalStatus === 'Approved';
   const allPrerequisitesMet = readiness.canConvert;
 
+  const isCustomerAccepted = Boolean(quotation?.customerAcceptedAt) || quotation?.status === 'Accepted';
+  const isDiscountApproved =
+    !policy.requiresApproval ||
+    quotation?.discountApprovalStatus === 'Approved' ||
+    approvals.some((a) => a.quotationId === quotation?.id && a.status === 'Approved');
+
+  const handleResolvePrerequisite = (key: 'customer' | 'stock' | 'discount' | 'legal') => {
+    if (!quotation) return;
+    if (isExpired) {
+      toast('Quotation Expired', {
+        message: `${quotation.id} expired on ${quotation.validUntil} and cannot be converted.`,
+        type: 'error',
+      });
+      return;
+    }
+    if (key === 'customer') {
+      const acceptedAt = new Date().toISOString();
+      saveStoredQuotation({
+        ...quotation,
+        status: 'Accepted',
+        customerAcceptedAt: acceptedAt,
+      });
+      toast('Customer Acceptance Confirmed', {
+        message: `${quotation.customerName} customer signature recorded on ${quotation.id}.`,
+        type: 'success',
+      });
+    } else if (key === 'stock') {
+      if (currentReservation?.status === 'Shortage') {
+        toast('Reservation Blocked', {
+          message: `Warehouse reported a shortage on ${quotation.id}. Adjust line quantities first.`,
+          type: 'error',
+        });
+        return;
+      }
+      if (!currentReservation) {
+        const newRes: WarehouseReservation = {
+          id: `RES-${Date.now().toString().slice(-4)}`,
+          quotationId: quotation.id,
+          items: quotation.lineItems.map((li) => ({ sku: li.sku, qty: li.quantity })),
+          status: 'Confirmed',
+          createdAt: new Date().toISOString(),
+          decidedBy: auth?.name || 'Ziad Adel',
+          decidedAt: new Date().toISOString(),
+        };
+        addStoredReservation(newRes);
+      } else {
+        updateStoredReservation({
+          ...currentReservation,
+          status: 'Confirmed',
+          decidedBy: auth?.name || 'Ziad Adel',
+          decidedAt: new Date().toISOString(),
+        });
+      }
+      toast('Stock Reserved via Warehouse', {
+        message: 'Denver HQ warehouse inventory locked for quotation line items.',
+        type: 'success',
+      });
+    } else if (key === 'discount') {
+      saveStoredQuotation({
+        ...quotation,
+        discountApprovalStatus: 'Approved',
+      });
+      toast('Discount Approved', {
+        message: `${quotation.discountPercent ?? 15}% commercial discount approved by ${policy.approver}.`,
+        type: 'success',
+      });
+    } else if (key === 'legal') {
+      recordLegalDecision(
+        `LGL-${quotation.id}`,
+        'Approved',
+        'Approved via Sales Order prerequisite check.',
+        auth?.name || 'Hana Nabil (Legal Counsel)'
+      );
+      saveStoredQuotation({
+        ...quotation,
+        nonStandardLegalTerms: true,
+        legalStatus: 'Approved',
+        legalReviewStatus: 'Approved',
+      });
+      toast('Legal Review Approved', {
+        message: `Legal & Compliance approved non-standard contract terms on ${quotation.id}.`,
+        type: 'success',
+      });
+    }
+  };
+
   const handleConvertAndConfirm = () => {
     if (!readiness.canConvert || !quotation || isQuotationExpired(quotation)) {
       toast('Conversion Blocked', {
@@ -367,49 +453,212 @@ export default function SalesOrdersPage() {
 
               {/* Live Prerequisite Checks (Issue #9) */}
               <div className="space-y-2.5">
-                {readiness.checks.map((check) => (
+                {isExpired && quotation && (
                   <div
-                    key={check.key}
-                    data-testid={`checklist-${check.key}`}
-                    className={`rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-3 border ${
-                      check.satisfied
-                        ? 'bg-[#e5ede1] border-[#c4dcbe] text-[#2a5d34]'
-                        : 'bg-[#f9e9e6] border-[#f2c6c0] text-[#a12f2f]'
-                    }`}
+                    data-testid="sales-order-expired-blocked"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f]"
                   >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      {check.satisfied ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#2a5d34]" />
-                      ) : (
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#a12f2f]" />
-                      )}
-                      <div className="text-[12px] min-w-0">
-                        <div className="font-bold text-[13px] flex items-center gap-2">
-                          <span>{check.label}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                              check.satisfied
-                                ? 'bg-[#d2dbd0] text-[#2a5d34]'
-                                : 'bg-[#fbdcd7] text-[#a12f2f]'
-                            }`}
-                          >
-                            {check.satisfied ? 'Satisfied' : 'Action Required'}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-[12px] leading-snug">{check.reason}</div>
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Quotation Expired</div>
+                      <div>
+                        {quotation.id} expired on {quotation.validUntil}. Expired quotations cannot be accepted or converted to a sales order.
                       </div>
                     </div>
-                    {!check.satisfied && check.fixLink && (
-                      <Link
-                        href={check.fixLink}
-                        data-testid={`fix-${check.key}-link`}
-                        className="px-2.5 py-1 bg-[#a12f2f] hover:bg-[#852323] text-white text-[11px] font-semibold rounded shrink-0 transition-colors shadow-sm"
-                      >
-                        {check.fixActionLabel || 'Fix'}
-                      </Link>
-                    )}
                   </div>
-                ))}
+                )}
+
+                {/* 1. Customer Acceptance */}
+                {!isCustomerAccepted ? (
+                  <div
+                    onClick={() => handleResolvePrerequisite('customer')}
+                    title="Click to record customer acceptance"
+                    data-testid="checklist-customer-acceptance"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">Customer Acceptance</div>
+                        <div>Draft — customer acceptance required</div>
+                      </div>
+                    </div>
+                    <Link
+                      href={`/quotations?quotationId=${quotation?.id || ''}`}
+                      className="px-2.5 py-1 bg-[#a12f2f] hover:bg-[#852323] text-white text-[11px] font-semibold rounded shrink-0"
+                    >
+                      Record Acceptance
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Customer Acceptance</div>
+                      <div>Verified — customer signature confirmed on {quotation?.id || 'Quotation'}</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. Stock Reserved (Warehouse) */}
+                {isStockEffectivelyReserved ? (
+                  <div
+                    data-testid="checklist-stock-reserved"
+                    className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Stock Reserved (Warehouse)</div>
+                      <div>Verified — Denver WH items locked{currentReservation ? ` (${currentReservation.id})` : ''}</div>
+                    </div>
+                  </div>
+                ) : currentReservation?.status === 'Shortage' ? (
+                  <div
+                    data-testid="checklist-stock-shortage"
+                    onClick={() => handleResolvePrerequisite('stock')}
+                    title="Warehouse reported stock shortage"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">Stock Reserved (Warehouse) — Shortage Reported</div>
+                        <div>
+                          Warehouse reported inventory shortage: {currentReservation.shortage?.map((s) => `${s.sku} short by ${s.shortfall} (arr. ${s.expectedArrival})`).join(', ') || 'Shortage exists'}. Blocked until adjusted.
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      href={`/quotations?quotationId=${quotation?.id || ''}`}
+                      className="px-2.5 py-1 bg-[#a12f2f] text-white text-[11px] font-semibold rounded shrink-0"
+                    >
+                      Adjust Quotation
+                    </Link>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => handleResolvePrerequisite('stock')}
+                    title="Click to verify Warehouse reservation"
+                    data-testid="checklist-stock-unverified"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">Stock Reserved (Warehouse)</div>
+                        <div>
+                          {currentReservation?.status === 'Pending'
+                            ? `Reservation ${currentReservation.id} pending Denver Warehouse confirmation. Click to verify.`
+                            : 'Stock reservation not verified by Warehouse. Click to verify.'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-0.5 bg-[#f2c6c0] text-[#a12f2f] text-[11px] font-semibold rounded shrink-0">
+                      {currentReservation?.status === 'Pending' ? 'Pending WH' : 'Verify'}
+                    </span>
+                  </div>
+                )}
+
+                {/* 3. S&RO Discount Review */}
+                {!isDiscountApproved ? (
+                  <div
+                    onClick={() => handleResolvePrerequisite('discount')}
+                    title="Click to approve S&RO discount review"
+                    data-testid="checklist-discount-unapproved"
+                    className="bg-[#f0e7d8] border border-[#e8d2b2] rounded-[6px] px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-[#735020] cursor-pointer hover:bg-[#ede0ce] transition-colors"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[12px]">
+                        <div className="font-bold text-[13px]">S&amp;RO Discount Review</div>
+                        <div>Approval status not recorded — {policy.badgeLabel}.</div>
+                      </div>
+                    </div>
+                    <Link
+                      href="/approvals"
+                      className="px-2.5 py-1 bg-[#735020] text-white text-[11px] font-semibold rounded shrink-0"
+                    >
+                      Review Approvals
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">S&amp;RO Discount Review</div>
+                      <div>Approved by {policy.approver} ({quotation?.discountPercent ?? 15}%)</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 4. Legal Review (Live Status) */}
+                {currentLegalStatus === 'Not required' ? (
+                  <div data-testid="sales-order-legal-status" className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#495d43]">
+                    <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Not required</span>
+                        <span className="px-2 py-0.5 bg-[#d2dbd0] text-[#2a5d34] rounded text-[11px] font-semibold">Standard terms</span>
+                      </div>
+                      <div>Not required — standard contract terms applied on {quotation?.id || 'quotation'}.</div>
+                    </div>
+                  </div>
+                ) : currentLegalStatus === 'Approved' ? (
+                  <div data-testid="sales-order-legal-status" className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Approved</span>
+                        <span className="px-2 py-0.5 bg-[#d7e6d2] text-[#2a5d34] rounded text-[11px] font-semibold">Approved</span>
+                      </div>
+                      <div>Verified — Legal Counsel recorded approval for non-standard terms. Order conversion unlocked.</div>
+                    </div>
+                  </div>
+                ) : currentLegalStatus === 'Redlined' ? (
+                  <div
+                    data-testid="sales-order-legal-blocked"
+                    className="bg-[#fdf4e7] border border-[#f5d8a0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#9a5b13]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Redlined</span>
+                        <span className="px-2 py-0.5 bg-[#fae3bd] text-[#9a5b13] rounded text-[11px] font-semibold">Redlines Required</span>
+                      </div>
+                      <div>Returned to sales rep with comments; redlines required. Conversion blocked until terms are revised and approved.</div>
+                    </div>
+                  </div>
+                ) : currentLegalStatus === 'Rejected' ? (
+                  <div
+                    data-testid="sales-order-legal-blocked"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Rejected</span>
+                        <span className="px-2 py-0.5 bg-[#fbdcd7] text-[#a12f2f] rounded text-[11px] font-semibold">Rejected</span>
+                      </div>
+                      <div>Non-standard terms rejected by Legal. Deal stopped; conversion blocked unless terms are revised and resubmitted.</div>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => handleResolvePrerequisite('legal')}
+                    title="Click to record Legal & Compliance approval"
+                    data-testid="sales-order-legal-blocked"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Pending</span>
+                        <span className="px-2 py-0.5 bg-[#fbdcd7] text-[#a12f2f] rounded text-[11px] font-semibold">Pending</span>
+                      </div>
+                      <div>Non-standard terms flagged on {quotation?.id || 'Quotation'} — conversion blocked until Legal approval is recorded.</div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Action row */}
