@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { useToast } from '@/components/ui/Toast';
 import { Download, Filter, ChevronDown, Calendar, Check } from 'lucide-react';
-import { exportScmDemandForecast } from '@/lib/export-scm';
+import { exportWarehouseDemandForecast } from '@/lib/export-warehouse';
 
 export default function ReportsPage() {
   const { toast } = useToast();
@@ -43,10 +43,10 @@ export default function ReportsPage() {
     });
   };
 
-  const handleExportScm = () => {
-    const count = exportScmDemandForecast({ filename: 'SCM_Demand_Forecast_Nov_Dec_2026.csv' });
-    toast('Payload Exported', {
-      message: `Downloaded SCM_Demand_Forecast_Nov_Dec_2026.csv (${count} SKU projections synchronized).`,
+  const handleExportWarehouse = () => {
+    const count = exportWarehouseDemandForecast({ filename: 'Warehouse_Demand_Forecast_Nov_Dec_2026.csv' });
+    toast('Warehouse Demand Forecast Exported', {
+      message: `Downloaded Warehouse_Demand_Forecast_Nov_Dec_2026.csv (${count} SKU projections synchronized).`,
       type: 'success',
     });
   };
@@ -80,6 +80,14 @@ export default function ReportsPage() {
     revVal = '$58,400';
     quotaVal = '88%';
     pipelineVal = '$38,000';
+  } else if (productLine === 'Footwear') {
+    revVal = '$42,000';
+    quotaVal = '84%';
+    pipelineVal = '$27,500';
+  } else if (productLine === 'Equipment') {
+    revVal = '$28,000';
+    quotaVal = '81%';
+    pipelineVal = '$19,500';
   }
 
   const summaryRows = [
@@ -88,7 +96,7 @@ export default function ReportsPage() {
     { report: 'Sales by Branch', breakdown: 'Denver / Boulder / Aspen', result: '$54,000 / $41,400 / $33,000' },
     { report: 'Closed Won / Lost', breakdown: 'Outcome', result: wonLostVal },
     { report: 'Conversion Rate', breakdown: 'Selected period', result: convVal },
-    { report: 'pipeline volume', breakdown: 'open opportunities', result: pipelineVal },
+    { report: 'Pipeline Volume', breakdown: 'Open opportunities', result: pipelineVal },
     { report: 'Quota Attainment', breakdown: 'Target $150,000', result: quotaVal },
   ];
 
@@ -168,14 +176,18 @@ export default function ReportsPage() {
             </label>
             <button
               type="button"
-              onClick={() => setOpenBranchMenu(!openBranchMenu)}
+              onClick={() => {
+                setOpenBranchMenu(!openBranchMenu);
+                setOpenProductMenu(false);
+                setOpenRepMenu(false);
+              }}
               className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
             >
               <span className="truncate">{branch}</span>
               <ChevronDown className="w-4 h-4 text-[#252925] shrink-0 ml-1" />
             </button>
             {openBranchMenu && (
-              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+              <div className="absolute top-full mt-1 left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
                 {branchOptions.map((b) => (
                   <button
                     key={b}
@@ -202,14 +214,18 @@ export default function ReportsPage() {
             </label>
             <button
               type="button"
-              onClick={() => setOpenProductMenu(!openProductMenu)}
+              onClick={() => {
+                setOpenProductMenu(!openProductMenu);
+                setOpenBranchMenu(false);
+                setOpenRepMenu(false);
+              }}
               className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
             >
               <span className="truncate">{productLine}</span>
               <ChevronDown className="w-4 h-4 text-[#252925] shrink-0 ml-1" />
             </button>
             {openProductMenu && (
-              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+              <div className="absolute top-full mt-1 left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
                 {productOptions.map((p) => (
                   <button
                     key={p}
@@ -236,14 +252,18 @@ export default function ReportsPage() {
             </label>
             <button
               type="button"
-              onClick={() => setOpenRepMenu(!openRepMenu)}
+              onClick={() => {
+                setOpenRepMenu(!openRepMenu);
+                setOpenBranchMenu(false);
+                setOpenProductMenu(false);
+              }}
               className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
             >
               <span className="truncate">{rep}</span>
               <ChevronDown className="w-4 h-4 text-[#252925] shrink-0 ml-1" />
             </button>
             {openRepMenu && (
-              <div className="absolute top-[68px] left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+              <div className="absolute top-full mt-1 left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
                 {repOptions.map((r) => (
                   <button
                     key={r}
@@ -272,9 +292,9 @@ export default function ReportsPage() {
               <span className="text-[14px] text-[#252925]">
                 Report Summary · Oct 1–31, 2026
               </span>
-              {(branch !== 'All branches / regions' || rep !== 'All Representatives') && (
+              {(branch !== 'All branches / regions' || rep !== 'All Representatives' || productLine !== 'All product lines') && (
                 <span className="text-[11px] text-[#2a5d34] font-medium bg-[#e5ede1] px-2 py-0.5 rounded">
-                  Filtered: {rep !== 'All Representatives' ? rep : branch}
+                  Filtered: {rep !== 'All Representatives' ? rep : branch !== 'All branches / regions' ? branch : productLine}
                 </span>
               )}
             </div>
@@ -346,7 +366,7 @@ export default function ReportsPage() {
                   Sales Manager
                 </span>
                 <span className="text-[12px] text-[#656665]">
-                  Nov–Dec 2026 · 3 selected opportunities · SCM demand forecast
+                  Nov–Dec 2026 · 3 selected opportunities · Warehouse demand forecast
                 </span>
               </div>
             </div>
@@ -361,10 +381,10 @@ export default function ReportsPage() {
               </button>
               <button
                 type="button"
-                onClick={handleExportScm}
+                onClick={handleExportWarehouse}
                 className="px-3.5 sm:px-4 py-1.5 bg-white border border-[#252925] hover:bg-[#f4f5f4] text-[#252925] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
               >
-                Export for SCM
+                Export for Warehouse
               </button>
             </div>
           </div>
@@ -418,7 +438,7 @@ export default function ReportsPage() {
           </div>
 
           <div className="text-[12px] text-[#656665]">
-            Expected revenue = Σ(deal value × probability) · Selected pipeline $11,420, not the full $246,000. Forecast shared with SCM for demand planning.
+            Expected revenue = Σ(deal value × probability) · Selected pipeline $11,420, not the full $246,000. Forecast shared with Warehouse for demand planning.
           </div>
         </div>
 
@@ -430,7 +450,7 @@ export default function ReportsPage() {
           <ul className="text-[13px] text-[#252925] space-y-1 list-disc list-inside leading-relaxed">
             <li>Finance: Daily sales summary (closed deals, won/lost, revenue earned, unrealized revenue). Sent daily at end of day.</li>
             <li>Marketing: Campaign sales feedback (top products, sales volumes, demand trends). Sent at end of each campaign.</li>
-            <li>SCM: Sales forecast for demand planning. Sent on export.</li>
+            <li>Warehousing: Sales forecast for demand planning. Sent on export.</li>
           </ul>
         </div>
       </main>

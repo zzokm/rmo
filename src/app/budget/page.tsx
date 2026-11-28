@@ -15,11 +15,13 @@ export default function BudgetPage() {
   const [requestedAmount, setRequestedAmount] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submittedAmount, setSubmittedAmount] = useState(350000);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const val = parseFloat(requestedAmount.replace('$', '').replace(',', '')) || 350000;
+    const val = parseFloat(requestedAmount.replace('$', '').replace(/,/g, '')) || 350000;
     setSubmitted(true);
+    setSubmittedAmount(val);
 
     saveStoredBudget({
       ...budget,
@@ -42,7 +44,7 @@ export default function BudgetPage() {
       setIsRefreshing(false);
       toast('Status Synchronized', {
         message: submitted
-          ? 'Finance status confirmed: Approved for FY2026 ($350,000).'
+          ? `Finance status confirmed: Approved for FY2026 ($${submittedAmount.toLocaleString()}).`
           : 'External finance check complete: No submission pending.',
       });
     }, 500);
@@ -69,6 +71,7 @@ export default function BudgetPage() {
         {/* Tab Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 text-[13px] font-medium text-[#252925]">
           <button
+            type="button"
             onClick={() => setActiveTab('Budget Request')}
             className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer shrink-0 ${
               activeTab === 'Budget Request'
@@ -79,6 +82,7 @@ export default function BudgetPage() {
             Budget Request
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('Approval Status')}
             className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer shrink-0 ${
               activeTab === 'Approval Status'
@@ -89,6 +93,7 @@ export default function BudgetPage() {
             Approval Status
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('Approval Details')}
             className={`px-3 py-1.5 rounded-[6px] border transition-colors cursor-pointer shrink-0 ${
               activeTab === 'Approval Details'
@@ -189,7 +194,7 @@ export default function BudgetPage() {
                   <div className="flex items-center justify-between border-b border-[#d1d6cd] pb-2">
                     <span>Approved Budget</span>
                     <span className={submitted ? 'text-[#252925] font-bold' : 'text-[#656665]'}>
-                      {submitted ? '$350,000' : '—'}
+                      {submitted ? `$${submittedAmount.toLocaleString()}` : '—'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -324,16 +329,6 @@ export default function BudgetPage() {
             </div>
           </div>
         )}
-
-        {/* Footer */}
-        <div className="pt-8 mt-6 border-t border-[#d1d6cd] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px] text-[#656665]">
-          <div>© 2026 RMO. All rights reserved.</div>
-          <div className="flex items-center gap-4">
-            <span className="hover:underline cursor-pointer">Privacy</span>
-            <span className="hover:underline cursor-pointer">Terms</span>
-            <span className="hover:underline cursor-pointer">Help</span>
-          </div>
-        </div>
       </main>
     </div>
   );

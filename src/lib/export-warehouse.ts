@@ -1,13 +1,13 @@
 'use client';
 
-export interface ScmExportOptions {
+export interface WarehouseExportOptions {
   filename?: string;
   format?: 'csv' | 'json';
 }
 
-export function exportScmDemandForecast(options: ScmExportOptions = {}) {
+export function exportWarehouseDemandForecast(options: WarehouseExportOptions = {}) {
   const format = options.format || 'csv';
-  const filename = options.filename || `SCM_Demand_Planning_Forecast_Q4_2026.${format}`;
+  const filename = options.filename || `Warehouse_Demand_Planning_Forecast_Q4_2026.${format}`;
 
   const rows = [
     {
@@ -131,7 +131,7 @@ export function exportScmDemandForecast(options: ScmExportOptions = {}) {
     fileContent = JSON.stringify(
       {
         exportSource: 'RMO Sales & Revenue Operations (S&RO)',
-        module: 'SCM Demand Forecasting & Replenishment Sync',
+        module: 'Warehouse Demand Forecasting & Replenishment Sync',
         generatedAt: new Date().toISOString(),
         fiscalPeriod: 'Q4 2026 (Nov–Dec)',
         currency: 'USD',
@@ -163,4 +163,3 @@ export function exportScmDemandForecast(options: ScmExportOptions = {}) {
 
   return rows.length;
 }
-

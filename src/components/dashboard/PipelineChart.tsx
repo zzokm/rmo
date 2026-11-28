@@ -14,9 +14,9 @@ export function PipelineChart() {
     { name: 'Negotiation', amount: '$90k', count: 5, width: '36%', color: 'bg-[#2a5d34]' },
   ];
 
-  const handleExportSCM = () => {
-    toast('Export for SCM Generated', {
-      message: 'Pipeline demand matrix (Nov–Dec 2026) dispatched to SCM logistics team.',
+  const handleExportWarehouse = () => {
+    toast('Export for Warehouse Generated', {
+      message: 'Pipeline demand matrix (Nov–Dec 2026) dispatched to Warehouse logistics team.',
       type: 'success',
     });
   };
@@ -37,11 +37,11 @@ export function PipelineChart() {
         </div>
 
         <button
-          onClick={handleExportSCM}
+          onClick={handleExportWarehouse}
           className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-[#2a5d34] hover:bg-[#234d2a] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors self-start sm:self-auto"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Export for SCM</span>
+          <span>Export for Warehouse</span>
         </button>
       </div>
 
