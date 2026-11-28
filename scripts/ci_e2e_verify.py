@@ -25,6 +25,7 @@ ROUTES = [
     "/price-lists",
     "/budget",
     "/reports",
+    "/approvals",
 ]
 
 VIEWPORTS = [
@@ -847,7 +848,116 @@ def check_core_interactions(browser) -> None:
         page.wait_for_url(f"**{home_route}", timeout=10000)
     print("[interaction] External roles (Legal, Warehousing, Finance) minimal nav & URL guard redirects verified")
 
-    # 14. Sign out + strict unauthenticated redirect
+    # 14. Discount Tiers, Approvals, Budget Overrun Blocking & Deductions (Issue #3 / FR-18)
+    # Switch to Sales Representative (USR-001 Alex Morgan)
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-001"]:visible').first.click()
+    page.wait_for_url("**/leads", timeout=10000)
+    page.wait_for_timeout(200)
+
+    # Verify Rep cannot access /approvals (guard redirect to /leads per hide-not-disable)
+    page.goto(f"{BASE_URL}/approvals", wait_until="networkidle")
+    page.wait_for_url("**/leads", timeout=10000)
+
+    # Go to active quotation QUO-001
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-001", wait_until="networkidle")
+    discount_input = page.locator('input[type="number"][min="0"]').first
+    tier_badge = page.locator('[data-testid="quotation-discount-tier"]')
+    send_btn = page.locator('[data-testid="send-quotation-button"]')
+
+    # 0-10% immediate application: Rep authorized, Send button enabled
+    discount_input.fill("8")
+    page.wait_for_timeout(100)
+    assert "0–10% · Sales Rep Authorized" in tier_badge.inner_text(), "Expected 0-10% Rep Authorized badge"
+    assert send_btn.is_enabled(), "Send Quotation should be enabled for 8% discount"
+
+    # 10.1-15%: Sales Manager approval required
+    discount_input.fill("14")
+    page.wait_for_timeout(100)
+    assert "10.1–15% · Sales Manager Approval Required" in tier_badge.inner_text(), "Expected 10.1-15% Manager badge"
+    page.locator('button:has-text("Save Draft")').first.click()
+    page.wait_for_timeout(300)
+    assert send_btn.is_disabled(), "Send Quotation must be blocked while approval is pending"
+    assert page.locator('[data-testid="approve-discount-btn"]').count() == 0, (
+        "Approve button must be hidden for Sales Rep per hide-not-disable"
+    )
+    assert page.locator('[data-testid="reject-discount-btn"]').count() == 0, (
+        "Reject button must be hidden for Sales Rep per hide-not-disable"
+    )
+
+    # 15.1%+: S&RO Director approval required
+    discount_input.fill("18")
+    page.wait_for_timeout(100)
+    assert "15.1%+ · S&RO Director Approval Required" in tier_badge.inner_text(), "Expected 15.1%+ Director badge"
+
+    # Overrun budget blocking
+    page.locator('table input[type="number"]').first.fill("50000")
+    discount_input.fill("40")
+    page.wait_for_timeout(200)
+    assert page.locator('[data-testid="quotation-budget-overrun"]').is_visible(), "Budget overrun warning missing"
+    assert send_btn.is_disabled(), "Send Quotation must be blocked on budget overrun"
+
+    # Restore manageable values and save 14% discount for Manager approval
+    page.locator('table input[type="number"]').first.fill("10")
+    discount_input.fill("14")
+    page.locator('button:has-text("Save Draft")').first.click()
+    page.wait_for_timeout(300)
+
+    # Switch to Sales Manager (USR-002 Karim Mansour)
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-002"]:visible').first.click()
+    page.wait_for_url(f"{BASE_URL}/", timeout=10000)
+    page.wait_for_timeout(200)
+
+    # Manager can access /approvals and see seeded/pending requests
+    page.goto(f"{BASE_URL}/approvals", wait_until="networkidle")
+    assert page.locator("text=Discount Approvals & Budget Governance").is_visible(), "Approvals page missing"
+    initial_budget_str = page.locator('[data-testid="approvals-remaining-budget"]').inner_text().strip()
+
+    # Manager reviews QUO-001 directly on Quotations editor
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-001", wait_until="networkidle")
+    assert page.locator('[data-testid="quotation-approval-decision-box"]').is_visible(), (
+        "Decision box must be visible to Sales Manager"
+    )
+    page.locator('[data-testid="approval-comment-input"]').fill("Approved by Sales Manager for key account expansion.")
+    page.locator('[data-testid="approve-discount-btn"]').click()
+    page.wait_for_timeout(400)
+    assert "Approved" in page.locator('[data-testid="quotation-approval-status"]').inner_text(), (
+        "Quotation approval status not updated to Approved"
+    )
+    assert "Approved by Sales Manager" in page.locator('[data-testid="quotation-approver-comment"]').inner_text(), (
+        "Approver comment not displayed on quotation"
+    )
+
+    # Check budget deduction in /approvals
+    page.goto(f"{BASE_URL}/approvals", wait_until="networkidle")
+    deducted_budget_str = page.locator('[data-testid="approvals-remaining-budget"]').inner_text().strip()
+    assert initial_budget_str != deducted_budget_str, (
+        f"Remaining budget was not deducted on approval: {initial_budget_str} vs {deducted_budget_str}"
+    )
+
+    # Switch back to Sales Rep (USR-001 Alex Morgan) -> sees Approved quotation and Send Quotation is unblocked
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-001"]:visible').first.click()
+    page.wait_for_url("**/leads", timeout=10000)
+    page.wait_for_timeout(200)
+
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-001", wait_until="networkidle")
+    assert "Approved" in page.locator('[data-testid="quotation-approval-status"]').inner_text(), (
+        "Sales Rep cannot see Approved status"
+    )
+    assert "Approved by Sales Manager" in page.locator('[data-testid="quotation-approver-comment"]').inner_text(), (
+        "Sales Rep cannot see approver comment"
+    )
+    assert page.locator('[data-testid="approve-discount-btn"]').count() == 0, (
+        "Approve button must remain hidden for Sales Rep"
+    )
+    assert page.locator('[data-testid="send-quotation-button"]').is_enabled(), (
+        "Send Quotation must be enabled after discount is Approved"
+    )
+    print("[interaction] Discount tiers (0-10%, 10.1-15%, 15.1%+), budget overrun blocking, Manager approval flow, budget deduction, & Rep unblocking verified")
+
+    # 15. Sign out + strict unauthenticated redirect
     page.locator('button[aria-label="Sign out / switch user"]:visible').first.click()
     page.wait_for_url("**/login", timeout=10000)
     page.goto(f"{BASE_URL}/quotations", wait_until="networkidle")
