@@ -458,43 +458,86 @@ def check_core_interactions(browser) -> None:
     assert expanded_width == 256, f"Expected re-expanded desktop sidebar width 256px, got {expanded_width}"
     print("[interaction] Desktop sidebar collapse & expand (256px <-> 76px) verified")
 
-    # 11. Notifications Unread Badge, Split-pane Modal, Read Transition & Read Filter
+    # 11. Role-Targeted Notifications Mailbox, All/Pending/Read Tabs, Go To & Reload Persistence
     badge = page.locator('[data-testid="notifications-unread-badge"]:visible').first
-    assert badge.is_visible(), "Notifications unread badge not visible"
+    assert badge.is_visible(), "Notifications unread badge not visible for Sales Manager"
     initial_unread = int(badge.inner_text().strip())
-    assert initial_unread == 5, f"Expected initial unread badge count 5, got {initial_unread}"
+    assert initial_unread == 3, f"Expected initial Sales Manager unread count 3, got {initial_unread}"
+
+    # Switch to Legal & Compliance (USR-006) -> bell count and mailbox items change to Legal-only
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-006"]:visible').first.click()
+    page.wait_for_url("**/legal", timeout=10000)
+    page.wait_for_timeout(200)
+    legal_unread = int(badge.inner_text().strip())
+    assert legal_unread == 1, f"Expected Legal & Compliance unread count 1, got {legal_unread}"
+    page.locator('[data-testid="notifications-bell"]:visible').first.click()
+    assert page.locator("text=Non-Standard Legal Terms Flagged: QUO-001").first.is_visible(), (
+        "Legal role notification missing"
+    )
+    assert page.locator("text=High-Value Inbound Lead: Cascade Backcountry").count() == 0, (
+        "Sales Manager notification leaked into Legal mailbox"
+    )
+    page.locator('[data-testid="notifications-bell"]:visible').first.click()
+
+    # Switch back to Sales Manager (USR-002)
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-002"]:visible').first.click()
+    page.wait_for_url(f"{BASE_URL}/", timeout=10000)
+    page.wait_for_timeout(200)
+    assert int(badge.inner_text().strip()) == 3, "Sales Manager unread count did not restore to 3"
 
     page.locator('[data-testid="notifications-bell"]:visible').first.click()
-    # Click the notification row in the dropdown to open the modal and mark it read
-    page.locator("text=Quotation QUO-001 Rev 2 Updated").first.click()
-    page.wait_for_timeout(600)
+    # Click the notification row in the dropdown to open the split-pane modal and mark it read
+    page.locator("text=Discount Approval Requested: QUO-001").first.click()
+    page.wait_for_timeout(400)
     notif_modal = page.locator('[data-testid="notifications-modal"]')
     notif_modal.wait_for(state="visible", timeout=8000)
     modal_list = page.locator('[data-testid="notifications-modal-list"]')
     modal_detail = page.locator('[data-testid="notifications-modal-detail"]')
     assert modal_list.is_visible(), "Modal left list pane missing"
     assert modal_detail.is_visible(), "Modal right detail pane missing"
-    # Entity ID badge (QUO-001) must appear somewhere in the detail pane
-    assert modal_detail.locator("text=QUO-001").count() > 0, "Entity ID QUO-001 missing in modal detail"
+    assert modal_detail.locator("text=QUO-001").count() > 0, "Item ID QUO-001 missing in modal detail"
 
-    # Badge count must have decremented after markNotificationRead
-    page.wait_for_timeout(400)
+    # Badge count must have decremented after opening notification
     updated_unread = int(badge.inner_text().strip())
     assert updated_unread == initial_unread - 1, f"Expected unread count {initial_unread - 1}, got {updated_unread}"
 
-    # Switch modal list to Read filter — the newly-read notification must appear
-    read_filter_btn = modal_list.locator('[data-testid="notifications-modal-filter-read"]')
-    read_filter_btn.click()
-    modal_list.locator("text=Quotation QUO-001 Rev 2 Updated").first.wait_for(state="visible", timeout=5000)
-    assert modal_list.locator("text=Quotation QUO-001 Rev 2 Updated").count() > 0, (
-        "Newly read notification not visible under Read filter"
+    # Verify Pending tab excludes newly read item and includes remaining pending item
+    modal_list.locator('[data-testid="notifications-modal-filter-pending"]').click()
+    assert modal_list.locator("text=Discount Approval Requested: QUO-001").count() == 0, (
+        "Read notification still shown under Pending tab"
     )
+    assert modal_list.locator("text=High-Value Inbound Lead: Cascade Backcountry").count() > 0, (
+        "Unread notification missing under Pending tab"
+    )
+
+    # Verify Read tab shows newly read item + seeded Approved/Rejected resolved items
+    modal_list.locator('[data-testid="notifications-modal-filter-read"]').click()
+    modal_list.locator("text=Discount Approval Requested: QUO-001").first.wait_for(state="visible", timeout=5000)
     assert modal_list.locator("text=FY2026 Annual Budget Approved").count() > 0, (
-        "Seeded read notification not visible under Read filter"
+        "Seeded Approved notification not visible under Read tab"
     )
-    page.locator('[aria-label="Close notifications modal"]').click()
+    assert modal_list.locator("text=Discount Exception Denied: QUO-004").count() > 0, (
+        "Seeded Rejected notification not visible under Read tab"
+    )
+    modal_list.locator("text=FY2026 Annual Budget Approved").first.click()
+    assert modal_detail.locator('[data-testid="notification-resolved-outcome"]').inner_text().strip() == "Approved", (
+        "Resolved outcome badge 'Approved' missing in detail pane"
+    )
+
+    # Switch to Pending, select Cascade Backcountry, and click Go to -> marks read & navigates to /leads
+    modal_list.locator('[data-testid="notifications-modal-filter-pending"]').click()
+    modal_list.locator("text=High-Value Inbound Lead: Cascade Backcountry").first.click()
     page.wait_for_timeout(200)
-    print("[interaction] Notifications unread badge, split-pane modal, read decrement, and Read filter verified")
+    assert int(badge.inner_text().strip()) == 1, "Expected unread count 1 after clicking second pending item"
+    modal_detail.locator('[data-testid="notification-goto-button"]').click()
+    page.wait_for_url("**/leads", timeout=10000)
+
+    # Verify unread count persists across reload via localStorage
+    page.reload(wait_until="networkidle")
+    assert int(badge.inner_text().strip()) == 1, "Notification read state did not persist across reload"
+    print("[interaction] Role-targeted notifications, All/Pending/Read tabs, resolved outcomes, Go to, and reload persistence verified")
 
     # 12. Clickable Breadcrumbs, Flow Stepper & Back Button Navigation
     page.goto(f"{BASE_URL}/", wait_until="networkidle")

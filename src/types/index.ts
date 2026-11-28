@@ -190,25 +190,44 @@ export interface RepresentativeQuota {
   attainmentPercent: number;
 }
 
-export type NotificationCategory =
-  | 'Quotations'
-  | 'Warehouse'
-  | 'Leads'
-  | 'Opportunities'
-  | 'Budget'
-  | 'Sales Orders'
-  | 'Negotiations';
+export type NotificationOutcome =
+  | 'Approved'
+  | 'Rejected'
+  | 'Redlined'
+  | 'Confirmed'
+  | 'Shortage'
+  | string;
+
+export interface NotificationResolution {
+  outcome: NotificationOutcome;
+  by: string;
+  at: string;
+}
+
+export type NotificationType =
+  | 'discount_approval'
+  | 'legal_review'
+  | 'stock_reservation'
+  | 'quotation'
+  | 'sales_order'
+  | 'lead'
+  | 'opportunity'
+  | 'negotiation'
+  | 'budget'
+  | 'warehouse'
+  | string;
 
 export interface NotificationItem {
   id: string;
+  role: UserRole;
+  type: NotificationType;
+  itemId?: string;
   title: string;
-  summary: string;
-  content: string;
-  category: NotificationCategory;
-  timestamp: string;
-  unread: boolean;
-  actor: string;
-  entityId: string;
-  targetRoute: string;
+  body: string;
+  link: string;
+  createdAt: string;
+  readAt?: string;
+  resolved?: NotificationResolution;
+  actor?: string;
 }
 
