@@ -10,12 +10,17 @@ import {
   getSelectedQuotationId,
   saveStoredQuotation,
   setSelectedQuotationId,
+  createDiscountApproval,
+  resolveDiscountApproval,
+  deductDiscountBudget,
 } from '@/lib/storage';
 import {
   getEffectiveQuotationStatus,
   sortRevisionsAsc,
 } from '@/lib/quotations';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
+import { notify, resolveFor } from '@/lib/notifications';
+import { can } from '@/lib/permissions';
 import { useToast } from '@/components/ui/Toast';
 import {
   ChevronDown,
@@ -28,7 +33,7 @@ import {
   Lock,
   History,
 } from 'lucide-react';
-import { Quotation, QuotationLineItem, QuotationStatus } from '@/types';
+import { Quotation, QuotationLineItem, QuotationStatus, UserRole } from '@/types';
 
 type QuotationFilterTab =
   | 'All'
@@ -82,7 +87,7 @@ function getStatusBadgeClass(status: QuotationStatus): string {
 function QuotationsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { quotations, quotationRevisions, products, budget } = useRmoData();
+  const { auth, quotations, quotationRevisions, products, budget, discountBudget, approvals } = useRmoData();
   const { toast } = useToast();
 
   const queryQuoteId = searchParams.get('quotationId');
@@ -100,6 +105,7 @@ function QuotationsContent() {
   const [draft, setDraft] = useState<DraftOverrides | null>(null);
   const [isRetryingWarehouse, setIsRetryingWarehouse] = useState(false);
   const [openCatalogMenu, setOpenCatalogMenu] = useState(false);
+  const [inlineComment, setInlineComment] = useState('');
 
   const catalogRef = useRef<HTMLDivElement>(null);
   const nextItemIdRef = useRef(10);
@@ -282,7 +288,87 @@ function QuotationsContent() {
     ? inspectedEarlierRevision!.snapshot.finalTotal
     : subtotalGross - discountAmount;
   const isPromoEligible = subtotalGross >= 2500;
-  const policy = evaluateDiscountPolicy(discountPercentVal, discountAmount, budget);
+  const policy = evaluateDiscountPolicy(
+    discountPercentVal,
+    discountAmount,
+    budget,
+    discountBudget?.remainingBudget
+  );
+
+  const activeApproval = useMemo(() => {
+    if (!activeQuotation) return null;
+    return approvals.find((a) => a.quotationId === activeQuotation.id) || null;
+  }, [approvals, activeQuotation]);
+
+  const isApprovalPendingOrRejected =
+    policy.requiresApproval &&
+    (!activeApproval || activeApproval.status === 'Pending' || activeApproval.status === 'Rejected');
+
+  const isSendBlocked =
+    isReadOnlySnapshot ||
+    policy.exceedsBudget ||
+    isApprovalPendingOrRejected;
+
+  const canCurrentUserApprove = useMemo(() => {
+    if (!auth || !activeApproval || activeApproval.status !== 'Pending') return false;
+    if (auth.role === 'Executive') return true;
+    if (activeApproval.requiredRole === 'Sales Manager' && can(auth.role, 'approve_discount_manager')) return true;
+    if (activeApproval.requiredRole === 'S&RO Director' && can(auth.role, 'approve_discount_director')) return true;
+    return false;
+  }, [auth, activeApproval]);
+
+  const handleInlineApprove = () => {
+    if (!activeApproval || !activeQuotation) return;
+    const comment = inlineComment.trim();
+    if (!comment) {
+      toast('Comment Required', {
+        message: 'Provide a mandatory rationale explaining the discount approval decision.',
+        type: 'error',
+      });
+      return;
+    }
+    const actor = auth ? `${auth.name} (${auth.role})` : 'Approver';
+    resolveDiscountApproval(activeApproval.id, 'Approved', comment, actor);
+    resolveFor(activeQuotation.id, 'Approved', actor);
+    deductDiscountBudget(activeApproval.discountAmount);
+    saveStoredQuotation({
+      ...activeQuotation,
+      status: 'Draft',
+      discountApprovalStatus: 'Approved',
+      discountApprovalComment: comment,
+    });
+    setInlineComment('');
+    toast('Discount Approved', {
+      message: `${activeApproval.discountPercent}% discount approved for ${activeQuotation.id}. Budget deducted: $${activeApproval.discountAmount.toFixed(2)}.`,
+      type: 'success',
+    });
+  };
+
+  const handleInlineReject = () => {
+    if (!activeApproval || !activeQuotation) return;
+    const comment = inlineComment.trim();
+    if (!comment) {
+      toast('Comment Required', {
+        message: 'Provide a mandatory rationale explaining the discount rejection.',
+        type: 'error',
+      });
+      return;
+    }
+    const actor = auth ? `${auth.name} (${auth.role})` : 'Approver';
+    resolveDiscountApproval(activeApproval.id, 'Rejected', comment, actor);
+    resolveFor(activeQuotation.id, 'Rejected', actor);
+    saveStoredQuotation({
+      ...activeQuotation,
+      status: 'Rejected',
+      discountApprovalStatus: 'Rejected',
+      discountApprovalComment: comment,
+    });
+    setInlineComment('');
+    toast('Discount Rejected', {
+      message: `${activeApproval.discountPercent}% discount rejected for ${activeQuotation.id}.`,
+      type: 'info',
+    });
+  };
 
   const handleQuantityChange = (id: string, newQty: number) => {
     if (isReadOnlySnapshot) return;
@@ -419,6 +505,13 @@ function QuotationsContent() {
 
   const handleSaveDraft = () => {
     if (isReadOnlySnapshot || !activeQuotation) return;
+    if (policy.exceedsBudget) {
+      toast('Budget Exceeded', {
+        message: `Discount $${discountAmount.toFixed(2)} exceeds remaining S&RO annual budget ($${policy.remainingBudget.toFixed(2)}) by $${policy.overrunAmount.toFixed(2)}.`,
+        type: 'error',
+      });
+      return;
+    }
     if (!validUntil.trim()) {
       toast('Validity Date Required', {
         message: 'Set a valid expiration date for the quotation.',
@@ -426,9 +519,49 @@ function QuotationsContent() {
       });
       return;
     }
+
+    let nextStatus = rawStatus;
+    let nextDiscountApprovalStatus: 'Not Required' | 'Pending' | 'Approved' | 'Rejected' =
+      'Not Required';
+    let approvalId = activeQuotation.discountApprovalId;
+
+    if (policy.requiresApproval) {
+      if (
+        activeApproval &&
+        activeApproval.status === 'Approved' &&
+        activeApproval.discountPercent === discountPercentVal
+      ) {
+        nextDiscountApprovalStatus = 'Approved';
+      } else {
+        nextStatus = 'Pending Approval';
+        nextDiscountApprovalStatus = 'Pending';
+        const newAppr = createDiscountApproval({
+          quotationId: activeQuotation.id,
+          discountPercent: discountPercentVal,
+          discountAmount,
+          requiredRole: policy.tier as 'Sales Manager' | 'S&RO Director',
+          createdBy: auth?.name || 'Sales Representative',
+        });
+        approvalId = newAppr.id;
+
+        // Send role-targeted notification per Issue #13 creator API
+        notify(policy.tier as UserRole, {
+          type: 'discount_approval',
+          itemId: activeQuotation.id,
+          title:
+            policy.tier === 'S&RO Director'
+              ? `Director Discount Escalation: ${activeQuotation.id} (${discountPercentVal}%)`
+              : `Discount Approval Requested: ${activeQuotation.id}`,
+          body: `${auth?.name || 'Sales Rep'} requested a ${discountPercentVal}% discount on ${activeQuotation.id} (${activeQuotation.customerName}, $${discountAmount.toFixed(2)} discount). Requires ${policy.approver} approval.`,
+          link: `/quotations?quotationId=${activeQuotation.id}`,
+          actor: `${auth?.name || 'Sales Rep'} (${auth?.role || 'Sales Rep'})`,
+        });
+      }
+    }
+
     const updated: Quotation = {
       ...activeQuotation,
-      status: rawStatus,
+      status: nextStatus,
       discountPercent: discountPercentVal,
       discountAmount,
       subtotalGross,
@@ -448,24 +581,47 @@ function QuotationsContent() {
         : 'Not Required',
       legalNotes,
       updatedAt: 'Just now',
+      discountApprovalStatus: nextDiscountApprovalStatus,
+      discountApprovalId: approvalId,
     };
     saveStoredQuotation(updated);
     setDraft(null);
-    toast('Quotation Saved', {
-      message: `${activeQuotation.id} saved with total $${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}.`,
-      type: 'success',
-    });
+    toast(
+      policy.requiresApproval && nextDiscountApprovalStatus === 'Pending'
+        ? 'Approval Request Created'
+        : 'Quotation Saved',
+      {
+        message:
+          policy.requiresApproval && nextDiscountApprovalStatus === 'Pending'
+            ? `${activeQuotation.id} saved and routed to ${policy.approver} for approval.`
+            : `${activeQuotation.id} saved with total $${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}.`,
+        type: 'success',
+      }
+    );
   };
 
   const handleSendQuotation = () => {
     if (isReadOnlySnapshot || !activeQuotation) return;
     if (policy.exceedsBudget) {
       toast('Budget Exceeded', {
-        message: `Discount $${discountAmount.toFixed(2)} exceeds remaining S&RO annual budget ($${policy.remainingBudget.toLocaleString()}).`,
+        message: `Discount $${discountAmount.toFixed(2)} exceeds remaining S&RO annual budget ($${policy.remainingBudget.toLocaleString()}) by $${policy.overrunAmount.toFixed(2)}.`,
         type: 'error',
       });
       return;
     }
+    if (isApprovalPendingOrRejected) {
+      toast('Send Blocked', {
+        message: `Quotation cannot be sent while discount approval is ${activeApproval?.status || 'Pending'}. Requires ${policy.approver} approval.`,
+        type: 'error',
+      });
+      return;
+    }
+
+    // Deduct budget if not already deducted by approval
+    if (discountAmount > 0 && (!activeApproval || activeApproval.status !== 'Approved')) {
+      deductDiscountBudget(discountAmount);
+    }
+
     saveStoredQuotation({
       ...activeQuotation,
       status: 'Sent',
@@ -536,6 +692,15 @@ function QuotationsContent() {
             <span className="text-[13px] text-[#252925] font-normal">
               {activeQuotation?.id} · Rev {displayRevisionNumber} · {activeQuotation?.opportunityId}
             </span>
+            {can(auth?.role, 'view_approvals') && (
+              <Link
+                href="/approvals"
+                data-testid="approvals-inbox-link"
+                className="px-3 py-1 bg-white border border-[#735020] text-[#735020] hover:bg-[#f0e7d8] rounded-[6px] text-[12px] font-medium transition-colors"
+              >
+                Approvals Inbox
+              </Link>
+            )}
             <Link
               href="/opportunities"
               className="px-3 py-1 bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#e5ede1] rounded-[6px] text-[12px] font-medium transition-colors"
@@ -790,14 +955,14 @@ function QuotationsContent() {
               <input
                 type="number"
                 min={0}
-                max={50}
+                max={100}
                 step={0.1}
                 disabled={isReadOnlySnapshot}
                 value={discountPercentVal}
                 onChange={(e) => {
                   const num = parseFloat(e.target.value);
                   updateDraft({
-                    discountPercent: isNaN(num) ? 0 : Math.min(50, Math.max(0, num)),
+                    discountPercent: isNaN(num) ? 0 : Math.min(100, Math.max(0, num)),
                   });
                 }}
                 className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] pl-3 pr-24 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34] disabled:bg-[#e1e3de] disabled:cursor-not-allowed"
@@ -818,9 +983,17 @@ function QuotationsContent() {
                   : 'text-[#2a5d34]'
               }`}
             >
-              {policy.exceedsBudget
-                ? 'Blocked · Exceeds remaining annual S&RO budget'
-                : policy.badgeLabel}
+              {policy.exceedsBudget ? (
+                <span data-testid="quotation-budget-overrun">
+                  Blocked · Exceeds remaining annual S&amp;RO budget by $
+                  {policy.overrunAmount.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </span>
+              ) : (
+                policy.badgeLabel
+              )}
             </div>
           </div>
         </div>
@@ -1162,6 +1335,91 @@ function QuotationsContent() {
                 Remaining annual budget: ${policy.remainingBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })} → $
                 {policy.projectedRemainingBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })}
               </div>
+              {policy.exceedsBudget && (
+                <div className="text-[#a12f2f] font-semibold text-[11px]">
+                  Overrun: ${policy.overrunAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Blocked)
+                </div>
+              )}
+            </div>
+
+            {/* Approval Governance Card / Section */}
+            <div className="pt-3 border-t border-[#d1d6cd] space-y-2 text-[12px]">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-[#252925]">Discount Approval Status</span>
+                <span
+                  data-testid="quotation-approval-status"
+                  className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                    activeApproval?.status === 'Approved'
+                      ? 'bg-[#e5ede1] text-[#2a5d34]'
+                      : activeApproval?.status === 'Rejected'
+                      ? 'bg-[#f9e9e6] text-[#a12f2f]'
+                      : policy.requiresApproval
+                      ? 'bg-[#f0e7d8] text-[#735020]'
+                      : 'bg-[#e1e3de] text-[#252925]'
+                  }`}
+                >
+                  {activeApproval?.status || (policy.requiresApproval ? 'Pending' : 'Not required')}
+                </span>
+              </div>
+
+              {activeApproval?.comment && (
+                <div className="bg-[#f4f5f4] rounded-[6px] p-2 border border-[#d1d6cd] text-[11px] text-[#252925]">
+                  <span className="font-semibold">Approver Comment: </span>
+                  <span data-testid="quotation-approver-comment" className="italic">
+                    {activeApproval.comment}
+                  </span>
+                  {activeApproval.resolvedBy && (
+                    <div className="text-[#656665] text-[10px] mt-0.5">
+                      Decided by {activeApproval.resolvedBy}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Inline Decision Box for Sales Manager / S&RO Director / Executive */}
+              {canCurrentUserApprove && (
+                <div
+                  data-testid="quotation-approval-decision-box"
+                  className="bg-[#f0e7d8]/40 border border-[#d1d6cd] rounded-[6px] p-2.5 space-y-2"
+                >
+                  <div className="text-[11px] font-semibold text-[#735020]">
+                    Action Required · {activeApproval?.requiredRole} Review
+                  </div>
+                  <textarea
+                    rows={2}
+                    data-testid="approval-comment-input"
+                    value={inlineComment}
+                    onChange={(e) => setInlineComment(e.target.value)}
+                    placeholder="Enter mandatory decision comment..."
+                    className="w-full bg-white border border-[#d1d6cd] rounded-[4px] p-1.5 text-[11px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="approve-discount-btn"
+                      onClick={handleInlineApprove}
+                      className="px-2.5 py-1 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[4px] text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      Approve Discount
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="reject-discount-btn"
+                      onClick={handleInlineReject}
+                      className="px-2.5 py-1 bg-[#a12f2f] hover:bg-[#832626] text-white rounded-[4px] text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      Reject Discount
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Hide-not-disable notice for Sales Rep when pending */}
+              {!canCurrentUserApprove && activeApproval?.status === 'Pending' && (
+                <div className="text-[11px] text-[#735020] bg-[#f0e7d8]/50 p-2 rounded border border-[#d1d6cd]">
+                  Awaiting {activeApproval.requiredRole} sign-off. &quot;Send Quotation&quot; is locked until approved.
+                </div>
+              )}
             </div>
 
             <div className="pt-3 border-t border-[#d1d6cd] space-y-1 text-[12px]">
@@ -1227,9 +1485,17 @@ function QuotationsContent() {
 
           <button
             type="button"
-            disabled={isReadOnlySnapshot}
+            data-testid="send-quotation-button"
+            disabled={isSendBlocked}
             onClick={handleSendQuotation}
             className="px-5 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer self-start sm:self-auto shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+            title={
+              policy.exceedsBudget
+                ? `Blocked: Exceeds remaining budget by $${policy.overrunAmount.toFixed(2)}`
+                : isApprovalPendingOrRejected
+                ? `Blocked: Requires Approved status from ${policy.approver}`
+                : undefined
+            }
           >
             Send Quotation
           </button>

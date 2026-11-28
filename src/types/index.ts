@@ -148,6 +148,32 @@ export interface Quotation {
   createdAt?: string;
   updatedAt?: string;
   createdBy?: string;
+  discountApprovalStatus?: 'Not Required' | 'Pending' | 'Approved' | 'Rejected';
+  discountApprovalComment?: string;
+  discountApprovalId?: string;
+}
+
+export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export interface DiscountApproval {
+  id: string; // e.g. APPR-001
+  quotationId: string;
+  discountPercent: number;
+  discountAmount: number;
+  requiredRole: 'Sales Manager' | 'S&RO Director';
+  status: ApprovalStatus;
+  comment?: string;
+  createdBy: string;
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
+export interface DiscountBudgetTracker {
+  fiscalYear: string;
+  allocatedBudget: number;
+  remainingBudget: number;
+  utilizedBudget: number;
 }
 
 export interface NegotiationRound {
