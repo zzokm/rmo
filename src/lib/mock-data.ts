@@ -303,6 +303,9 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     probability: 20,
     expectedCloseDate: '2026-11-18',
     notes: 'Inbound request for season prep gear.',
+    stageHistory: [
+      { actor: 'REP-002', timestamp: '29 Oct 2026 · 10:15', fromStage: null, toStage: 'New' },
+    ],
   },
   {
     id: 'OPP-003',
@@ -316,6 +319,10 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     probability: 40,
     expectedCloseDate: '2026-11-24',
     notes: 'Initial requirements verified. Sizing matrix pending.',
+    stageHistory: [
+      { actor: 'REP-001', timestamp: '27 Oct 2026 · 09:20', fromStage: null, toStage: 'New' },
+      { actor: 'REP-001', timestamp: '28 Oct 2026 · 15:10', fromStage: 'New', toStage: 'Qualified' },
+    ],
   },
   {
     id: 'OPP-004',
@@ -330,6 +337,11 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     expectedCloseDate: '2026-12-02',
     linkedQuoteId: 'QUO-003',
     notes: 'Draft proposal submitted. Awaiting commercial terms review.',
+    stageHistory: [
+      { actor: 'REP-002', timestamp: '24 Oct 2026 · 11:00', fromStage: null, toStage: 'New' },
+      { actor: 'REP-002', timestamp: '26 Oct 2026 · 13:45', fromStage: 'New', toStage: 'Qualified' },
+      { actor: 'REP-002', timestamp: '29 Oct 2026 · 16:30', fromStage: 'Qualified', toStage: 'Proposal' },
+    ],
   },
   {
     id: 'OPP-001',
@@ -346,10 +358,10 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     linkedLeadId: 'LEAD-001',
     notes: 'Client requested bulk expedition pricing. Rev 2 currently active.',
     stageHistory: [
-      { stage: 'Negotiation', date: '29 Oct 2026 · 09:42', actor: 'REP-001' },
-      { stage: 'Proposal', date: '28 Oct 2026 · 14:18', actor: 'REP-001' },
-      { stage: 'Qualified', date: '27 Oct 2026 · 11:06', actor: 'REP-001' },
-      { stage: 'New', date: '26 Oct 2026 · 08:30', actor: 'REP-001' },
+      { actor: 'REP-001', timestamp: '26 Oct 2026 · 08:30', fromStage: null, toStage: 'New' },
+      { actor: 'REP-001', timestamp: '27 Oct 2026 · 11:06', fromStage: 'New', toStage: 'Qualified' },
+      { actor: 'REP-001', timestamp: '28 Oct 2026 · 14:18', fromStage: 'Qualified', toStage: 'Proposal' },
+      { actor: 'REP-001', timestamp: '29 Oct 2026 · 09:42', fromStage: 'Proposal', toStage: 'Negotiation' },
     ],
   },
   {
@@ -365,6 +377,13 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     expectedCloseDate: '2026-10-24',
     linkedQuoteId: 'QUO-004',
     notes: 'Signed contract received. Immediate dispatch scheduled.',
+    stageHistory: [
+      { actor: 'REP-003', timestamp: '18 Oct 2026 · 09:00', fromStage: null, toStage: 'New' },
+      { actor: 'REP-003', timestamp: '19 Oct 2026 · 14:20', fromStage: 'New', toStage: 'Qualified' },
+      { actor: 'REP-003', timestamp: '21 Oct 2026 · 10:45', fromStage: 'Qualified', toStage: 'Proposal' },
+      { actor: 'REP-003', timestamp: '22 Oct 2026 · 16:00', fromStage: 'Proposal', toStage: 'Negotiation' },
+      { actor: 'REP-003', timestamp: '24 Oct 2026 · 11:30', fromStage: 'Negotiation', toStage: 'Closed Won' },
+    ],
   },
   {
     id: 'OPP-006',
@@ -378,6 +397,19 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     probability: 0,
     expectedCloseDate: '2026-10-25',
     notes: 'Client opted for local competitor off-the-shelf catalog.',
+    stageHistory: [
+      { actor: 'REP-001', timestamp: '16 Oct 2026 · 10:00', fromStage: null, toStage: 'New' },
+      { actor: 'REP-001', timestamp: '18 Oct 2026 · 13:15', fromStage: 'New', toStage: 'Qualified' },
+      { actor: 'REP-001', timestamp: '20 Oct 2026 · 15:40', fromStage: 'Qualified', toStage: 'Proposal' },
+      { actor: 'REP-001', timestamp: '23 Oct 2026 · 12:05', fromStage: 'Proposal', toStage: 'Negotiation' },
+      {
+        actor: 'REP-001',
+        timestamp: '25 Oct 2026 · 17:10',
+        fromStage: 'Negotiation',
+        toStage: 'Closed Lost',
+        reason: 'Client opted for local competitor off-the-shelf catalog.',
+      },
+    ],
   },
   {
     id: 'OPP-007',
@@ -393,6 +425,12 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     linkedQuoteId: 'QUO-002',
     linkedLeadId: 'LEAD-009',
     notes: 'Special expedition pricing pending Sales Manager review.',
+    stageHistory: [
+      { actor: 'REP-001', timestamp: '24 Oct 2026 · 16:00', fromStage: null, toStage: 'New' },
+      { actor: 'REP-001', timestamp: '25 Oct 2026 · 10:30', fromStage: 'New', toStage: 'Qualified' },
+      { actor: 'REP-001', timestamp: '27 Oct 2026 · 14:00', fromStage: 'Qualified', toStage: 'Proposal' },
+      { actor: 'REP-001', timestamp: '29 Oct 2026 · 11:20', fromStage: 'Proposal', toStage: 'Negotiation' },
+    ],
   },
   {
     id: 'OPP-008',
@@ -407,6 +445,11 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     expectedCloseDate: '2026-11-30',
     linkedQuoteId: 'QUO-005',
     notes: 'Full outerwear and pack syllabus proposal.',
+    stageHistory: [
+      { actor: 'REP-001', timestamp: '22 Oct 2026 · 09:45', fromStage: null, toStage: 'New' },
+      { actor: 'REP-001', timestamp: '24 Oct 2026 · 16:15', fromStage: 'New', toStage: 'Qualified' },
+      { actor: 'REP-001', timestamp: '28 Oct 2026 · 10:50', fromStage: 'Qualified', toStage: 'Proposal' },
+    ],
   },
   {
     id: 'OPP-009',
@@ -421,6 +464,10 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     expectedCloseDate: '2026-12-10',
     linkedLeadId: 'LEAD-010',
     notes: 'Sizing matrix for 60 pairs received and confirmed.',
+    stageHistory: [
+      { actor: 'REP-002', timestamp: '20 Oct 2026 · 15:30', fromStage: null, toStage: 'New' },
+      { actor: 'REP-002', timestamp: '23 Oct 2026 · 11:40', fromStage: 'New', toStage: 'Qualified' },
+    ],
   },
   {
     id: 'OPP-010',
@@ -435,6 +482,9 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     expectedCloseDate: '2026-12-22',
     linkedLeadId: 'LEAD-012',
     notes: 'Public tender response draft in progress.',
+    stageHistory: [
+      { actor: 'REP-003', timestamp: '28 Oct 2026 · 09:10', fromStage: null, toStage: 'New' },
+    ],
   },
   {
     id: 'OPP-011',
@@ -449,6 +499,11 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     expectedCloseDate: '2026-11-25',
     linkedLeadId: 'LEAD-013',
     notes: 'Embroidery and custom patch mockup approved.',
+    stageHistory: [
+      { actor: 'REP-001', timestamp: '12 Oct 2026 · 10:20', fromStage: null, toStage: 'New' },
+      { actor: 'REP-001', timestamp: '15 Oct 2026 · 14:45', fromStage: 'New', toStage: 'Qualified' },
+      { actor: 'REP-001', timestamp: '21 Oct 2026 · 16:05', fromStage: 'Qualified', toStage: 'Proposal' },
+    ],
   },
   {
     id: 'OPP-012',
@@ -463,6 +518,13 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     expectedCloseDate: '2026-10-28',
     linkedLeadId: 'LEAD-008',
     notes: 'Payment confirmed via Purchase Order PO-9844.',
+    stageHistory: [
+      { actor: 'REP-003', timestamp: '14 Oct 2026 · 09:30', fromStage: null, toStage: 'New' },
+      { actor: 'REP-003', timestamp: '17 Oct 2026 · 13:00', fromStage: 'New', toStage: 'Qualified' },
+      { actor: 'REP-003', timestamp: '21 Oct 2026 · 15:20', fromStage: 'Qualified', toStage: 'Proposal' },
+      { actor: 'REP-003', timestamp: '24 Oct 2026 · 10:10', fromStage: 'Proposal', toStage: 'Negotiation' },
+      { actor: 'REP-003', timestamp: '28 Oct 2026 · 14:55', fromStage: 'Negotiation', toStage: 'Closed Won' },
+    ],
   },
 ];
 
