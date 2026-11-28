@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
+import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useToast } from '@/components/ui/Toast';
 import { Download, Filter, ChevronDown, Calendar, Check } from 'lucide-react';
 import { exportWarehouseDemandForecast } from '@/lib/export-warehouse';
@@ -105,6 +106,8 @@ export default function ReportsPage() {
       <Header breadcrumb="Sales / Reports" searchPlaceholder="Search records..." />
 
       <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+        <PageFlowBar />
+
         {/* Title & Action Icons */}
         <div className="flex items-center justify-between pt-1">
           <div>

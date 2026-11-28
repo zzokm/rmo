@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Header } from '@/components/layout/Header';
+import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
 import { saveStoredBudget } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
@@ -58,6 +59,8 @@ export default function BudgetPage() {
       />
 
       <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+        <PageFlowBar />
+
         {/* Title & Description */}
         <div className="pt-1">
           <h1 className="text-[24px] sm:text-[28px] font-bold text-[#252925] leading-tight">

@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
+import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
 import { saveStoredQuotation } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
@@ -172,9 +173,18 @@ export default function QuotationsPage() {
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
-      <Header breadcrumb="Quotations / QUO-001" searchPlaceholder="Search records..." />
+      <Header
+        breadcrumbs={[
+          { label: 'Sales', href: '/' },
+          { label: 'Quotations', href: '/quotations' },
+          { label: 'QUO-001', href: '/quotations' },
+        ]}
+        searchPlaceholder="Search records..."
+      />
 
       <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-3.5">
+        <PageFlowBar />
+
         {/* Title Row */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-3">

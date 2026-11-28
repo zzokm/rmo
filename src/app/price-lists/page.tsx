@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Header } from '@/components/layout/Header';
+import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
 import { INITIAL_PRODUCTS, INITIAL_PROMO_RULES } from '@/lib/mock-data';
 import { Search, ChevronDown, Info, Check, RotateCcw } from 'lucide-react';
@@ -142,6 +143,8 @@ export default function PriceListsPage() {
       <Header breadcrumb="Sales / Price Lists" searchPlaceholder="Search products..." />
 
       <main className="w-full max-w-[1144px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+        <PageFlowBar />
+
         {/* Title & Badge */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
           <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">

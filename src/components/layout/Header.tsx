@@ -1,28 +1,126 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, Bell, User, X, ArrowRight, Tag, FileText, ShoppingBag, Users, Layers, Menu } from 'lucide-react';
+import {
+  Search,
+  Bell,
+  User,
+  X,
+  ArrowRight,
+  Tag,
+  FileText,
+  ShoppingBag,
+  Users,
+  Layers,
+  Menu,
+  CheckCheck,
+  Clock,
+  Building2,
+  UserCheck,
+} from 'lucide-react';
 import { useRmoData } from '@/lib/useStorage';
+import {
+  clearStoredAuth,
+  markNotificationRead,
+  markAllNotificationsRead,
+} from '@/lib/storage';
+import { NotificationCategory, NotificationItem } from '@/types';
+import { useToast } from '@/components/ui/Toast';
 import { useMobileNav } from './Shell';
 
+export interface BreadcrumbItem {
+  label: string;
+  href: string;
+}
+
 interface HeaderProps {
-  breadcrumb: string;
+  breadcrumb?: string;
+  breadcrumbs?: BreadcrumbItem[];
   searchPlaceholder?: string;
   onSearch?: (query: string) => void;
 }
 
+type NotificationFilter = 'All' | 'Unread' | 'Read';
+
+function resolveBreadcrumbHref(label: string): string {
+  const clean = label.trim().toLowerCase();
+  if (clean === 'sales' || clean === 'dashboard') return '/';
+  if (clean === 'workspace' || clean === 'leads' || clean.includes('lead-')) return '/leads';
+  if (clean === 'opportunities' || clean.includes('opp-')) return '/opportunities';
+  if (clean === 'quotations' || clean.includes('quo-')) return '/quotations';
+  if (clean === 'negotiations') return '/negotiations';
+  if (clean.includes('budget')) return '/budget';
+  if (clean === 'sales orders' || clean.includes('so-')) return '/sales-orders';
+  if (clean === 'price lists') return '/price-lists';
+  if (clean === 'reports') return '/reports';
+  return '/';
+}
+
+function buildBreadcrumbItems(breadcrumb?: string, breadcrumbs?: BreadcrumbItem[]): BreadcrumbItem[] {
+  if (breadcrumbs && breadcrumbs.length > 0) return breadcrumbs;
+  if (!breadcrumb) return [{ label: 'Dashboard', href: '/' }];
+
+  const rawParts = breadcrumb
+    .split('/')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const items: BreadcrumbItem[] = [];
+  for (const part of rawParts) {
+    if (part.includes('·')) {
+      const subParts = part
+        .split('·')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const sub of subParts) {
+        items.push({ label: sub, href: resolveBreadcrumbHref(sub) });
+      }
+    } else {
+      items.push({ label: part, href: resolveBreadcrumbHref(part) });
+    }
+  }
+
+  return items.length > 0 ? items : [{ label: 'Dashboard', href: '/' }];
+}
+
+function getSectionLabel(category: NotificationCategory, targetRoute: string): string {
+  if (targetRoute === '/sales-orders') return 'Sales Orders';
+  if (targetRoute === '/price-lists') return 'Price Lists';
+  if (targetRoute === '/quotations') return 'Quotations';
+  if (targetRoute === '/negotiations') return 'Negotiations';
+  if (targetRoute === '/opportunities') return 'Opportunities';
+  if (targetRoute === '/leads') return 'Leads';
+  if (targetRoute === '/budget') return 'Budget';
+  return category;
+}
+
 export function Header({
   breadcrumb,
+  breadcrumbs,
   searchPlaceholder = 'Search records (e.g. QUO-001, Maya, SO-002)…',
   onSearch,
 }: HeaderProps) {
   const router = useRouter();
-  const { auth, leads, opportunities, quotation, salesOrders, products } = useRmoData();
+  const { toast } = useToast();
+  const {
+    auth,
+    leads,
+    opportunities,
+    quotation,
+    salesOrders,
+    products,
+    notifications,
+  } = useRmoData();
   const { toggleMobileNav } = useMobileNav();
 
   const [showNotifications, setShowNotifications] = useState(false);
+  const [dropdownFilter, setDropdownFilter] = useState<NotificationFilter>('All');
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalFilter, setModalFilter] = useState<NotificationFilter>('All');
+  const [selectedNotifId, setSelectedNotifId] = useState<string | null>(null);
+
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchVal, setSearchVal] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -31,29 +129,10 @@ export function Header({
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const [notifications, setNotifications] = useState([
-    {
-      id: '1',
-      title: 'Quotation QUO-001 Updated',
-      desc: 'Active revision 2 recorded. Ready for Sales Manager confirmation.',
-      time: '12m ago',
-      unread: true,
-    },
-    {
-      id: '2',
-      title: 'Warehousing Acknowledged',
-      desc: 'SO-002 order fulfillment dispatch confirmed by external warehouse.',
-      time: '1h ago',
-      unread: true,
-    },
-    {
-      id: '3',
-      title: 'SCM Demand Plan Synced',
-      desc: 'Nov–Dec 2026 forecast export prepared for SCM logistics team.',
-      time: '3h ago',
-      unread: false,
-    },
-  ]);
+  const breadcrumbItems = useMemo(
+    () => buildBreadcrumbItems(breadcrumb, breadcrumbs),
+    [breadcrumb, breadcrumbs]
+  );
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -71,8 +150,61 @@ export function Header({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const markAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsModalOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isModalOpen]);
+
+  const unreadCount = notifications.filter((n) => n.unread).length;
+  const readCount = notifications.length - unreadCount;
+
+  const filterList = (list: NotificationItem[], filter: NotificationFilter) => {
+    if (filter === 'Unread') return list.filter((n) => n.unread);
+    if (filter === 'Read') return list.filter((n) => !n.unread);
+    return list;
+  };
+
+  const dropdownNotifications = filterList(notifications, dropdownFilter);
+  const modalNotifications = filterList(notifications, modalFilter);
+
+  const activeModalNotif =
+    notifications.find((n) => n.id === selectedNotifId) ??
+    modalNotifications[0] ??
+    notifications[0] ??
+    null;
+
+  const handleOpenNotification = (item: NotificationItem, initialFilter?: NotificationFilter) => {
+    markNotificationRead(item.id);
+    setSelectedNotifId(item.id);
+    if (initialFilter) {
+      setModalFilter(initialFilter);
+    }
+    setShowNotifications(false);
+    setIsModalOpen(true);
+  };
+
+  const handleMarkAllRead = () => {
+    markAllNotificationsRead();
+    toast('All Notifications Read', {
+      message: 'All workspace alerts have been marked as read.',
+      type: 'info',
+    });
+  };
+
+  const handleSignOut = () => {
+    clearStoredAuth();
+    setShowProfileMenu(false);
+    toast('Signed Out', {
+      message: 'Session cleared. Returning to sign in.',
+      type: 'info',
+    });
+    router.push('/login');
   };
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -82,7 +214,6 @@ export function Header({
     onSearch?.(val);
   };
 
-  // Search filtering across all domains
   const q = searchVal.toLowerCase().trim();
 
   const matchedLeads = q
@@ -155,324 +286,642 @@ export function Header({
   };
 
   return (
-    <header className="h-16 bg-white border-b border-[#e1e3de] px-3 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs select-none font-sans">
-      {/* Left: Mobile hamburger + Breadcrumb */}
-      <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm min-w-0">
-        <button
-          type="button"
-          onClick={toggleMobileNav}
-          className="lg:hidden p-1.5 -ml-1 text-[#252925] hover:bg-[#f4f5f4] rounded-md transition-colors mr-0.5 cursor-pointer shrink-0"
-          aria-label="Open mobile navigation"
-        >
-          <Menu className="w-5 h-5 text-[#252925]" />
-        </button>
-        <span className="text-[#656665] font-normal hidden sm:inline shrink-0">{breadcrumb.split('/')[0].trim()}</span>
-        {breadcrumb.includes('/') && (
-          <>
-            <span className="text-[#828c6f] hidden sm:inline">/</span>
-            <span className="text-[#252925] font-semibold truncate">
-              {breadcrumb.substring(breadcrumb.indexOf('/') + 1).trim()}
-            </span>
-          </>
-        )}
-      </div>
-
-      {/* Center / Right controls */}
-      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-        {/* Universal Search Field */}
-        <div ref={searchContainerRef} className="relative w-36 sm:w-64 md:w-80 lg:w-96">
-          <Search className="w-4 h-4 text-[#828c6f] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchVal}
-            onChange={handleSearchChange}
-            onFocus={() => {
-              if (searchVal.trim().length > 0) setIsSearchOpen(true);
-            }}
-            placeholder={searchPlaceholder}
-            className="w-full bg-[#f4f5f4] hover:bg-[#eef0ee] focus:bg-white text-xs sm:text-sm text-[#252925] pl-8 sm:pl-9 pr-7 sm:pr-8 py-1.5 rounded-lg border border-[#e1e3de] focus:border-[#2a5d34] focus:outline-none focus:ring-1 focus:ring-[#2a5d34] transition-all placeholder:text-[#828c6f] truncate"
-          />
-          {searchVal && (
-            <button
-              onClick={() => {
-                setSearchVal('');
-                setIsSearchOpen(false);
-                onSearch?.('');
-              }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#828c6f] hover:text-[#252925] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Categorized Dropdown Search Overlay */}
-          {isSearchOpen && (
-            <div className="fixed sm:absolute top-16 sm:top-[42px] left-2 right-2 sm:left-auto sm:right-0 sm:w-[460px] bg-white border border-[#d1d6cd] rounded-[10px] shadow-2xl py-2 z-50 max-h-[460px] overflow-y-auto animate-in fade-in-50 duration-150">
-              <div className="px-3.5 py-1.5 text-[11px] font-bold text-[#656665] uppercase tracking-wider flex items-center justify-between border-b border-[#f4f5f4]">
-                <span>Search Results</span>
-                <span>{totalMatches} found</span>
-              </div>
-
-              {totalMatches === 0 ? (
-                <div className="p-6 text-center text-[#656665] text-[13px]">
-                  No records matching &quot;{searchVal}&quot; across leads, opportunities, quotes, orders, or products.
-                </div>
-              ) : (
-                <div className="divide-y divide-[#f4f5f4]">
-                  {/* 1. Leads Section */}
-                  {matchedLeads.length > 0 && (
-                    <div className="py-1">
-                      <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
-                        <Users className="w-3 h-3" />
-                        <span>Leads ({matchedLeads.length})</span>
-                      </div>
-                      {matchedLeads.slice(0, 4).map((lead) => (
-                        <div
-                          key={lead.id}
-                          onClick={() => handleSelectResult('/leads')}
-                          className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
-                        >
-                          <div>
-                            <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
-                              <span>{lead.name}</span>
-                              <span className="text-[11px] font-mono text-[#656665]">{lead.id}</span>
-                            </div>
-                            <div className="text-[11px] text-[#656665]">{lead.customerNeed} · {lead.email}</div>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-[11px] font-medium bg-[#e1e3de] px-2 py-0.5 rounded text-[#252925]">
-                              {lead.status}
-                            </span>
-                            <div className="text-[11px] text-[#2a5d34] font-semibold mt-0.5">
-                              ${lead.estimatedValue.toLocaleString()}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* 2. Opportunities Section */}
-                  {matchedOpps.length > 0 && (
-                    <div className="py-1">
-                      <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
-                        <Layers className="w-3 h-3" />
-                        <span>Opportunities ({matchedOpps.length})</span>
-                      </div>
-                      {matchedOpps.slice(0, 4).map((opp) => (
-                        <div
-                          key={opp.id}
-                          onClick={() => handleSelectResult('/opportunities')}
-                          className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
-                        >
-                          <div>
-                            <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
-                              <span>{opp.customerName}</span>
-                              <span className="text-[11px] font-mono text-[#656665]">{opp.id}</span>
-                            </div>
-                            <div className="text-[11px] text-[#656665]">{opp.title}</div>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-[11px] font-medium bg-[#e5ede1] text-[#2a5d34] px-2 py-0.5 rounded">
-                              {opp.stage}
-                            </span>
-                            <div className="text-[12px] font-bold text-[#252925] mt-0.5">
-                              ${opp.amount.toLocaleString()}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* 3. Quotations Section */}
-                  {matchedQuotes.length > 0 && (
-                    <div className="py-1">
-                      <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
-                        <FileText className="w-3 h-3" />
-                        <span>Quotations</span>
-                      </div>
-                      {matchedQuotes.map((quo) => (
-                        <div
-                          key={quo.id}
-                          onClick={() => handleSelectResult('/quotations')}
-                          className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
-                        >
-                          <div>
-                            <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
-                              <span>{quo.id} (Rev {quo.revisionNumber})</span>
-                              <span className="text-[11px] text-[#656665]">· {quo.customerName}</span>
-                            </div>
-                            <div className="text-[11px] text-[#656665]">Linked: {quo.opportunityId} · {quo.priceListName}</div>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-[11px] font-medium bg-[#e1e3de] px-2 py-0.5 rounded text-[#252925]">
-                              {quo.status}
-                            </span>
-                            <div className="text-[12px] font-bold text-[#2a5d34] mt-0.5">
-                              ${quo.finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* 4. Sales Orders Section */}
-                  {matchedOrders.length > 0 && (
-                    <div className="py-1">
-                      <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
-                        <ShoppingBag className="w-3 h-3" />
-                        <span>Sales Orders ({matchedOrders.length})</span>
-                      </div>
-                      {matchedOrders.map((so) => (
-                        <div
-                          key={so.id}
-                          onClick={() => handleSelectResult('/sales-orders')}
-                          className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
-                        >
-                          <div>
-                            <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
-                              <span>{so.id}</span>
-                              <span className="text-[11px] text-[#656665]">· {so.customerName}</span>
-                            </div>
-                            <div className="text-[11px] text-[#656665]">Created: {so.createdAt}</div>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-[11px] font-medium bg-[#2a5d34] text-white px-2 py-0.5 rounded">
-                              {so.status}
-                            </span>
-                            <div className="text-[12px] font-bold text-[#252925] mt-0.5">
-                              ${so.orderTotal.toLocaleString()}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* 5. Products Section */}
-                  {matchedProducts.length > 0 && (
-                    <div className="py-1">
-                      <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
-                        <Tag className="w-3 h-3" />
-                        <span>Approved Products ({matchedProducts.length})</span>
-                      </div>
-                      {matchedProducts.slice(0, 4).map((p) => (
-                        <div
-                          key={p.sku}
-                          onClick={() => handleSelectResult('/price-lists')}
-                          className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
-                        >
-                          <div>
-                            <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
-                              <span>{p.name}</span>
-                              <span className="text-[11px] font-mono text-[#656665]">({p.sku})</span>
-                            </div>
-                            <div className="text-[11px] text-[#656665]">{p.category} · Stock: {p.stock} units</div>
-                          </div>
-                          <div className="text-right">
-                            <div className="text-[12px] font-bold text-[#2a5d34]">
-                              ${p.basePrice.toFixed(2)}
-                            </div>
-                            <span className="text-[10px] text-[#656665]">Trade: ${p.tradePrice?.toFixed(2)}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Notification Bell */}
-        <div ref={notifRef} className="relative">
-          <button
-            onClick={() => {
-              setShowNotifications(!showNotifications);
-              setShowProfileMenu(false);
-            }}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#252925] hover:bg-[#f4f5f4] transition-colors relative cursor-pointer"
-            title="Notifications"
-          >
-            <Bell className="w-[18px] h-[18px]" strokeWidth={1.8} />
-            {notifications.some((n) => n.unread) && (
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-[#a12f2f] rounded-full" />
-            )}
-          </button>
-
-          {/* Notifications Dropdown */}
-          {showNotifications && (
-            <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-80 max-w-sm bg-white rounded-xl shadow-lg border border-[#e1e3de] py-2 z-50 animate-in fade-in-50 duration-150">
-              <div className="px-4 py-2 border-b border-[#e1e3de] flex items-center justify-between">
-                <span className="font-semibold text-sm text-[#252925]">Notifications</span>
-                <button
-                  onClick={markAllRead}
-                  className="text-xs text-[#2a5d34] hover:underline font-medium cursor-pointer"
-                >
-                  Mark all as read
-                </button>
-              </div>
-              <div className="max-h-72 overflow-y-auto divide-y divide-[#f4f5f4]">
-                {notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`p-3 text-xs hover:bg-[#f4f5f4] transition-colors cursor-pointer ${
-                      n.unread ? 'bg-[#e5ede1]/40' : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-semibold text-[#252925]">{n.title}</span>
-                      <span className="text-[10px] text-[#828c6f]">{n.time}</span>
-                    </div>
-                    <p className="text-[#656665] leading-relaxed">{n.desc}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* User Icon + Profile Popover */}
-        <div ref={profileRef} className="relative">
+    <>
+      <header className="h-16 bg-white border-b border-[#e1e3de] px-3 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs select-none font-sans">
+        {/* Left: Mobile hamburger + Clickable Breadcrumbs */}
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm min-w-0">
           <button
             type="button"
-            onClick={() => {
-              setShowProfileMenu(!showProfileMenu);
-              setShowNotifications(false);
-            }}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
-            title={auth?.email || 'Account'}
-            aria-label="User Profile"
+            onClick={toggleMobileNav}
+            className="lg:hidden p-1.5 -ml-1 text-[#252925] hover:bg-[#f4f5f4] rounded-md transition-colors mr-0.5 cursor-pointer shrink-0"
+            aria-label="Open mobile navigation"
           >
-            <User className="w-[18px] h-[18px]" strokeWidth={1.8} />
+            <Menu className="w-5 h-5 text-[#252925]" />
           </button>
 
-          {showProfileMenu && (
-            <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-[#e1e3de] py-2 z-50 animate-in fade-in-50 duration-150">
-              <div className="px-4 py-2.5 border-b border-[#e1e3de]">
-                <div className="text-sm font-semibold text-[#252925] truncate">{auth?.name || 'Sarah Ahmed'}</div>
-                <div className="text-xs text-[#656665] truncate">{auth?.email || 's.ahmed@rmo.com'}</div>
-                <div className="text-[11px] text-[#2a5d34] font-medium mt-1">
-                  {auth?.role || 'Sales Representative'} · {auth?.branch || 'Denver'}
+          <ol className="flex items-center gap-1.5 min-w-0">
+            {breadcrumbItems.map((item, idx) => {
+              const isLast = idx === breadcrumbItems.length - 1;
+              return (
+                <li
+                  key={`${item.label}-${idx}`}
+                  className={`flex items-center gap-1.5 min-w-0 ${
+                    isLast ? 'flex' : 'hidden sm:flex shrink-0'
+                  }`}
+                >
+                  {idx > 0 && (
+                    <span className="text-[#828c6f] hidden sm:inline shrink-0" aria-hidden="true">
+                      /
+                    </span>
+                  )}
+                  <Link
+                    href={item.href}
+                    className={`hover:underline hover:text-[#2a5d34] transition-colors truncate ${
+                      isLast
+                        ? 'text-[#252925] font-semibold'
+                        : 'text-[#656665] font-normal'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+
+        {/* Center / Right controls */}
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+          {/* Universal Search Field */}
+          <div ref={searchContainerRef} className="relative w-32 sm:w-64 md:w-80 lg:w-96">
+            <Search className="w-4 h-4 text-[#828c6f] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchVal}
+              onChange={handleSearchChange}
+              onFocus={() => {
+                if (searchVal.trim().length > 0) setIsSearchOpen(true);
+              }}
+              placeholder={searchPlaceholder}
+              className="w-full bg-[#f4f5f4] hover:bg-[#eef0ee] focus:bg-white text-xs sm:text-sm text-[#252925] pl-8 sm:pl-9 pr-7 sm:pr-8 py-1.5 rounded-lg border border-[#e1e3de] focus:border-[#2a5d34] focus:outline-none focus:ring-1 focus:ring-[#2a5d34] transition-all placeholder:text-[#828c6f] truncate"
+            />
+            {searchVal && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchVal('');
+                  setIsSearchOpen(false);
+                  onSearch?.('');
+                }}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#828c6f] hover:text-[#252925] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {/* Categorized Dropdown Search Overlay */}
+            {isSearchOpen && (
+              <div className="fixed sm:absolute top-16 sm:top-[42px] left-2 right-2 sm:left-auto sm:right-0 sm:w-[460px] bg-white border border-[#d1d6cd] rounded-[10px] shadow-2xl py-2 z-50 max-h-[460px] overflow-y-auto animate-in fade-in-50 duration-150">
+                <div className="px-3.5 py-1.5 text-[11px] font-bold text-[#656665] uppercase tracking-wider flex items-center justify-between border-b border-[#f4f5f4]">
+                  <span>Search Results</span>
+                  <span>{totalMatches} found</span>
+                </div>
+
+                {totalMatches === 0 ? (
+                  <div className="p-6 text-center text-[#656665] text-[13px]">
+                    No records matching &quot;{searchVal}&quot; across leads, opportunities, quotes, orders, or products.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#f4f5f4]">
+                    {matchedLeads.length > 0 && (
+                      <div className="py-1">
+                        <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
+                          <Users className="w-3 h-3" />
+                          <span>Leads ({matchedLeads.length})</span>
+                        </div>
+                        {matchedLeads.slice(0, 4).map((lead) => (
+                          <div
+                            key={lead.id}
+                            onClick={() => handleSelectResult('/leads')}
+                            className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
+                          >
+                            <div>
+                              <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
+                                <span>{lead.name}</span>
+                                <span className="text-[11px] font-mono text-[#656665]">{lead.id}</span>
+                              </div>
+                              <div className="text-[11px] text-[#656665]">{lead.customerNeed} · {lead.email}</div>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[11px] font-medium bg-[#e1e3de] px-2 py-0.5 rounded text-[#252925]">
+                                {lead.status}
+                              </span>
+                              <div className="text-[11px] text-[#2a5d34] font-semibold mt-0.5">
+                                ${lead.estimatedValue.toLocaleString()}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {matchedOpps.length > 0 && (
+                      <div className="py-1">
+                        <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
+                          <Layers className="w-3 h-3" />
+                          <span>Opportunities ({matchedOpps.length})</span>
+                        </div>
+                        {matchedOpps.slice(0, 4).map((opp) => (
+                          <div
+                            key={opp.id}
+                            onClick={() => handleSelectResult('/opportunities')}
+                            className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
+                          >
+                            <div>
+                              <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
+                                <span>{opp.customerName}</span>
+                                <span className="text-[11px] font-mono text-[#656665]">{opp.id}</span>
+                              </div>
+                              <div className="text-[11px] text-[#656665]">{opp.title}</div>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[11px] font-medium bg-[#e5ede1] text-[#2a5d34] px-2 py-0.5 rounded">
+                                {opp.stage}
+                              </span>
+                              <div className="text-[12px] font-bold text-[#252925] mt-0.5">
+                                ${opp.amount.toLocaleString()}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {matchedQuotes.length > 0 && (
+                      <div className="py-1">
+                        <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
+                          <FileText className="w-3 h-3" />
+                          <span>Quotations</span>
+                        </div>
+                        {matchedQuotes.map((quo) => (
+                          <div
+                            key={quo.id}
+                            onClick={() => handleSelectResult('/quotations')}
+                            className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
+                          >
+                            <div>
+                              <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
+                                <span>{quo.id} (Rev {quo.revisionNumber})</span>
+                                <span className="text-[11px] text-[#656665]">· {quo.customerName}</span>
+                              </div>
+                              <div className="text-[11px] text-[#656665]">Linked: {quo.opportunityId} · {quo.priceListName}</div>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[11px] font-medium bg-[#e1e3de] px-2 py-0.5 rounded text-[#252925]">
+                                {quo.status}
+                              </span>
+                              <div className="text-[12px] font-bold text-[#2a5d34] mt-0.5">
+                                ${quo.finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {matchedOrders.length > 0 && (
+                      <div className="py-1">
+                        <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
+                          <ShoppingBag className="w-3 h-3" />
+                          <span>Sales Orders ({matchedOrders.length})</span>
+                        </div>
+                        {matchedOrders.map((so) => (
+                          <div
+                            key={so.id}
+                            onClick={() => handleSelectResult('/sales-orders')}
+                            className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
+                          >
+                            <div>
+                              <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
+                                <span>{so.id}</span>
+                                <span className="text-[11px] text-[#656665]">· {so.customerName}</span>
+                              </div>
+                              <div className="text-[11px] text-[#656665]">Created: {so.createdAt}</div>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[11px] font-medium bg-[#2a5d34] text-white px-2 py-0.5 rounded">
+                                {so.status}
+                              </span>
+                              <div className="text-[12px] font-bold text-[#252925] mt-0.5">
+                                ${so.orderTotal.toLocaleString()}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {matchedProducts.length > 0 && (
+                      <div className="py-1">
+                        <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
+                          <Tag className="w-3 h-3" />
+                          <span>Approved Products ({matchedProducts.length})</span>
+                        </div>
+                        {matchedProducts.slice(0, 4).map((p) => (
+                          <div
+                            key={p.sku}
+                            onClick={() => handleSelectResult('/price-lists')}
+                            className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
+                          >
+                            <div>
+                              <div className="text-[13px] font-semibold text-[#252925] flex items-center gap-2">
+                                <span>{p.name}</span>
+                                <span className="text-[11px] font-mono text-[#656665]">({p.sku})</span>
+                              </div>
+                              <div className="text-[11px] text-[#656665]">{p.category} · Stock: {p.stock} units</div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-[12px] font-bold text-[#2a5d34]">
+                                ${p.basePrice.toFixed(2)}
+                              </div>
+                              <span className="text-[10px] text-[#656665]">Trade: ${p.tradePrice?.toFixed(2)}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Notification Bell */}
+          <div ref={notifRef} className="relative">
+            <button
+              type="button"
+              data-testid="notifications-bell"
+              onClick={() => {
+                setShowNotifications((prev) => !prev);
+                setShowProfileMenu(false);
+              }}
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#252925] hover:bg-[#f4f5f4] transition-colors relative cursor-pointer"
+              title="Notifications"
+              aria-label={`Notifications (${unreadCount} unread)`}
+            >
+              <Bell className="w-[18px] h-[18px]" strokeWidth={1.8} />
+              {unreadCount > 0 && (
+                <span
+                  data-testid="notifications-unread-badge"
+                  className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-[#a12f2f] text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none shadow-xs"
+                >
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {/* Notifications Dropdown Popover */}
+            {showNotifications && (
+              <div className="fixed sm:absolute top-16 sm:top-auto right-2 left-2 sm:left-auto sm:right-0 sm:mt-2 sm:w-96 bg-white rounded-xl shadow-xl border border-[#d1d6cd] py-2 z-50 animate-in fade-in-50 duration-150">
+                <div className="px-4 py-2 border-b border-[#e1e3de] flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm text-[#252925]">Notifications</span>
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#e5ede1] text-[#2a5d34]">
+                      {unreadCount} unread
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleMarkAllRead}
+                    disabled={unreadCount === 0}
+                    className="text-xs text-[#2a5d34] hover:underline font-medium cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                  >
+                    Mark all as read
+                  </button>
+                </div>
+
+                {/* Dropdown Filter Tabs */}
+                <div className="px-3 py-2 border-b border-[#f4f5f4] flex items-center gap-1.5">
+                  {(['All', 'Unread', 'Read'] as NotificationFilter[]).map((filterOption) => {
+                    const count =
+                      filterOption === 'All'
+                        ? notifications.length
+                        : filterOption === 'Unread'
+                        ? unreadCount
+                        : readCount;
+                    return (
+                      <button
+                        key={filterOption}
+                        type="button"
+                        onClick={() => setDropdownFilter(filterOption)}
+                        className={`px-2.5 py-1 rounded-[6px] text-[11px] font-medium transition-colors cursor-pointer ${
+                          dropdownFilter === filterOption
+                            ? 'bg-[#2a5d34] text-white font-semibold'
+                            : 'bg-[#f4f5f4] text-[#656665] hover:bg-[#e1e3de] hover:text-[#252925]'
+                        }`}
+                      >
+                        {filterOption} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="max-h-80 overflow-y-auto divide-y divide-[#f4f5f4]">
+                  {dropdownNotifications.length === 0 ? (
+                    <div className="p-5 text-center text-xs text-[#656665]">
+                      No {dropdownFilter.toLowerCase()} notifications.
+                    </div>
+                  ) : (
+                    dropdownNotifications.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => handleOpenNotification(n, dropdownFilter === 'Read' ? 'All' : dropdownFilter)}
+                        className={`w-full text-left p-3 text-xs hover:bg-[#f4f5f4] transition-colors cursor-pointer block ${
+                          n.unread ? 'bg-[#e5ede1]/40' : ''
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2 mb-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {n.unread && (
+                              <span className="w-2 h-2 rounded-full bg-[#a12f2f] shrink-0" />
+                            )}
+                            <span className="font-semibold text-[#252925] truncate">{n.title}</span>
+                          </div>
+                          <span className="text-[10px] text-[#656665] bg-[#e1e3de] px-1.5 py-0.5 rounded shrink-0">
+                            {n.category}
+                          </span>
+                        </div>
+                        <p className="text-[#656665] leading-relaxed line-clamp-2">{n.summary}</p>
+                        <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#828c6f]">
+                          <span>{n.entityId}</span>
+                          <span>{n.timestamp.split('·')[0].trim()}</span>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                <div className="px-3 pt-2 border-t border-[#e1e3de]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const first = dropdownNotifications[0] ?? notifications[0];
+                      if (first) {
+                        setSelectedNotifId(first.id);
+                      }
+                      setModalFilter(dropdownFilter);
+                      setShowNotifications(false);
+                      setIsModalOpen(true);
+                    }}
+                    className="w-full py-1.5 text-center text-xs font-semibold text-[#2a5d34] hover:bg-[#e5ede1]/60 rounded-lg transition-colors cursor-pointer"
+                  >
+                    Open Notifications Center
+                  </button>
                 </div>
               </div>
-              <div className="px-2 pt-1.5">
-                <Link
-                  href="/login"
-                  onClick={() => setShowProfileMenu(false)}
-                  className="flex items-center justify-between px-3 py-2 text-xs font-medium text-[#252925] hover:bg-[#f4f5f4] rounded-lg transition-colors"
+            )}
+          </div>
+
+          {/* User Icon + Profile Popover */}
+          <div ref={profileRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setShowProfileMenu((prev) => !prev);
+                setShowNotifications(false);
+              }}
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
+              title={auth?.email || 'Account'}
+              aria-label="User Profile"
+            >
+              <User className="w-[18px] h-[18px]" strokeWidth={1.8} />
+            </button>
+
+            {showProfileMenu && (
+              <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-[#e1e3de] py-2 z-50 animate-in fade-in-50 duration-150">
+                <div className="px-4 py-2.5 border-b border-[#e1e3de]">
+                  <div className="text-sm font-semibold text-[#252925] truncate">{auth?.name || 'Sarah Ahmed'}</div>
+                  <div className="text-xs text-[#656665] truncate">{auth?.email || 's.ahmed@rmo.com'}</div>
+                  <div className="text-[11px] text-[#2a5d34] font-medium mt-1">
+                    {auth?.role || 'Sales Representative'} · {auth?.branch || 'Denver'}
+                  </div>
+                </div>
+                <div className="px-2 pt-1.5">
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-[#252925] hover:bg-[#f4f5f4] rounded-lg transition-colors cursor-pointer"
+                  >
+                    <span>Switch User / Sign Out</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#656665]" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Responsive Split-Pane Notifications Modal */}
+      {isModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Notifications Center"
+          data-testid="notifications-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/50 backdrop-blur-xs"
+          onClick={() => setIsModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[90vh] bg-white rounded-xl border border-[#d1d6cd] shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-4 sm:px-6 py-3.5 border-b border-[#e1e3de] bg-white flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-[#e5ede1] text-[#2a5d34] flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-bold text-[#252925] truncate">
+                    Notifications Center
+                  </h2>
+                  <p className="text-[11px] text-[#656665] truncate">
+                    {unreadCount} unread · {notifications.length} total alerts
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  disabled={unreadCount === 0}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] text-xs font-medium bg-[#f4f5f4] hover:bg-[#e1e3de] text-[#252925] border border-[#d1d6cd] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default"
                 >
-                  <span>Switch User / Sign Out</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#656665]" />
-                </Link>
+                  <CheckCheck className="w-3.5 h-3.5 text-[#2a5d34]" />
+                  <span className="hidden sm:inline">Mark all as read</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  aria-label="Close notifications modal"
+                  className="p-1.5 rounded-lg text-[#656665] hover:text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
             </div>
-          )}
+
+            {/* Split-pane Body */}
+            <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+              {/* Left Pane (~38% desktop): Filter + Compact Scrollable List */}
+              <div
+                data-testid="notifications-modal-list"
+                className="w-full md:w-[38%] border-b md:border-b-0 md:border-r border-[#e1e3de] flex flex-col min-h-0 max-h-[34vh] md:max-h-none bg-white"
+              >
+                <div data-testid="notifications-modal-filter-row" className="p-3 border-b border-[#e1e3de] flex items-center gap-1.5 shrink-0 bg-[#f9faf9]">
+                  {(['All', 'Unread', 'Read'] as NotificationFilter[]).map((filterOption) => {
+                    const count =
+                      filterOption === 'All'
+                        ? notifications.length
+                        : filterOption === 'Unread'
+                        ? unreadCount
+                        : readCount;
+                    return (
+                      <button
+                        key={filterOption}
+                        type="button"
+                        data-testid={`notifications-modal-filter-${filterOption.toLowerCase()}`}
+                        onClick={() => setModalFilter(filterOption)}
+                        className={`px-2.5 py-1 rounded-[6px] text-xs font-medium transition-colors cursor-pointer ${
+                          modalFilter === filterOption
+                            ? 'bg-[#2a5d34] text-white font-semibold'
+                            : 'bg-white text-[#656665] border border-[#e1e3de] hover:bg-[#e1e3de]/60 hover:text-[#252925]'
+                        }`}
+                      >
+                        {filterOption} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex-1 overflow-y-auto divide-y divide-[#f4f5f4]">
+                  {modalNotifications.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-[#656665]">
+                      No {modalFilter.toLowerCase()} notifications available.
+                    </div>
+                  ) : (
+                    modalNotifications.map((item) => {
+                      const isSelected = activeModalNotif?.id === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            markNotificationRead(item.id);
+                            setSelectedNotifId(item.id);
+                          }}
+                          className={`w-full text-left p-3 transition-colors cursor-pointer block border-l-3 ${
+                            isSelected
+                              ? 'bg-[#e5ede1]/65 border-l-[#2a5d34]'
+                              : item.unread
+                              ? 'bg-[#f4f5f4]/60 border-l-transparent hover:bg-[#f4f5f4]'
+                              : 'bg-white border-l-transparent hover:bg-[#f4f5f4]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {item.unread && (
+                                <span
+                                  className="w-2 h-2 rounded-full bg-[#a12f2f] shrink-0"
+                                  aria-label="Unread"
+                                />
+                              )}
+                              <span className="text-xs font-semibold text-[#252925] truncate">
+                                {item.title}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#e1e3de] text-[#252925]">
+                              {item.category}
+                            </span>
+                            <span className="text-[10px] text-[#828c6f] truncate">
+                              {item.timestamp.split('·')[0].trim()}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Right Pane (~62% desktop): Larger Detail View */}
+              <div
+                data-testid="notifications-modal-detail"
+                className="w-full md:w-[62%] flex-1 overflow-y-auto p-4 sm:p-6 bg-[#f9faf9]/60"
+              >
+                {activeModalNotif ? (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-semibold bg-[#e5ede1] text-[#2a5d34]">
+                        <Building2 className="w-3.5 h-3.5" />
+                        {activeModalNotif.category}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-[6px] text-xs font-mono font-medium bg-[#e1e3de] text-[#252925]">
+                        {activeModalNotif.entityId}
+                      </span>
+                      <span
+                        className={`px-2.5 py-1 rounded-[6px] text-xs font-medium ${
+                          activeModalNotif.unread
+                            ? 'bg-[#fef2f2] text-[#a12f2f] border border-[#a12f2f]/20'
+                            : 'bg-white text-[#2a5d34] border border-[#d1d6cd]'
+                        }`}
+                      >
+                        {activeModalNotif.unread ? 'Unread' : 'Read'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-lg sm:text-xl font-bold text-[#252925] leading-snug">
+                        {activeModalNotif.title}
+                      </h3>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#656665]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <UserCheck className="w-3.5 h-3.5 text-[#828c6f]" />
+                          {activeModalNotif.actor}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#828c6f]" />
+                          {activeModalNotif.timestamp}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-[8px] border border-[#d1d6cd] bg-white p-4 space-y-2.5">
+                      <p className="text-xs font-semibold text-[#2a5d34] uppercase tracking-wide">
+                        Summary
+                      </p>
+                      <p className="text-sm font-medium text-[#252925] leading-relaxed">
+                        {activeModalNotif.summary}
+                      </p>
+                      <div className="border-t border-[#e1e3de] pt-2.5">
+                        <p className="text-xs sm:text-sm text-[#656665] leading-relaxed">
+                          {activeModalNotif.content}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const dest = activeModalNotif.targetRoute;
+                          setIsModalOpen(false);
+                          router.push(dest);
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[#2a5d34] hover:bg-[#224b2a] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                      >
+                        <span>
+                          Open in {getSectionLabel(activeModalNotif.category, activeModalNotif.targetRoute)} →
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-full flex items-center justify-center text-sm text-[#656665]">
+                    Select a notification to view details.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-    </header>
+      )}
+    </>
   );
 }
