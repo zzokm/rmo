@@ -214,6 +214,7 @@ def check_all_routes_and_viewports(browser) -> None:
             leads_link.first.click()
             page.wait_for_url("**/leads", timeout=10000)
 
+            page.locator('tr:has-text("LEAD-002")').first.click()
             assign_btn = page.locator('button:has-text("Assign / Reassign"):visible').first
             assign_btn.click()
             modal_fit = page.evaluate(
@@ -303,12 +304,50 @@ def check_core_interactions(browser) -> None:
     page.wait_for_url("**/leads", timeout=10000)
     print("[interaction] Universal header search navigation verified")
 
-    # 3. Leads create + assign modal
-    page.locator('button:has-text("Qualified")').click()
-    page.locator('button:has-text("All")').first.click()
-    page.locator('input[placeholder="e.g. name@domain.com"]').fill("marcus.vance@vertexridge.com")
+    # 3. Leads status control, validation, Unqualified reason, create + assign + auto-convert
+    page.locator('tr:has-text("LEAD-002")').first.click()
+    status_select = page.locator('[data-testid="lead-status-select"]')
+    assert status_select.is_visible(), "Lead status control missing for Sales Manager"
+    status_select.select_option("Contacted")
+    assert "Contacted" in page.locator('[data-testid="lead-status-badge"]').inner_text(), "Lead status did not update to Contacted"
+    assert page.locator("text=Status: Assigned → Contacted").first.is_visible(), "Status log entry missing for Contacted"
+
+    # Missing-field qualification rejection + Unqualified reason requirement
+    page.locator('input[placeholder="e.g. name@domain.com"]').fill("incomplete@vertexridge.com")
     lead_name_input = page.locator('div:has(> label:has-text("Lead Name")) > input')
+    lead_name_input.fill("Incomplete Lead")
+    est_value_input = page.locator('div:has(> label:has-text("Estimated value")) > input')
+    est_value_input.fill("0")
+    page.locator('button:has-text("Create Lead")').click()
+    assert page.locator("text=Incomplete Lead").first.is_visible(), "Incomplete lead not created"
+
+    page.locator('[data-testid="lead-status-select"]').select_option("Qualified")
+    status_err = page.locator('[data-testid="lead-status-error"]')
+    assert status_err.is_visible() and "estimated value" in status_err.inner_text().lower(), (
+        "Missing-field qualification rejection error not shown"
+    )
+    assert "New" in page.locator('[data-testid="lead-status-badge"]').inner_text(), (
+        "Incomplete lead status changed despite failed qualification"
+    )
+
+    page.locator('[data-testid="lead-status-select"]').select_option("Unqualified")
+    page.locator('[data-testid="confirm-unqualified-button"]').click()
+    assert page.locator('[data-testid="lead-status-error"]').is_visible(), (
+        "Empty Unqualified reason was not rejected"
+    )
+    page.locator('[data-testid="unqualified-reason-input"]').fill("Outside service territory")
+    page.locator('[data-testid="confirm-unqualified-button"]').click()
+    assert "Unqualified" in page.locator('[data-testid="lead-status-badge"]').inner_text(), (
+        "Lead status did not update to Unqualified"
+    )
+    assert page.locator("text=Outside service territory").first.is_visible(), (
+        "Unqualified reason not recorded in status log"
+    )
+
+    # Create complete lead, assign, and auto-convert via Qualified status
+    page.locator('input[placeholder="e.g. name@domain.com"]').fill("marcus.vance@vertexridge.com")
     lead_name_input.fill("Vertex Ridge Alpine")
+    est_value_input.fill("$3,600")
     page.locator('button:has-text("Create Lead")').click()
     assert page.locator("text=Vertex Ridge Alpine").first.is_visible(), "Created lead not visible"
 
@@ -317,8 +356,17 @@ def check_core_interactions(browser) -> None:
     page.locator('.fixed.inset-0 button:has-text("Confirm Assignment")').click()
     assert page.locator("text=Jordan Lee").first.is_visible(), "Lead reassignment not reflected"
 
-    # Convert lead -> Opportunity with bidirectional link
-    page.locator('button:has-text("Convert to Opportunity")').click()
+    # Setting Qualified auto-converts to Opportunity in stage New, marks Converted + read-only
+    page.locator('[data-testid="lead-status-select"]').select_option("Qualified")
+    assert "Converted · read-only" in page.locator('[data-testid="lead-status-badge"]').inner_text(), (
+        "Auto-converted lead not marked Converted · read-only"
+    )
+    assert page.locator('[data-testid="lead-status-select"]').count() == 0, (
+        "Status control should be hidden on read-only Converted lead"
+    )
+    assert page.locator('[data-testid="assign-lead-button"]').count() == 0, (
+        "Assign button should be hidden on read-only Converted lead"
+    )
     opp_link = page.locator('a:has-text("Opportunity OPP-")').first
     opp_link.wait_for(state="visible", timeout=5000)
     opp_link.click()
@@ -326,7 +374,11 @@ def check_core_interactions(browser) -> None:
     assert page.locator('a:has-text("View LEAD-")').first.is_visible(), (
         "Bidirectional lead link missing on converted Opportunity"
     )
-    print("[interaction] Leads creation, assignment modal, and Lead->Opportunity bidirectional conversion verified")
+    assert page.locator('text=Stage History').first.is_visible(), "Stage History missing on Opportunity"
+    assert page.locator('div:has-text("New ·")').first.is_visible(), (
+        "Converted Opportunity should start in stage New"
+    )
+    print("[interaction] Lead status control, validation, Unqualified reason, and Qualified auto-convert verified")
 
     # 4. Opportunities Kanban + List toggle
     page.goto(f"{BASE_URL}/opportunities", wait_until="networkidle")
@@ -527,6 +579,16 @@ def check_core_interactions(browser) -> None:
     )
     assert page.locator('[data-testid="page-flow-bar"] a[href="/"]').count() == 0, (
         "Dashboard quick link in PageFlowBar must be hidden for Sales Rep"
+    )
+
+    # Verify Rep vs non-owner lead status control visibility
+    page.locator('tr:has-text("LEAD-002")').first.click()
+    assert page.locator('[data-testid="lead-status-select"]').count() == 0, (
+        "Lead status control must be hidden for Sales Rep on another rep's lead (LEAD-002)"
+    )
+    page.locator('tr:has-text("LEAD-007")').first.click()
+    assert page.locator('[data-testid="lead-status-select"]').is_visible(), (
+        "Lead status control must be visible for Sales Rep on their own assigned lead (LEAD-007)"
     )
 
     # Verify reload preserves Rep session & direct visit to / redirects to /leads with guard notice
