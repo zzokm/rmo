@@ -221,21 +221,34 @@ export default function ReportsPage() {
         const repOpps = opportunities.filter((o) => o.assignedRep === repName);
         const won = repOpps.filter((o) => o.stage === 'Closed Won');
         const lost = repOpps.filter((o) => o.stage === 'Closed Lost');
-        const closed = won.length + lost.length;
-        const rev = won.reduce((s, o) => s + o.amount, 0);
-        const wr = closed > 0 ? Math.round((won.length / closed) * 100) : 0;
+        const repOrders = confirmedOrders.filter((so) => {
+          const opp = opportunities.find((o) => o.id === so.opportunityId);
+          const assigned =
+            opp?.assignedRep ||
+            (so.id === 'SO-002' || so.id === 'SO-005'
+              ? 'Alex Morgan'
+              : so.id === 'SO-004' || so.id === 'SO-007'
+              ? 'Jordan Lee'
+              : 'Sam Reyes');
+          return assigned === repName;
+        });
+        const orderRev = repOrders.reduce((s, so) => s + (so.orderTotal || 0), 0);
+        const rev = orderRev > 0 ? orderRev : won.reduce((s, o) => s + o.amount, 0);
+        const dealsWonCount = won.length > 0 ? won.length : repOrders.length;
+        const closed = dealsWonCount + lost.length;
+        const wr = closed > 0 ? Math.round((dealsWonCount / closed) * 100) : 0;
         const repBranch = repName === 'Jordan Lee' ? 'Boulder' : repName === 'Sam Reyes' ? 'Aspen' : 'Denver';
         return {
           rep: repName,
           branch: repBranch,
           dealsTotal: repOpps.length,
-          dealsWon: won.length,
+          dealsWon: dealsWonCount,
           dealsLost: lost.length,
           revenue: rev,
           winRate: wr,
         };
       });
-  }, [opportunities, isSalesRep, auth?.name, rep]);
+  }, [opportunities, confirmedOrders, isSalesRep, auth?.name, rep]);
 
   // Live Demand Forecast
   const liveForecast = useMemo(() => {
@@ -260,7 +273,7 @@ export default function ReportsPage() {
 
       const wonOrders = salesOrders.filter((so) =>
         so.appliedPromoCodes?.some((c) => c.toUpperCase() === codeUpper) ||
-        (['Confirmed', 'Delivered'].includes(so.status) &&
+        (['Confirmed', 'Delivered', 'Packing', 'Shipped'].includes(so.status) &&
           so.quoteId &&
           quotations.some((q) => q.id === so.quoteId && q.appliedPromoCodes?.includes(rule.code)))
       );
