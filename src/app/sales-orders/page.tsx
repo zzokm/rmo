@@ -16,16 +16,13 @@ import {
   addStoredReservation,
   updateStoredReservation,
   awardMountainBucks,
-  getStoredApprovals,
-  saveStoredApprovals,
-  resolveDiscountApproval,
 } from '@/lib/storage';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
 import { getConversionReadiness } from '@/lib/conversion-checks';
 import { getEffectiveQuotationStatus, isQuotationExpired } from '@/lib/quotations';
 import { useToast } from '@/components/ui/Toast';
 import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2, ThumbsUp, ThumbsDown } from 'lucide-react';
-import { CancellationRefundRequest, FeedbackRating, SalesOrder, WarehouseReservation, DiscountApproval } from '@/types';
+import { CancellationRefundRequest, FeedbackRating, SalesOrder, WarehouseReservation } from '@/types';
 import { isConfirmedOrder } from '@/lib/metrics';
 
 export default function SalesOrdersPage() {
@@ -210,32 +207,6 @@ export default function SalesOrdersPage() {
         discountApprovalStatus: 'Approved',
         discountApprovalComment: 'Approved via Sales Order prerequisite check.',
       });
-      const current = getStoredApprovals();
-      const existing = current.find((a) => a.quotationId === quotation.id);
-      if (existing) {
-        resolveDiscountApproval(
-          existing.id,
-          'Approved',
-          'Approved via Sales Order prerequisite check.',
-          auth?.name || policy.approver
-        );
-      } else {
-        const nextId = `APPR-${String(current.length + 1).padStart(3, '0')}-${Date.now().toString().slice(-4)}`;
-        const newAppr: DiscountApproval = {
-          id: nextId,
-          quotationId: quotation.id,
-          discountPercent: quotation.discountPercent || 15,
-          discountAmount: quotation.discountAmount || 360,
-          requiredRole: (policy.approver === 'S&RO Director' ? 'S&RO Director' : 'Sales Manager'),
-          status: 'Approved',
-          createdAt: new Date().toISOString(),
-          createdBy: 'Sales Rep',
-          resolvedAt: new Date().toISOString(),
-          resolvedBy: auth?.name || policy.approver,
-          comment: 'Approved via Sales Order prerequisite check.',
-        };
-        saveStoredApprovals([newAppr, ...current]);
-      }
       toast('Discount Approved', {
         message: `${quotation.discountPercent ?? 15}% commercial discount approved by ${policy.approver}.`,
         type: 'success',
