@@ -390,7 +390,7 @@ export default function ReportsPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {activeTab === 'Demand Forecast' && (
+            {!isMarketingRole && (
               <button
                 type="button"
                 onClick={handleExportWarehouse}
