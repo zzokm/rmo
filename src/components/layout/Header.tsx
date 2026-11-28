@@ -27,7 +27,9 @@ import {
   setStoredAuth,
   markNotificationRead,
   markAllNotificationsRead,
+  setSelectedQuotationId,
 } from '@/lib/storage';
+import { getEffectiveQuotationStatus } from '@/lib/quotations';
 import { SEEDED_USERS, toAuthUser } from '@/lib/auth';
 import { can, canAccessRoute, getDefaultRouteForRole } from '@/lib/permissions';
 import { NotificationCategory, NotificationItem, SeededUser } from '@/types';
@@ -113,7 +115,7 @@ export function Header({
     auth,
     leads,
     opportunities,
-    quotation,
+    quotations,
     salesOrders,
     products,
     notifications,
@@ -261,13 +263,13 @@ export function Header({
     : [];
 
   const matchedQuotes = q
-    ? [quotation].filter(
+    ? quotations.filter(
         (quo) =>
           quo.id.toLowerCase().includes(q) ||
           quo.customerName.toLowerCase().includes(q) ||
           quo.opportunityId.toLowerCase().includes(q) ||
           String(quo.finalTotal).includes(q) ||
-          quo.status.toLowerCase().includes(q)
+          getEffectiveQuotationStatus(quo).toLowerCase().includes(q)
       )
     : [];
 
@@ -301,12 +303,16 @@ export function Header({
 
   const handleSelectResult = (
     path: string,
-    recordSelection?: { type: 'lead' | 'opp'; id: string }
+    recordSelection?: { type: 'lead' | 'opp' | 'quote'; id: string }
   ) => {
     if (typeof window !== 'undefined' && recordSelection) {
-      const key =
-        recordSelection.type === 'lead' ? 'rmo_selected_lead_id' : 'rmo_selected_opp_id';
-      sessionStorage.setItem(key, recordSelection.id);
+      if (recordSelection.type === 'quote') {
+        setSelectedQuotationId(recordSelection.id);
+      } else {
+        const key =
+          recordSelection.type === 'lead' ? 'rmo_selected_lead_id' : 'rmo_selected_opp_id';
+        sessionStorage.setItem(key, recordSelection.id);
+      }
     }
     setIsSearchOpen(false);
     setSearchVal('');
@@ -487,12 +493,17 @@ export function Header({
                       <div className="py-1">
                         <div className="px-3 py-1 text-[11px] font-semibold text-[#828c6f] flex items-center gap-1.5">
                           <FileText className="w-3 h-3" />
-                          <span>Quotations</span>
+                          <span>Quotations ({matchedQuotes.length})</span>
                         </div>
                         {matchedQuotes.map((quo) => (
                           <div
                             key={quo.id}
-                            onClick={() => handleSelectResult('/quotations')}
+                            onClick={() =>
+                              handleSelectResult(`/quotations?quotationId=${quo.id}`, {
+                                type: 'quote',
+                                id: quo.id,
+                              })
+                            }
                             className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
                           >
                             <div>
@@ -504,7 +515,7 @@ export function Header({
                             </div>
                             <div className="text-right">
                               <span className="text-[11px] font-medium bg-[#e1e3de] px-2 py-0.5 rounded text-[#252925]">
-                                {quo.status}
+                                {getEffectiveQuotationStatus(quo)}
                               </span>
                               <div className="text-[12px] font-bold text-[#2a5d34] mt-0.5">
                                 ${quo.finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -988,7 +999,11 @@ export function Header({
                         <button
                           type="button"
                           onClick={() => {
-                            const dest = activeModalNotif.targetRoute;
+                            const dest =
+                              activeModalNotif.targetRoute === '/quotations' &&
+                              activeModalNotif.entityId?.startsWith('QUO-')
+                                ? `/quotations?quotationId=${activeModalNotif.entityId}`
+                                : activeModalNotif.targetRoute;
                             setIsModalOpen(false);
                             router.push(dest);
                           }}
