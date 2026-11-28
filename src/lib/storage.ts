@@ -17,6 +17,8 @@ import {
   NotificationItem,
   DiscountApproval,
   DiscountBudgetTracker,
+  PostSalesFeedback,
+  FeedbackRating,
 } from '@/types';
 import { isValidUserRole } from './auth';
 import { canTransition, formatStageTimestamp } from './pipeline';
@@ -33,6 +35,7 @@ import {
   INITIAL_PROMO_RULES,
   INITIAL_BUDGET,
   INITIAL_NOTIFICATIONS,
+  INITIAL_FEEDBACKS,
   INITIAL_DISCOUNT_BUDGET,
   INITIAL_APPROVALS,
 } from './mock-data';
@@ -59,6 +62,7 @@ const STORAGE_KEYS = {
   PROMO_RULES: 'rmo_promo_rules_data_v2',
   BUDGET: 'rmo_budget_data_v2',
   NOTIFICATIONS: 'rmo_notifications_v1',
+  FEEDBACKS: 'rmo_feedback_v1',
   DISCOUNT_BUDGET: 'rmo_discount_budget_v1',
   APPROVALS: 'rmo_approvals_v1',
 };
@@ -1067,6 +1071,76 @@ export const resolveDiscountApproval = (
   return resolved;
 };
 
+export const getStoredFeedbacks = (): PostSalesFeedback[] => {
+  if (typeof window === 'undefined') return INITIAL_FEEDBACKS;
+  const val = localStorage.getItem(STORAGE_KEYS.FEEDBACKS);
+  if (!val) {
+    localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
+    return INITIAL_FEEDBACKS;
+  }
+  try {
+    const parsed = JSON.parse(val);
+    if (!Array.isArray(parsed)) {
+      localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
+      return INITIAL_FEEDBACKS;
+    }
+    return parsed as PostSalesFeedback[];
+  } catch {
+    return INITIAL_FEEDBACKS;
+  }
+};
+
+export const saveStoredFeedbacks = (feedbacks: PostSalesFeedback[]) => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(feedbacks));
+    notifyChange(STORAGE_KEYS.FEEDBACKS);
+  }
+};
+
+export const upsertOrderFeedback = (input: {
+  orderId: string;
+  rating: FeedbackRating;
+  comment?: string;
+  recordedBy: string;
+}): PostSalesFeedback[] => {
+  const current = getStoredFeedbacks();
+  const existing = current.find((f) => f.orderId === input.orderId);
+  const nowLabel = 'Just now';
+  let updated: PostSalesFeedback[];
+
+  if (existing) {
+    updated = current.map((f) =>
+      f.orderId === input.orderId
+        ? {
+            ...f,
+            rating: input.rating,
+            comment: input.comment?.trim() || f.comment,
+            recordedBy: input.recordedBy,
+            createdAt: nowLabel,
+          }
+        : f
+    );
+  } else {
+    let nextNum = current.length + 1;
+    const existingIds = new Set(current.map((f) => f.id));
+    while (existingIds.has(`FB-${String(nextNum).padStart(3, '0')}`)) {
+      nextNum += 1;
+    }
+    const newEntry: PostSalesFeedback = {
+      id: `FB-${String(nextNum).padStart(3, '0')}`,
+      orderId: input.orderId,
+      rating: input.rating,
+      comment: input.comment?.trim() || undefined,
+      recordedBy: input.recordedBy,
+      createdAt: nowLabel,
+    };
+    updated = [newEntry, ...current];
+  }
+
+  saveStoredFeedbacks(updated);
+  return updated;
+};
+
 export const resetAllToDemo = () => {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(INITIAL_LEADS));
@@ -1084,6 +1158,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.PROMO_RULES, JSON.stringify(INITIAL_PROMO_RULES));
     localStorage.setItem(STORAGE_KEYS.BUDGET, JSON.stringify(INITIAL_BUDGET));
     localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
+    localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
     localStorage.setItem(STORAGE_KEYS.DISCOUNT_BUDGET, JSON.stringify(INITIAL_DISCOUNT_BUDGET));
     localStorage.setItem(STORAGE_KEYS.APPROVALS, JSON.stringify(INITIAL_APPROVALS));
     try {
