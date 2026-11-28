@@ -6,7 +6,8 @@ export type UserRole =
   | 'S&RO Staff'
   | 'Legal & Compliance'
   | 'Warehousing'
-  | 'Finance';
+  | 'Finance'
+  | 'Marketing';
 
 export interface SeededUser {
   id: string;
@@ -425,6 +426,40 @@ export interface WarehouseReservation {
   createdAt: string;
   decidedBy?: string;
   decidedAt?: string;
+}
+
+export interface ForecastRow {
+  product: string;
+  month: string;
+  expectedRevenue: number;
+  units?: number;
+  opportunityCount?: number;
+  probabilityAvg?: number;
+}
+
+export interface SalesForecast {
+  id: string; // e.g. FCST-001
+  sentBy: string;
+  sentAt: string;
+  summary: string;
+  totalExpectedRevenue: number;
+  totalDeals: number;
+  rows: ForecastRow[];
+}
+
+export interface CampaignFeedbackMetric {
+  campaignCode: string;
+  campaignName: string;
+  kind: 'percent' | 'fixed' | 'seasonal';
+  discountValue: number;
+  startDate: string;
+  endDate: string;
+  leadsTouched: number;
+  quotationsIssued: number;
+  ordersWon: number;
+  revenueGenerated: number;
+  conversionRatePercent: number;
+  status: 'Converting' | 'Unused' | 'Expired';
 }
 
 

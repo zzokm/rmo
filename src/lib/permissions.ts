@@ -81,6 +81,10 @@ const ROLE_NAV_ITEMS: Record<UserRole, RoleNavItem[]> = {
   Finance: [
     { name: 'Finance Overview & Budget', href: '/finance', iconKey: 'finance' },
   ],
+  Marketing: [
+    { name: 'Campaign Feedback Reports', href: '/reports', iconKey: 'reports' },
+    { name: 'Promotional Rules', href: '/price-lists', iconKey: 'price-lists' },
+  ],
 };
 
 const DEFAULT_ROUTE_BY_ROLE: Record<UserRole, string> = {
@@ -92,6 +96,7 @@ const DEFAULT_ROUTE_BY_ROLE: Record<UserRole, string> = {
   'Legal & Compliance': '/legal',
   Warehousing: '/warehousing',
   Finance: '/finance',
+  Marketing: '/reports',
 };
 
 const EXTERNAL_ROLES: readonly UserRole[] = [
@@ -120,9 +125,9 @@ const ACTION_ROLES: Record<PermissionAction, readonly UserRole[]> = {
   manage_negotiations: INTERNAL_SALES_ROLES,
   manage_budget: INTERNAL_SALES_ROLES,
   manage_sales_orders: INTERNAL_SALES_ROLES,
-  view_price_lists: INTERNAL_SALES_ROLES,
+  view_price_lists: [...INTERNAL_SALES_ROLES, 'Marketing'],
   manage_promotional_rules: ['Sales Manager', 'S&RO Director', 'Executive'],
-  view_reports: INTERNAL_SALES_ROLES,
+  view_reports: [...INTERNAL_SALES_ROLES, 'Marketing'],
   search_sales_records: INTERNAL_SALES_ROLES,
   view_approvals: ['Sales Manager', 'S&RO Director', 'Executive'],
   view_legal_inbox: ['Legal & Compliance'],

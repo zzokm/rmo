@@ -17,6 +17,7 @@ import {
   DiscountApproval,
   DiscountBudgetTracker,
   CustomerLoyaltyAccount,
+  SalesForecast,
 } from '@/types';
 
 export const INITIAL_LEADS: Lead[] = [
@@ -1823,5 +1824,21 @@ export const INITIAL_DAILY_SUMMARIES: DailySummary[] = [
     generatedBy: 'Karim Mansour',
     generatedAt: '2026-11-26T17:30:00.000Z',
     status: 'Submitted',
+  },
+];
+
+export const INITIAL_FORECASTS: SalesForecast[] = [
+  {
+    id: 'FCST-2026-11-28-001',
+    sentBy: 'Karim Mansour (Sales Manager)',
+    sentAt: '2026-11-28T10:00:00.000Z',
+    summary: 'Q4 Pipeline Demand Forecast (Nov–Dec 2026)',
+    totalExpectedRevenue: 5130,
+    totalDeals: 3,
+    rows: [
+      { product: 'Alpine Shell', month: 'Nov 2026', expectedRevenue: 1800, units: 10, opportunityCount: 1, probabilityAvg: 75 },
+      { product: 'Trail Pack 40L', month: 'Nov 2026', expectedRevenue: 1560, units: 12, opportunityCount: 1, probabilityAvg: 50 },
+      { product: 'Summit Boots', month: 'Dec 2026', expectedRevenue: 1770, units: 15, opportunityCount: 1, probabilityAvg: 30 },
+    ],
   },
 ];

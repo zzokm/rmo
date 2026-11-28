@@ -9,6 +9,7 @@ export const USER_ROLES: readonly UserRole[] = [
   'Legal & Compliance',
   'Warehousing',
   'Finance',
+  'Marketing',
 ] as const;
 
 /**
@@ -78,6 +79,14 @@ export const SEEDED_USERS: readonly SeededUser[] = [
     password: 'RmoFin!2026',
     role: 'Finance',
     branch: 'Finance Cost Control',
+  },
+  {
+    id: 'USR-009',
+    name: 'Sara Mansour',
+    email: 's.mansour@rmo.com',
+    password: 'RmoMktg!2026',
+    role: 'Marketing',
+    branch: 'Marketing HQ',
   },
 ] as const;
 
