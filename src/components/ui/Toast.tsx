@@ -1,68 +1,60 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import React, { createContext, useContext, useCallback } from 'react';
+import { Toaster, toast as sonnerToast } from 'sonner';
 
-interface ToastMessage {
-  id: string;
-  type: 'success' | 'error' | 'info';
-  title: string;
+interface ToastOptions {
+  type?: 'success' | 'error' | 'info';
   message?: string;
 }
 
 interface ToastContextType {
-  toast: (title: string, options?: { type?: 'success' | 'error' | 'info'; message?: string }) => void;
+  toast: (title: string, options?: ToastOptions) => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const showToast = useCallback((title: string, options?: ToastOptions) => {
+    const toastType = options?.type || 'success';
+    const toastData = options?.message ? { description: options.message } : undefined;
 
-  const toast = useCallback((title: string, options?: { type?: 'success' | 'error' | 'info'; message?: string }) => {
-    const id = Math.random().toString(36).substring(2, 9);
-    const newToast: ToastMessage = {
-      id,
-      title,
-      type: options?.type || 'success',
-      message: options?.message,
-    };
-    setToasts((prev) => [...prev, newToast]);
-
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
+    if (toastType === 'error') {
+      sonnerToast.error(title, toastData);
+    } else if (toastType === 'info') {
+      sonnerToast(title, toastData);
+    } else {
+      sonnerToast.success(title, toastData);
+    }
   }, []);
 
-  const dismiss = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
-
   return (
-    <ToastContext.Provider value={{ toast }}>
+    <ToastContext.Provider value={{ toast: showToast }}>
       {children}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className="pointer-events-auto bg-white rounded-lg shadow-lg border border-[#e1e3de] p-4 flex items-start gap-3 transform transition-all duration-300 animate-in slide-in-from-bottom-2"
-          >
-            {t.type === 'success' && <CheckCircle2 className="w-5 h-5 text-[#2a5d34] shrink-0 mt-0.5" />}
-            {t.type === 'error' && <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />}
-            {t.type === 'info' && <Info className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />}
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-[#252925]">{t.title}</p>
-              {t.message && <p className="text-xs text-[#656665] mt-0.5">{t.message}</p>}
-            </div>
-            <button
-              onClick={() => dismiss(t.id)}
-              className="text-[#656665] hover:text-[#252925] p-0.5 rounded transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
-      </div>
+      <Toaster
+        position="bottom-right"
+        richColors
+        closeButton
+        toastOptions={{
+          className: 'font-sans',
+          style: {
+            fontFamily: 'var(--font-inter), var(--font-source-sans), system-ui, sans-serif',
+          },
+          classNames: {
+            toast:
+              'font-sans rounded-xl border border-[#E1E3DE] shadow-lg bg-[#F4F5F4] text-[#252925]',
+            title: 'font-semibold text-sm text-[#252925]',
+            description: 'text-xs text-[#656665]',
+            success:
+              '!bg-[#F4F5F4] !text-[#252925] !border-[#2A5D34]/35 [&_[data-icon]]:!text-[#2A5D34]',
+            error:
+              '!bg-[#FEF2F2] !text-[#252925] !border-[#A12F2F]/35 [&_[data-icon]]:!text-[#A12F2F]',
+            info: '!bg-white !text-[#252925] !border-[#E1E3DE] [&_[data-icon]]:!text-[#2A5D34]',
+            closeButton:
+              '!bg-white !border-[#E1E3DE] !text-[#252925] hover:!bg-[#E1E3DE]',
+          },
+        }}
+      />
     </ToastContext.Provider>
   );
 }
@@ -74,4 +66,3 @@ export function useToast() {
   }
   return context;
 }
-
