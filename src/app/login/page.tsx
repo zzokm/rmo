@@ -72,7 +72,9 @@ export default function LoginPage() {
     const preset = DEMO_ROLES.find((item) => item.email === cleanEmail.toLowerCase());
     const userRole =
       preset?.role ||
-      (cleanEmail.toLowerCase().includes('manager') || cleanEmail.toLowerCase().includes('vance')
+      (cleanEmail.toLowerCase().includes('director')
+        ? 'S&RO Director'
+        : cleanEmail.toLowerCase().includes('manager') || cleanEmail.toLowerCase().includes('vance')
         ? 'Sales Manager'
         : 'Sales Representative');
 

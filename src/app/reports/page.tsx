@@ -11,20 +11,24 @@ export default function ReportsPage() {
   const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'Sales Reports' | 'Forecast'>('Sales Reports');
+  const [dateRange, setDateRange] = useState('Oct 1, 2026 → Oct 31, 2026');
   const [branch, setBranch] = useState('All branches / regions');
   const [productLine, setProductLine] = useState('All product lines');
   const [rep, setRep] = useState('All Representatives');
 
+  const [openDateMenu, setOpenDateMenu] = useState(false);
   const [openBranchMenu, setOpenBranchMenu] = useState(false);
   const [openProductMenu, setOpenProductMenu] = useState(false);
   const [openRepMenu, setOpenRepMenu] = useState(false);
 
+  const dateRef = useRef<HTMLDivElement>(null);
   const branchRef = useRef<HTMLDivElement>(null);
   const productRef = useRef<HTMLDivElement>(null);
   const repRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
+      if (dateRef.current && !dateRef.current.contains(e.target as Node)) setOpenDateMenu(false);
       if (branchRef.current && !branchRef.current.contains(e.target as Node)) setOpenBranchMenu(false);
       if (productRef.current && !productRef.current.contains(e.target as Node)) setOpenProductMenu(false);
       if (repRef.current && !repRef.current.contains(e.target as Node)) setOpenRepMenu(false);
@@ -33,6 +37,12 @@ export default function ReportsPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const dateOptions = [
+    'Oct 1, 2026 → Oct 31, 2026',
+    'Current Month (Nov 2026)',
+    'Q3 2026 (Jul – Sep)',
+    'FY2026 Year-to-Date',
+  ];
   const branchOptions = ['All branches / regions', 'Denver', 'Boulder', 'Aspen'];
   const productOptions = ['All product lines', 'Apparel', 'Footwear', 'Equipment'];
   const repOptions = ['All Representatives', 'Alex Morgan', 'Jordan Lee', 'Sam Reyes'];
@@ -163,14 +173,43 @@ export default function ReportsPage() {
 
         {/* 4 Filters Row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full">
-          <div>
+          <div ref={dateRef} className="relative">
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
               Date Range
             </label>
-            <div className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925]">
-              <span className="truncate">Oct 1, 2026 → Oct 31, 2026</span>
+            <button
+              type="button"
+              onClick={() => {
+                setOpenDateMenu(!openDateMenu);
+                setOpenBranchMenu(false);
+                setOpenProductMenu(false);
+                setOpenRepMenu(false);
+              }}
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+            >
+              <span className="truncate">{dateRange}</span>
               <Calendar className="w-4 h-4 text-[#252925] opacity-70 shrink-0 ml-1" />
-            </div>
+            </button>
+            {openDateMenu && (
+              <div className="absolute top-full mt-1 left-0 w-full bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30">
+                {dateOptions.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => {
+                      setDateRange(d);
+                      setOpenDateMenu(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#e1e3de]/50 cursor-pointer ${
+                      dateRange === d ? 'text-[#2a5d34] font-semibold bg-[#e1e3de]/30' : 'text-[#252925]'
+                    }`}
+                  >
+                    <span className="truncate">{d}</span>
+                    {dateRange === d && <Check className="w-3.5 h-3.5 text-[#2a5d34] shrink-0" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div ref={branchRef} className="relative">

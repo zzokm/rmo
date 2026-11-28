@@ -154,16 +154,44 @@ export const saveStoredOpportunities = (opps: Opportunity[]) => {
   }
 };
 
-export const updateOpportunityStage = (oppId: string, newStage: Opportunity['stage']) => {
+export const updateOpportunityStage = (
+  oppId: string,
+  newStage: Opportunity['stage'],
+  actor = 'REP-001'
+) => {
   const opps = getStoredOpportunities();
-  const updated = opps.map((o) => (o.id === oppId ? { ...o, stage: newStage } : o));
+  const updated = opps.map((o) => {
+    if (o.id !== oppId) return o;
+    const history = o.stageHistory ?? [
+      { stage: o.stage, date: '30 Oct 2026 · 09:00', actor },
+    ];
+    const nextHistory =
+      o.stage === newStage
+        ? history
+        : [{ stage: newStage, date: 'Just now', actor }, ...history];
+    return { ...o, stage: newStage, stageHistory: nextHistory };
+  });
   saveStoredOpportunities(updated);
   return updated;
 };
 
-export const updateOpportunity = (oppId: string, partial: Partial<Opportunity>) => {
+export const updateOpportunity = (
+  oppId: string,
+  partial: Partial<Opportunity>,
+  actor = 'REP-001'
+) => {
   const opps = getStoredOpportunities();
-  const updated = opps.map((o) => (o.id === oppId ? { ...o, ...partial } : o));
+  const updated = opps.map((o) => {
+    if (o.id !== oppId) return o;
+    let nextHistory = o.stageHistory;
+    if (partial.stage && partial.stage !== o.stage) {
+      const baseHistory = o.stageHistory ?? [
+        { stage: o.stage, date: '30 Oct 2026 · 09:00', actor },
+      ];
+      nextHistory = [{ stage: partial.stage, date: 'Just now', actor }, ...baseHistory];
+    }
+    return { ...o, ...partial, stageHistory: nextHistory };
+  });
   saveStoredOpportunities(updated);
   return updated;
 };
@@ -173,6 +201,66 @@ export const addOpportunity = (opp: Opportunity) => {
   const updated = [opp, ...opps];
   saveStoredOpportunities(updated);
   return updated;
+};
+
+export const convertLeadToOpportunity = (
+  leadId: string,
+  actor = 'REP-001'
+): { lead: Lead; opportunity: Opportunity } | null => {
+  const leads = getStoredLeads();
+  const lead = leads.find((l) => l.id === leadId);
+  if (!lead) return null;
+
+  const opps = getStoredOpportunities();
+  if (lead.status === 'Converted' && lead.opportunityId) {
+    const existingOpp = opps.find((o) => o.id === lead.opportunityId);
+    if (existingOpp) return { lead, opportunity: existingOpp };
+  }
+
+  let nextNum = opps.length + 1;
+  const existingIds = new Set(opps.map((o) => o.id));
+  while (existingIds.has(`OPP-${String(nextNum).padStart(3, '0')}`)) {
+    nextNum += 1;
+  }
+  const newOppId = `OPP-${String(nextNum).padStart(3, '0')}`;
+
+  const newOpp: Opportunity = {
+    id: newOppId,
+    title: `${lead.name} — ${lead.customerNeed}`,
+    customerName: lead.name,
+    tier: 'Trade',
+    stage: 'Qualified',
+    amount: lead.estimatedValue,
+    originalAmount: lead.estimatedValue,
+    assignedRep: lead.assignedTo && lead.assignedTo !== 'Unassigned' ? lead.assignedTo : 'Alex Morgan',
+    probability: 40,
+    expectedCloseDate: '2026-12-15',
+    linkedLeadId: lead.id,
+    notes: `Converted from ${lead.id} (${lead.email}).`,
+    stageHistory: [
+      { stage: 'Qualified', date: 'Just now', actor },
+      { stage: 'New', date: lead.capturedAt.replace(' (auto)', ''), actor: 'SYSTEM' },
+    ],
+  };
+
+  const updatedLead: Lead = {
+    ...lead,
+    status: 'Converted',
+    opportunityId: newOppId,
+    timeline: [
+      ...(lead.timeline || []),
+      {
+        date: 'Just now',
+        action: `Qualified → Converted (${newOppId})`,
+        actor,
+      },
+    ],
+  };
+
+  saveStoredOpportunities([newOpp, ...opps]);
+  saveStoredLeads(leads.map((l) => (l.id === leadId ? updatedLead : l)));
+
+  return { lead: updatedLead, opportunity: newOpp };
 };
 
 export const getStoredQuotation = (): Quotation => {

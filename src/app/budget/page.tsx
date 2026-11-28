@@ -15,14 +15,22 @@ export default function BudgetPage() {
   const [activeTab, setActiveTab] = useState<'Budget Request' | 'Approval Status' | 'Approval Details'>('Budget Request');
   const [requestedAmount, setRequestedAmount] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [submittedAmount, setSubmittedAmount] = useState(350000);
+
+  const isSubmitted = budget?.submissionStatus === 'Submitted';
+  const displayedBudget = budget?.approvedBudget ?? budget?.requestedAmount ?? 350000;
+  const displayedUtilization = budget?.budgetUtilization ?? 42.5;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const val = parseFloat(requestedAmount.replace('$', '').replace(/,/g, '')) || 350000;
-    setSubmitted(true);
-    setSubmittedAmount(val);
+    const parsed = parseFloat(requestedAmount.replace('$', '').replace(/,/g, ''));
+    if (requestedAmount.trim() && (Number.isNaN(parsed) || parsed <= 0)) {
+      toast('Invalid Budget Amount', {
+        message: 'Enter a valid positive budget amount for FY2026.',
+        type: 'error',
+      });
+      return;
+    }
+    const val = !Number.isNaN(parsed) && parsed > 0 ? parsed : 350000;
 
     saveStoredBudget({
       ...budget,
@@ -31,6 +39,7 @@ export default function BudgetPage() {
       financeStatus: 'Approved',
       approvedBudget: val,
       budgetUtilization: 42.5,
+      submittedAt: 'Nov 02, 2026',
     });
 
     toast('Budget Request Submitted', {
@@ -44,9 +53,10 @@ export default function BudgetPage() {
     setTimeout(() => {
       setIsRefreshing(false);
       toast('Status Synchronized', {
-        message: submitted
-          ? `Finance status confirmed: Approved for FY2026 ($${submittedAmount.toLocaleString()}).`
+        message: isSubmitted
+          ? `Finance status confirmed: ${budget?.financeStatus || 'Approved'} for FY2026 ($${displayedBudget.toLocaleString()}).`
           : 'External finance check complete: No submission pending.',
+        type: 'info',
       });
     }, 500);
   };
@@ -110,9 +120,9 @@ export default function BudgetPage() {
 
         {/* Tab 1: Budget Request (Default) */}
         {activeTab === 'Budget Request' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full items-start min-w-0">
             {/* Left Card: Submit Budget Request */}
-            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-4">
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-4 min-w-0">
               <h3 className="text-[16px] sm:text-[18px] font-bold text-[#252925]">
                 Submit Budget Request
               </h3>
@@ -126,7 +136,7 @@ export default function BudgetPage() {
                     type="text"
                     disabled
                     value="FY2026"
-                    className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+                    className="w-full h-[38px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
                   />
                 </div>
 
@@ -157,25 +167,27 @@ export default function BudgetPage() {
 
                 {/* Submission Status Box */}
                 <div className={`rounded-[8px] p-3 flex items-start gap-2.5 text-[12px] ${
-                  submitted ? 'bg-[#e5ede1] text-[#2a5d34]' : 'bg-[#e1e3de] text-[#252925]'
+                  isSubmitted ? 'bg-[#e5ede1] text-[#2a5d34]' : 'bg-[#e1e3de] text-[#252925]'
                 }`}>
-                  {submitted ? (
+                  {isSubmitted ? (
                     <CheckCircle2 className="w-4 h-4 text-[#2a5d34] shrink-0 mt-0.5" />
                   ) : (
                     <Info className="w-4 h-4 text-[#656665] shrink-0 mt-0.5" />
                   )}
                   <div>
                     <div className="font-bold text-[13px]">Submission Status</div>
-                    <div className={submitted ? 'text-[#2a5d34] font-medium' : 'text-[#656665]'}>
-                      {submitted ? 'Submitted · FY2026 request pending finance' : 'Not submitted'}
+                    <div className={isSubmitted ? 'text-[#2a5d34] font-medium' : 'text-[#656665]'}>
+                      {isSubmitted
+                        ? `Submitted · FY2026 ($${displayedBudget.toLocaleString()})`
+                        : 'Not submitted'}
                     </div>
                   </div>
                 </div>
               </form>
             </div>
 
-            {/* Right Column: Finance Approval & Daily Sales Summary */}
-            <div className="space-y-4">
+            {/* Right Column: Finance Approval */}
+            <div className="space-y-4 min-w-0">
               {/* Finance Approval Card */}
               <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5">
                 <div className="flex items-center justify-between">
@@ -190,20 +202,20 @@ export default function BudgetPage() {
                 <div className="space-y-2.5 text-[13px] text-[#252925]">
                   <div className="flex items-center justify-between border-b border-[#d1d6cd] pb-2">
                     <span>Finance Approval Status</span>
-                    <span className={submitted ? 'text-[#2a5d34] font-semibold' : 'text-[#656665]'}>
-                      {submitted ? 'Approved' : 'Not received'}
+                    <span className={isSubmitted ? 'text-[#2a5d34] font-semibold' : 'text-[#656665]'}>
+                      {isSubmitted ? budget?.financeStatus || 'Approved' : 'Not received'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between border-b border-[#d1d6cd] pb-2">
                     <span>Approved Budget</span>
-                    <span className={submitted ? 'text-[#252925] font-bold' : 'text-[#656665]'}>
-                      {submitted ? `$${submittedAmount.toLocaleString()}` : '—'}
+                    <span className={isSubmitted ? 'text-[#252925] font-bold' : 'text-[#656665]'}>
+                      {isSubmitted ? `$${displayedBudget.toLocaleString()}` : '—'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span>Budget Utilization</span>
-                    <span className={submitted ? 'text-[#2a5d34] font-semibold' : 'text-[#656665]'}>
-                      {submitted ? '42.5%' : '—'}
+                    <span className={isSubmitted ? 'text-[#2a5d34] font-semibold' : 'text-[#656665]'}>
+                      {isSubmitted ? `${displayedUtilization}%` : '—'}
                     </span>
                   </div>
                 </div>

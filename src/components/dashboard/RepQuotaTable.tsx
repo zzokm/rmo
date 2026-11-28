@@ -51,9 +51,9 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
   else if (rep === 'Sam Reyes' || branch === 'Aspen') forecastVal = '$30,900';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full lg:h-[196px]">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full lg:h-[196px] min-w-0">
       {/* Left: Quota Attainment by Representative */}
-      <div className="col-span-1 lg:col-span-8 bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col justify-between">
+      <div className="col-span-1 lg:col-span-8 bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col justify-between min-w-0">
         <div className="px-4 py-3.5 border-b border-[#d1d6cd] flex items-center justify-between">
           <h3 className="text-[14px] font-medium text-[#252925]">
             Quota Attainment by Representative
@@ -98,7 +98,7 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
       </div>
 
       {/* Right: Pipeline Forecast */}
-      <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between min-h-[170px] lg:min-h-0">
+      <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between min-h-[170px] lg:min-h-0 min-w-0">
         <div>
           <h3 className="text-[18px] font-bold text-[#252925]">
             Pipeline Forecast

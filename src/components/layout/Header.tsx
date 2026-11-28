@@ -279,7 +279,15 @@ export function Header({
     matchedOrders.length +
     matchedProducts.length;
 
-  const handleSelectResult = (path: string) => {
+  const handleSelectResult = (
+    path: string,
+    recordSelection?: { type: 'lead' | 'opp'; id: string }
+  ) => {
+    if (typeof window !== 'undefined' && recordSelection) {
+      const key =
+        recordSelection.type === 'lead' ? 'rmo_selected_lead_id' : 'rmo_selected_opp_id';
+      sessionStorage.setItem(key, recordSelection.id);
+    }
     setIsSearchOpen(false);
     setSearchVal('');
     router.push(path);
@@ -383,7 +391,9 @@ export function Header({
                         {matchedLeads.slice(0, 4).map((lead) => (
                           <div
                             key={lead.id}
-                            onClick={() => handleSelectResult('/leads')}
+                            onClick={() =>
+                              handleSelectResult('/leads', { type: 'lead', id: lead.id })
+                            }
                             className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
                           >
                             <div>
@@ -415,7 +425,9 @@ export function Header({
                         {matchedOpps.slice(0, 4).map((opp) => (
                           <div
                             key={opp.id}
-                            onClick={() => handleSelectResult('/opportunities')}
+                            onClick={() =>
+                              handleSelectResult('/opportunities', { type: 'opp', id: opp.id })
+                            }
                             className="px-3.5 py-2 hover:bg-[#e5ede1]/60 cursor-pointer flex items-center justify-between transition-colors"
                           >
                             <div>

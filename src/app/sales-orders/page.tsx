@@ -4,13 +4,14 @@ import React, { useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
-import { addCancellation, addSalesOrder } from '@/lib/storage';
+import { addCancellation, addSalesOrder, saveStoredQuotation } from '@/lib/storage';
+import { evaluateDiscountPolicy } from '@/lib/discount-policy';
 import { useToast } from '@/components/ui/Toast';
 import { AlertCircle, ChevronDown, RotateCcw, Info, CheckCircle2 } from 'lucide-react';
 import { CancellationRefundRequest, SalesOrder } from '@/types';
 
 export default function SalesOrdersPage() {
-  const { salesOrders, cancellations, quotation, auth } = useRmoData();
+  const { salesOrders, cancellations, quotation, budget, auth } = useRmoData();
   const { toast } = useToast();
 
   const [requestType, setRequestType] = useState('Cancellation');
@@ -23,15 +24,22 @@ export default function SalesOrdersPage() {
   const [customerAccepted, setCustomerAccepted] = useState(false);
   const [stockReserved, setStockReserved] = useState(false);
   const [discountApproved, setDiscountApproved] = useState(false);
-  const [legalReview] = useState(true);
 
   // Fulfillment handover state
   const [fulfillmentSent, setFulfillmentSent] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<SalesOrder | null>(null);
 
-  const allPrerequisitesMet = customerAccepted && stockReserved && discountApproved && legalReview;
+  const policy = evaluateDiscountPolicy(
+    quotation?.discountPercent ?? 15,
+    quotation?.discountAmount ?? 360,
+    budget
+  );
+  const requiresLegalReview = Boolean(quotation?.nonStandardLegalTerms);
+  const legalReview = !requiresLegalReview || quotation?.legalReviewStatus === 'Approved';
+  const allPrerequisitesMet =
+    customerAccepted && stockReserved && discountApproved && legalReview && !policy.exceedsBudget;
 
-  const handleResolvePrerequisite = (key: 'customer' | 'stock' | 'discount') => {
+  const handleResolvePrerequisite = (key: 'customer' | 'stock' | 'discount' | 'legal') => {
     if (key === 'customer') {
       setCustomerAccepted(true);
       toast('Customer Acceptance Confirmed', {
@@ -45,9 +53,26 @@ export default function SalesOrdersPage() {
         type: 'success',
       });
     } else if (key === 'discount') {
+      if (policy.exceedsBudget) {
+        toast('Budget Limit Exceeded', {
+          message: 'Discount exceeds remaining annual S&RO budget. Adjust quotation discount first.',
+          type: 'error',
+        });
+        return;
+      }
       setDiscountApproved(true);
       toast('Discount Approved', {
-        message: '15% commercial discount approved by S&RO Sales Manager.',
+        message: `${quotation?.discountPercent ?? 15}% commercial discount approved by ${policy.approver}.`,
+        type: 'success',
+      });
+    } else if (key === 'legal') {
+      saveStoredQuotation({
+        ...quotation,
+        nonStandardLegalTerms: true,
+        legalReviewStatus: 'Approved',
+      });
+      toast('Legal Review Approved', {
+        message: 'Legal & Compliance approved non-standard contract terms on QUO-001.',
         type: 'success',
       });
     }
@@ -71,6 +96,7 @@ export default function SalesOrdersPage() {
     };
 
     addSalesOrder(newOrder);
+    saveStoredQuotation({ ...quotation, status: 'Converted' });
     setCreatedOrder(newOrder);
     toast('Order Confirmed', {
       message: `${newOrderId} created from QUO-001. Ready for Warehousing handover.`,
@@ -198,9 +224,9 @@ export default function SalesOrdersPage() {
         </div>
 
         {/* Main 12-col Grid: Left 8 cols, Right 4 cols */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start min-w-0">
           {/* Left Column */}
-          <div className="col-span-1 lg:col-span-8 space-y-4">
+          <div className="col-span-1 lg:col-span-8 space-y-4 min-w-0 w-full">
             {/* Order Confirmation Card */}
             <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5">
               <div className="flex items-center justify-between">
@@ -272,7 +298,7 @@ export default function SalesOrdersPage() {
                     <Info className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="text-[12px]">
                       <div className="font-bold text-[13px]">S&amp;RO Discount Review</div>
-                      <div>Approval status not recorded — S&amp;RO / Sales Manager.</div>
+                      <div>Approval status not recorded — {policy.badgeLabel}.</div>
                     </div>
                   </div>
                 ) : (
@@ -280,19 +306,42 @@ export default function SalesOrdersPage() {
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="text-[12px]">
                       <div className="font-bold text-[13px]">S&amp;RO Discount Review</div>
-                      <div>Approved by S&amp;RO Sales Manager</div>
+                      <div>Approved by {policy.approver} ({quotation?.discountPercent ?? 15}%)</div>
                     </div>
                   </div>
                 )}
 
                 {/* 4. Legal Review */}
-                <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#495d43]">
-                  <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div className="text-[12px]">
-                    <div className="font-bold text-[13px]">Legal Review</div>
-                    <div>Not required — Standard terms</div>
+                {!requiresLegalReview ? (
+                  <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#495d43]">
+                    <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Legal Review</div>
+                      <div>Not required — Standard terms</div>
+                    </div>
                   </div>
-                </div>
+                ) : !legalReview ? (
+                  <div
+                    onClick={() => handleResolvePrerequisite('legal')}
+                    title="Click to record Legal & Compliance approval"
+                    data-testid="sales-order-legal-blocked"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f] cursor-pointer hover:bg-[#fae2de] transition-colors"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Legal &amp; Compliance Review Required</div>
+                      <div>Non-standard terms flagged on QUO-001 — click to record Legal Counsel approval.</div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px]">Legal &amp; Compliance Review</div>
+                      <div>Verified — Legal Counsel approved non-standard terms</div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Action row */}
@@ -388,7 +437,7 @@ export default function SalesOrdersPage() {
           </div>
 
           {/* Right Column: Cancellation / Refund */}
-          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5">
+          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5 min-w-0 w-full">
             <div className="flex items-center justify-between">
               <h3 className="text-[18px] font-bold text-[#252925]">
                 Cancellation / Refund
