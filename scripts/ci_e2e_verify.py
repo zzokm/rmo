@@ -538,8 +538,8 @@ def check_core_interactions(browser) -> None:
         f"Expected non-Trade tier default basePrice 180.00 for SKU-003, got {added_base_price.input_value()}"
     )
 
-    # Past validUntil inline validation error & Draft future-date restoration
-    page.locator('[data-testid="quotation-row-QUO-001"]').click()
+    # Past validUntil inline validation error & Draft future-date restoration (on Draft QUO-006)
+    page.locator('[data-testid="quotation-row-QUO-006"]').click()
     valid_until_input = page.locator('[data-testid="quotation-valid-until-input"]')
     valid_until_input.fill("2026-10-15")
     assert page.locator('[data-testid="quotation-valid-until-error"]').is_visible(), (

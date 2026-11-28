@@ -121,15 +121,15 @@ function QuotationsContent() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Resolve active quotation from URL param, manual selection, sessionStorage, or first seeded quotation
+  // Resolve active quotation: manual selection takes priority over query param so clicking a row in the list switches quotes immediately
   const activeQuotation: Quotation = useMemo(() => {
-    const targetId = queryQuoteId || manualSelectedId || getSelectedQuotationId();
+    const targetId = manualSelectedId || queryQuoteId || getSelectedQuotationId();
     if (targetId) {
       const found = quotations.find((q) => q.id === targetId);
       if (found) return found;
     }
     return quotations[0];
-  }, [quotations, queryQuoteId, manualSelectedId]);
+  }, [quotations, manualSelectedId, queryQuoteId]);
 
   useEffect(() => {
     if (activeQuotation?.id) {
