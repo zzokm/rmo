@@ -131,9 +131,11 @@ def check_all_routes_and_viewports(browser) -> None:
             page.wait_for_url("**/login", timeout=10000)
             print(f"[{vp_name}] Unauthenticated / redirected to /login cleanly")
 
-        # Authenticate via /login first
+        # Authenticate via /login as Sales Manager (Karim Mansour)
         resp = page.goto(f"{BASE_URL}/login", wait_until="networkidle")
         assert resp is not None and resp.status == 200, f"[{vp_name}] /login returned {resp}"
+        prefilled_pw = page.locator("#rmo-login-password").input_value()
+        assert prefilled_pw == "", f"[{vp_name}] Login password should not be prefilled, got {prefilled_pw!r}"
         login_overflow = page.evaluate(
             """() => ({
                 scrollW: document.documentElement.scrollWidth,
@@ -147,6 +149,7 @@ def check_all_routes_and_viewports(browser) -> None:
         ), f"[{vp_name}] /login horizontal overflow: {login_overflow}"
         print(f"[{vp_name}] /login -> HTTP 200, no overflow ({login_overflow['scrollW']} <= {login_overflow['innerW']})")
 
+        page.locator('[data-testid="demo-account-USR-002"]').click()
         page.click('button[type="submit"]')
         page.wait_for_url(f"{BASE_URL}/", timeout=10000)
 
@@ -175,6 +178,30 @@ def check_all_routes_and_viewports(browser) -> None:
                     f"[{vp_name}] {route} leaked legacy 'SCM' terminology in UI text"
                 )
             print(f"[{vp_name}] {route:<15} -> HTTP 200, no overflow ({metrics['scrollW']} <= {metrics['innerW']})")
+
+        # Verify external-role workspaces fit cleanly across viewports
+        for role_id, ext_route in [("USR-006", "/legal"), ("USR-007", "/warehousing"), ("USR-008", "/finance")]:
+            page.locator('[data-testid="user-profile-button"]:visible').first.click()
+            page.locator(f'[data-testid="role-switch-{role_id}"]:visible').first.click()
+            page.wait_for_url(f"**{ext_route}", timeout=10000)
+            page.wait_for_timeout(200)
+            ext_metrics = page.evaluate(
+                """() => ({
+                    scrollW: document.documentElement.scrollWidth,
+                    bodyScrollW: document.body.scrollWidth,
+                    innerW: window.innerWidth,
+                })"""
+            )
+            assert (
+                ext_metrics["scrollW"] <= ext_metrics["innerW"] + 2
+                and ext_metrics["bodyScrollW"] <= ext_metrics["innerW"] + 2
+            ), f"[{vp_name}] {ext_route} horizontal overflow: {ext_metrics}"
+            print(f"[{vp_name}] {ext_route:<15} -> HTTP 200, no overflow ({ext_metrics['scrollW']} <= {ext_metrics['innerW']})")
+
+        # Switch back to Sales Manager for mobile drawer checks
+        page.locator('[data-testid="user-profile-button"]:visible').first.click()
+        page.locator('[data-testid="role-switch-USR-002"]:visible').first.click()
+        page.wait_for_url(f"{BASE_URL}/", timeout=10000)
 
         if vp_name == "mobile_375":
             # Verify mobile hamburger drawer and modal fit
@@ -245,8 +272,19 @@ def check_core_interactions(browser) -> None:
     )
     page.on("pageerror", lambda err: page_errors.append(f"pageerror: {err}"))
 
-    # 1. Login & Dashboard Recharts
+    # 1. Invalid Login Error + Valid Demo Account Login & Dashboard Recharts
     page.goto(f"{BASE_URL}/login", wait_until="networkidle")
+    assert page.locator('[data-testid="demo-accounts-panel"]').is_visible(), "Demo accounts panel missing on /login"
+    page.locator("#rmo-login-email").fill("k.mansour@rmo.com")
+    page.locator("#rmo-login-password").fill("WrongPassword123")
+    page.click('button[type="submit"]')
+    login_err = page.locator('[data-testid="login-error"]')
+    login_err.wait_for(state="visible", timeout=5000)
+    assert "Invalid email or password" in login_err.inner_text(), "Invalid credentials error not displayed"
+    assert "/login" in page.url, "Invalid login unexpectedly navigated away from /login"
+    print("[interaction] Invalid login error verified")
+
+    page.locator('[data-testid="demo-account-USR-002"]').click()
     page.click('button[type="submit"]')
     page.wait_for_url(f"{BASE_URL}/", timeout=10000)
     page.wait_for_selector(".recharts-responsive-container", timeout=10000)
@@ -556,7 +594,53 @@ def check_core_interactions(browser) -> None:
     page.wait_for_url("**/opportunities", timeout=10000)
     print("[interaction] Clickable breadcrumbs, flow stepper, and Back button navigation verified")
 
-    # 13. Sign out + strict unauthenticated redirect
+    # 13. Role Switcher, Hide-Not-Disable Guards & External Role Isolation
+    page.goto(f"{BASE_URL}/", wait_until="networkidle")
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-001"]:visible').first.click()
+    page.wait_for_url("**/leads", timeout=10000)
+    page.wait_for_timeout(200)
+
+    desktop_nav = page.locator('[data-testid="desktop-sidebar"] nav')
+    assert desktop_nav.locator('a[href="/"]').count() == 0, "Dashboard nav entry must be hidden for Sales Rep"
+    assert page.locator('[data-testid="assign-lead-button"]').count() == 0, (
+        "Lead Assign/Reassign button must be hidden for Sales Rep"
+    )
+    assert page.locator('[data-testid="page-flow-bar"] a[href="/"]').count() == 0, (
+        "Dashboard quick link in PageFlowBar must be hidden for Sales Rep"
+    )
+
+    # Verify reload preserves Rep session & direct visit to / redirects to /leads with guard notice
+    page.reload(wait_until="networkidle")
+    assert "Sales Representative" in page.locator('[data-testid="desktop-sidebar"]').inner_text(), (
+        "Active Rep role did not persist across reload"
+    )
+    page.goto(f"{BASE_URL}/", wait_until="networkidle")
+    page.wait_for_url("**/leads", timeout=10000)
+    print("[interaction] Sales Rep role switch, reload persistence, Dashboard/Lead-Assign hiding, and / guard redirect verified")
+
+    # Verify all 3 external roles have minimal nav and redirect away from sales URLs
+    external_checks = [
+        ("USR-006", "/legal", "Legal Review Inbox", "/leads"),
+        ("USR-007", "/warehousing", "Warehousing Availability", "/quotations"),
+        ("USR-008", "/finance", "Finance Overview & Budget", "/opportunities"),
+    ]
+    for role_id, home_route, nav_label, forbidden_route in external_checks:
+        page.locator('[data-testid="user-profile-button"]:visible').first.click()
+        page.locator(f'[data-testid="role-switch-{role_id}"]:visible').first.click()
+        page.wait_for_url(f"**{home_route}", timeout=10000)
+        page.wait_for_timeout(200)
+        nav_links = page.locator('[data-testid="desktop-sidebar"] nav a')
+        assert nav_links.count() == 1, f"External role {role_id} should have exactly 1 nav link, found {nav_links.count()}"
+        assert nav_label in nav_links.first.inner_text(), f"Expected '{nav_label}' in nav for {role_id}"
+        assert page.locator('[data-testid="desktop-sidebar"] nav a[href="/leads"]').count() == 0, (
+            f"External role {role_id} leaked /leads nav link"
+        )
+        page.goto(f"{BASE_URL}{forbidden_route}", wait_until="networkidle")
+        page.wait_for_url(f"**{home_route}", timeout=10000)
+    print("[interaction] External roles (Legal, Warehousing, Finance) minimal nav & URL guard redirects verified")
+
+    # 14. Sign out + strict unauthenticated redirect
     page.locator('button[aria-label="Sign out / switch user"]:visible').first.click()
     page.wait_for_url("**/login", timeout=10000)
     page.goto(f"{BASE_URL}/quotations", wait_until="networkidle")

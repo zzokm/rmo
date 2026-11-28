@@ -6,6 +6,7 @@ import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
 import { addLead, updateLead, convertLeadToOpportunity } from '@/lib/storage';
+import { can } from '@/lib/permissions';
 import { useToast } from '@/components/ui/Toast';
 import { ChevronDown, Check, X } from 'lucide-react';
 import { Lead } from '@/types';
@@ -13,6 +14,7 @@ import { Lead } from '@/types';
 export default function LeadsPage() {
   const { leads, auth } = useRmoData();
   const { toast } = useToast();
+  const canAssignLead = can(auth?.role, 'assign_lead');
 
   const [activeTab, setActiveTab] = useState('All');
   const [searchVal, setSearchVal] = useState('');
@@ -592,15 +594,18 @@ export default function LeadsPage() {
               )}
             </div>
 
-            {/* Assign / Reassign Button opens dedicated Modal */}
+            {/* Assign / Reassign Button opens dedicated Modal (Sales Manager only) */}
             <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => setIsAssignModalOpen(true)}
-                className="w-full h-[36px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <span>Assign / Reassign ▾</span>
-              </button>
+              {canAssignLead && (
+                <button
+                  type="button"
+                  data-testid="assign-lead-button"
+                  onClick={() => setIsAssignModalOpen(true)}
+                  className="w-full h-[36px] bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <span>Assign / Reassign ▾</span>
+                </button>
+              )}
 
               {selectedLead &&
                 selectedLead.status !== 'Converted' &&
@@ -650,8 +655,8 @@ export default function LeadsPage() {
         </div>
       </main>
 
-      {/* ================= MODAL: ASSIGN / REASSIGN ================= */}
-      {isAssignModalOpen && (
+      {/* ================= MODAL: ASSIGN / REASSIGN (Sales Manager only) ================= */}
+      {canAssignLead && isAssignModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in-50 duration-150">
           <div className="bg-white rounded-[10px] border border-[#d1d6cd] shadow-2xl w-full max-w-[500px] overflow-hidden">
             {/* Modal Header */}

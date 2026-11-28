@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AuthUser,
   Lead,
   Opportunity,
   Quotation,
@@ -13,6 +14,7 @@ import {
   BudgetRequest,
   NotificationItem,
 } from '@/types';
+import { isValidUserRole } from './auth';
 import {
   INITIAL_LEADS,
   INITIAL_OPPORTUNITIES,
@@ -34,12 +36,7 @@ import {
   isQuotationActiveForOpportunity,
 } from './quotations';
 
-export interface AuthUser {
-  email: string;
-  name: string;
-  role: string;
-  branch?: string;
-}
+export type { AuthUser };
 
 const STORAGE_KEYS = {
   AUTH: 'rmo_auth_user',
@@ -73,7 +70,12 @@ export const getStoredAuth = (): AuthUser | null => {
   }
   try {
     const parsed = JSON.parse(val);
-    if (parsed && typeof parsed.email === 'string' && parsed.email.trim().length > 0) {
+    if (
+      parsed &&
+      typeof parsed.email === 'string' &&
+      parsed.email.trim().length > 0 &&
+      isValidUserRole(parsed.role)
+    ) {
       return parsed as AuthUser;
     }
     return null;
