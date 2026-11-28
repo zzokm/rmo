@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
-import { addLead, updateLead, convertLeadToOpportunity } from '@/lib/storage';
-import { can } from '@/lib/permissions';
+import { addLead, updateLead, updateLeadStatus, convertLeadToOpportunity } from '@/lib/storage';
+import { can, canUpdateLeadStatus } from '@/lib/permissions';
 import { useToast } from '@/components/ui/Toast';
 import { ChevronDown, Check, X } from 'lucide-react';
-import { Lead } from '@/types';
+import { Lead, LeadStatus } from '@/types';
 
 export default function LeadsPage() {
   const { leads, auth } = useRmoData();
@@ -40,6 +40,11 @@ export default function LeadsPage() {
   const [openSourceMenu, setOpenSourceMenu] = useState(false);
   const [openOwnerMenu, setOpenOwnerMenu] = useState(false);
 
+  // Status control state
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [pendingUnqualified, setPendingUnqualified] = useState(false);
+  const [unqualifiedReason, setUnqualifiedReason] = useState('');
+
   // Inline Capture Form State (matching PDF Page 3)
   const [modalLeadName, setModalLeadName] = useState('Nora Patel');
   const [modalContactInfo, setModalContactInfo] = useState('nora.patel@');
@@ -67,9 +72,10 @@ export default function LeadsPage() {
   }, []);
 
   const sources = ['All approved sources', 'Web enquiry', 'Referral', 'Event', 'Partner', 'Direct'];
-  const owners = ['All representatives', 'Alex Morgan', 'Jordan Lee', 'Sam Reyes', 'Unassigned'];
+  const owners = ['All representatives', 'Omar Khaled', 'Alex Morgan', 'Jordan Lee', 'Sam Reyes', 'Unassigned'];
   const reps = [
-    { name: 'Alex Morgan', branch: 'Denver HQ', leadsCount: 6 },
+    { name: 'Omar Khaled', branch: 'Denver (HQ)', leadsCount: 1 },
+    { name: 'Alex Morgan', branch: 'Denver HQ', leadsCount: 5 },
     { name: 'Jordan Lee', branch: 'Boulder Outpost', leadsCount: 4 },
     { name: 'Sam Reyes', branch: 'Aspen Hub', leadsCount: 3 },
   ];
@@ -112,7 +118,8 @@ export default function LeadsPage() {
     }
 
     const nextId = `LEAD-${String(leads.length + 1).padStart(3, '0')}`;
-    const numericVal = parseFloat(modalEstValue.replace('$', '').replace(',', '')) || 3600;
+    const parsedVal = parseFloat(modalEstValue.replace(/[$,]/g, ''));
+    const numericVal = Number.isFinite(parsedVal) ? parsedVal : 3600;
 
     const newLead: Lead = {
       id: nextId,
@@ -171,59 +178,113 @@ export default function LeadsPage() {
     });
   };
 
-  const hasValidLeadQualificationData = (lead: Lead) =>
-    Boolean(
-      lead.customerNeed?.trim() &&
-        lead.estimatedValue > 0 &&
-        ((lead.email.includes('@') && lead.email.includes('.')) ||
-          (lead.phone && /^[+\d\s()-]{7,}$/.test(lead.phone.trim())))
-    );
+  const selectLead = (leadId: string) => {
+    setSelectedLeadId(leadId);
+    setStatusError(null);
+    setPendingUnqualified(false);
+    setUnqualifiedReason('');
+  };
 
-  const handleMarkQualified = () => {
-    if (!selectedLead || selectedLead.status === 'Converted' || selectedLead.status === 'Disqualified') return;
-    if (!hasValidLeadQualificationData(selectedLead)) {
-      toast('Qualification Blocked', {
-        message: 'Customer need, estimated value, and valid contact are required before qualifying.',
-        type: 'error',
-      });
-      return;
-    }
-
-    updateLead(selectedLead.id, {
-      status: 'Qualified',
-      timeline: [
-        ...(selectedLead.timeline || []),
-        {
-          date: 'Just now',
-          action: 'Lead status updated → Qualified',
-          actor: auth?.name || 'REP-001',
-        },
-      ],
-    });
-    toast('Lead Qualified', {
-      message: `${selectedLead.id} marked as Qualified. Ready for Opportunity conversion.`,
-      type: 'success',
-    });
+  const getQualificationMissingFields = (lead: Lead): string[] => {
+    const missing: string[] = [];
+    if (!lead.customerNeed?.trim()) missing.push('customer need');
+    if (!(lead.estimatedValue > 0)) missing.push('estimated value (> $0)');
+    const hasEmail = Boolean(lead.email?.includes('@') && lead.email?.includes('.'));
+    const hasPhone = Boolean(lead.phone && /^[+\d\s()-]{7,}$/.test(lead.phone.trim()));
+    if (!hasEmail && !hasPhone) missing.push('valid contact (email or phone)');
+    return missing;
   };
 
   const handleConvertToOpportunity = () => {
-    if (!selectedLead || selectedLead.status === 'Converted' || selectedLead.status === 'Disqualified') return;
-    if (!hasValidLeadQualificationData(selectedLead)) {
-      toast('Conversion Blocked', {
-        message: 'Qualification requires customer need, estimated value, and valid contact.',
+    if (!selectedLead || selectedLead.status === 'Converted' || selectedLead.status === 'Unqualified') return;
+    const missing = getQualificationMissingFields(selectedLead);
+    if (missing.length > 0) {
+      const msg = `Cannot qualify: missing ${missing.join(', ')}.`;
+      setStatusError(msg);
+      toast('Qualification Blocked', {
+        message: msg,
         type: 'error',
       });
       return;
     }
 
+    setStatusError(null);
     const res = convertLeadToOpportunity(selectedLead.id, auth?.name || 'REP-001');
     if (!res) return;
 
     toast('Lead Converted to Opportunity', {
-      message: `${selectedLead.id} converted → ${res.opportunity.id} (bidirectional link created).`,
+      message: `${selectedLead.id} qualified & converted → ${res.opportunity.id} (stage: New).`,
       type: 'success',
     });
   };
+
+  const handleStatusSelectChange = (nextValue: string) => {
+    if (!selectedLead || selectedLead.status === 'Converted') return;
+    setStatusError(null);
+
+    if (nextValue === 'Unqualified') {
+      setPendingUnqualified(true);
+      setUnqualifiedReason('');
+      return;
+    }
+
+    setPendingUnqualified(false);
+    setUnqualifiedReason('');
+
+    if (nextValue === 'Qualified') {
+      handleConvertToOpportunity();
+      return;
+    }
+
+    if (nextValue === selectedLead.status) return;
+    const updated = updateLeadStatus(
+      selectedLead.id,
+      nextValue as LeadStatus,
+      auth?.name || 'REP-001'
+    );
+    if (updated) {
+      toast('Status Updated', {
+        message: `${selectedLead.id} status changed to ${nextValue}.`,
+        type: 'success',
+      });
+    }
+  };
+
+  const handleConfirmUnqualified = () => {
+    if (!selectedLead || selectedLead.status === 'Converted') return;
+    const trimmed = unqualifiedReason.trim();
+    if (!trimmed) {
+      const msg = 'A short reason is required when marking a lead Unqualified.';
+      setStatusError(msg);
+      toast('Reason Required', {
+        message: msg,
+        type: 'error',
+      });
+      return;
+    }
+
+    setStatusError(null);
+    const updated = updateLeadStatus(
+      selectedLead.id,
+      'Unqualified',
+      auth?.name || 'REP-001',
+      trimmed
+    );
+    if (updated) {
+      setPendingUnqualified(false);
+      setUnqualifiedReason('');
+      toast('Lead Marked Unqualified', {
+        message: `${selectedLead.id} marked Unqualified and logged.`,
+        type: 'success',
+      });
+    }
+  };
+
+  const canEditSelectedStatus = Boolean(
+    selectedLead &&
+      selectedLead.status !== 'Converted' &&
+      canUpdateLeadStatus(auth, selectedLead.assignedTo)
+  );
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
@@ -249,7 +310,7 @@ export default function LeadsPage() {
 
         {/* Tab Filter Row */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[13px] font-medium text-[#252925] scrollbar-none">
-          {['All', 'New', 'Assigned', 'Qualified', 'Converted'].map((tab) => (
+          {['All', 'New', 'Assigned', 'Contacted', 'Qualified', 'Converted', 'Unqualified'].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -380,7 +441,7 @@ export default function LeadsPage() {
                       return (
                         <tr
                           key={lead.id}
-                          onClick={() => setSelectedLeadId(lead.id)}
+                          onClick={() => selectLead(lead.id)}
                           className={`h-[46px] cursor-pointer hover:bg-[#f4f5f4] transition-colors ${
                             isSelected ? 'bg-[#f4f5f4]/70 font-medium' : ''
                           }`}
@@ -390,7 +451,7 @@ export default function LeadsPage() {
                           <td className={`px-4 ${
                             lead.status === 'Converted'
                               ? 'text-[#2a5d34]'
-                              : lead.status === 'Disqualified'
+                              : lead.status === 'Unqualified'
                               ? 'text-[#a12f2f]'
                               : 'text-[#252925]'
                           }`}>
@@ -570,10 +631,12 @@ export default function LeadsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
+              <span
+                data-testid="lead-status-badge"
+                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
                 selectedLead?.status === 'Converted'
                   ? 'bg-[#e5ede1] text-[#2a5d34]'
-                  : selectedLead?.status === 'Disqualified'
+                  : selectedLead?.status === 'Unqualified'
                   ? 'bg-[#f9e9e6] text-[#a12f2f]'
                   : 'bg-[#e1e3de] text-[#252925]'
               }`}>
@@ -594,9 +657,9 @@ export default function LeadsPage() {
               )}
             </div>
 
-            {/* Assign / Reassign Button opens dedicated Modal (Sales Manager only) */}
-            <div className="space-y-2">
-              {canAssignLead && (
+            {/* Assign / Reassign (Sales Manager only, disabled/hidden once Converted) & Status Control */}
+            <div className="space-y-2.5">
+              {canAssignLead && selectedLead?.status !== 'Converted' && (
                 <button
                   type="button"
                   data-testid="assign-lead-button"
@@ -607,19 +670,89 @@ export default function LeadsPage() {
                 </button>
               )}
 
-              {selectedLead &&
-                selectedLead.status !== 'Converted' &&
-                selectedLead.status !== 'Disqualified' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
-                    {selectedLead.status !== 'Qualified' && (
-                      <button
-                        type="button"
-                        onClick={handleMarkQualified}
-                        className="w-full h-[34px] bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#eef6f0] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer"
+              {canEditSelectedStatus && selectedLead && (
+                <div className="space-y-2 pt-1 border-t border-[#e1e3de]">
+                  <div>
+                    <label
+                      htmlFor="lead-status-select"
+                      className="block text-[12px] font-medium text-[#252925] mb-1"
+                    >
+                      Update Status
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="lead-status-select"
+                        data-testid="lead-status-select"
+                        value={pendingUnqualified ? 'Unqualified' : selectedLead.status}
+                        onChange={(e) => handleStatusSelectChange(e.target.value)}
+                        className="w-full h-[36px] bg-white border border-[#d1d6cd] rounded-[6px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
                       >
-                        Mark Qualified
-                      </button>
-                    )}
+                        {selectedLead.status === 'Assigned' && !pendingUnqualified && (
+                          <option value="Assigned" disabled>
+                            Assigned
+                          </option>
+                        )}
+                        <option value="New">New</option>
+                        <option value="Contacted">Contacted</option>
+                        <option value="Qualified">Qualified</option>
+                        <option value="Unqualified">Unqualified</option>
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-[#252925] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {pendingUnqualified && (
+                    <div className="space-y-2 p-2.5 rounded-[6px] bg-[#f4f5f4] border border-[#d1d6cd]">
+                      <label
+                        htmlFor="unqualified-reason-input"
+                        className="block text-[12px] font-medium text-[#252925]"
+                      >
+                        Reason for Unqualified *
+                      </label>
+                      <input
+                        id="unqualified-reason-input"
+                        data-testid="unqualified-reason-input"
+                        type="text"
+                        value={unqualifiedReason}
+                        onChange={(e) => setUnqualifiedReason(e.target.value)}
+                        placeholder="e.g. Out of territory or budget mismatch"
+                        className="w-full h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          data-testid="confirm-unqualified-button"
+                          onClick={handleConfirmUnqualified}
+                          className="flex-1 h-[32px] bg-[#a12f2f] hover:bg-[#862424] text-white rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer"
+                        >
+                          Confirm Unqualified
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingUnqualified(false);
+                            setUnqualifiedReason('');
+                            setStatusError(null);
+                          }}
+                          className="px-3 h-[32px] bg-white border border-[#d1d6cd] hover:bg-[#e1e3de] text-[#252925] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {statusError && (
+                    <div
+                      data-testid="lead-status-error"
+                      role="alert"
+                      className="text-[12px] text-[#a12f2f] bg-[#f9e9e6] border border-[#f0c7bf] rounded-[6px] px-2.5 py-1.5"
+                    >
+                      {statusError}
+                    </div>
+                  )}
+
+                  {selectedLead.status !== 'Unqualified' && !pendingUnqualified && (
                     <button
                       type="button"
                       onClick={handleConvertToOpportunity}
@@ -627,8 +760,9 @@ export default function LeadsPage() {
                     >
                       Convert to Opportunity
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Status Log */}

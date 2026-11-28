@@ -23,7 +23,9 @@ export function RecentLeadsTable({ leads }: RecentLeadsTableProps) {
         return 'info';
       case 'New':
         return 'warning';
-      case 'Disqualified':
+      case 'Contacted':
+        return 'info';
+      case 'Unqualified':
         return 'error';
       default:
         return 'neutral';
