@@ -70,8 +70,8 @@ export interface Quotation {
   notes: string;
   promoEligible: boolean;
   promoMessage: string;
-  scmStatus: 'Offline' | 'Online' | 'Checked';
-  scmLastChecked: string;
+  warehouseStatus: 'Offline' | 'Online' | 'Checked';
+  warehouseLastChecked: string;
 }
 
 export interface NegotiationRound {
@@ -111,10 +111,14 @@ export interface CancellationRefundRequest {
   details: string;
 }
 
+export type SalesChannel = 'Approved List' | 'Direct Sales' | 'E-Commerce';
+export type ProductCategory = 'Apparel' | 'Footwear' | 'Equipment';
+
 export interface ProductItem {
   sku: string;
   name: string;
-  category: 'Apparel' | 'Footwear' | 'Equipment';
+  category: ProductCategory;
+  channels?: ('Direct Sales' | 'E-Commerce')[];
   basePrice: number;
   tradePrice: number;
   stock: number;
@@ -129,6 +133,8 @@ export interface PromotionalRule {
   period: string;
   discountText: string;
   status: 'Ineligible' | 'Scheduled' | 'Expired' | 'Active';
+  categories?: ProductCategory[];
+  channels?: ('Direct Sales' | 'E-Commerce')[];
 }
 
 export interface BudgetRequest {

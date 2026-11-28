@@ -261,7 +261,7 @@ def check_core_interactions(browser) -> None:
     page.goto(f"{BASE_URL}/quotations", wait_until="networkidle")
     page.locator('button:has-text("Retry Warehouse")').click()
     page.wait_for_selector("text=Warehouse Connected", timeout=5000)
-    print("[interaction] Quotations SCM warehouse check verified")
+    print("[interaction] Quotations Warehouse check verified")
 
     # 6. Sales Orders prerequisites + convert
     page.goto(f"{BASE_URL}/sales-orders", wait_until="networkidle")
@@ -274,16 +274,73 @@ def check_core_interactions(browser) -> None:
     assert page.locator('button:has-text("Order Confirmed")').is_visible(), "Order confirmation state not updated"
     print("[interaction] Sales Orders prerequisites & confirmation verified")
 
-    # 7. Reports SCM CSV export
+    # 7. Reports Warehouse CSV export
     page.goto(f"{BASE_URL}/reports", wait_until="networkidle")
     with tempfile.TemporaryDirectory() as tmpdir:
         with page.expect_download() as dl_info:
-            page.locator('button:has-text("Export for SCM")').click()
+            page.locator('button:has-text("Export for Warehouse")').click()
         dl = dl_info.value
         dest = Path(tmpdir) / dl.suggested_filename
         dl.save_as(str(dest))
-        assert dest.exists() and dest.stat().st_size > 100, "SCM export CSV missing or empty"
-        print(f"[interaction] SCM CSV export verified ({dl.suggested_filename}, {dest.stat().st_size} bytes)")
+        assert "Warehouse" in dl.suggested_filename, f"Expected Warehouse filename, got {dl.suggested_filename}"
+        assert dest.exists() and dest.stat().st_size > 100, "Warehouse export CSV missing or empty"
+        print(f"[interaction] Warehouse CSV export verified ({dl.suggested_filename}, {dest.stat().st_size} bytes)")
+
+    # 8. Price Lists filters & tier calculations
+    page.goto(f"{BASE_URL}/price-lists", wait_until="networkidle")
+    assert page.locator('label:text-is("Channel")').is_visible(), "Capitalized 'Channel' label missing"
+    assert page.locator("text=12 of 12 products").is_visible(), "Expected all 12 products initially"
+    assert page.locator("text=$120.00").first.is_visible(), "Expected Trade base price $120.00"
+
+    # Switch Customer Tier -> Retail (+15%) and Wholesale (-25%)
+    page.locator('button[aria-label="Customer Tier"]').click()
+    page.locator('button:has-text("Retail")').click()
+    assert page.locator("text=Approved Price List · Retail 2026").is_visible(), "Retail tier header not updated"
+    assert page.locator("text=$138.00").first.is_visible(), "Retail 115% price ($138.00) not displayed"
+
+    page.locator('button[aria-label="Customer Tier"]').click()
+    page.locator('button:has-text("Wholesale")').click()
+    assert page.locator("text=Approved Price List · Wholesale 2026").is_visible(), "Wholesale tier header not updated"
+    assert page.locator("text=$90.00").first.is_visible(), "Wholesale 75% price ($90.00) not displayed"
+
+    # Channel filter -> Direct Sales & E-Commerce subsets
+    page.locator('button[aria-label="Channel"]').click()
+    page.locator('button:has-text("Direct Sales")').click()
+    assert page.locator("text=7 of 12 products").is_visible(), "Direct Sales channel filter count mismatch"
+    assert page.locator("text=(3 of 4)").is_visible(), "Direct Sales promo rules count mismatch"
+
+    page.locator('button[aria-label="Channel"]').click()
+    page.locator('button:has-text("E-Commerce")').click()
+    assert page.locator("text=8 of 12 products").is_visible(), "E-Commerce channel filter count mismatch"
+    assert page.locator("text=(2 of 4)").is_visible(), "E-Commerce promo rules count mismatch"
+
+    # Category + Search filter across both tables
+    page.locator('button[aria-label="Category"]').click()
+    page.locator('button:has-text("Footwear")').click()
+    assert page.locator("text=2 of 12 products").is_visible(), "Footwear category count mismatch"
+    assert page.locator("text=(1 of 4)").is_visible(), "Footwear + E-Commerce promo rules count mismatch"
+
+    page.locator("#price-list-search").fill("Summit")
+    assert page.locator("text=1 of 12 products").is_visible(), "Search 'Summit' product count mismatch"
+    assert page.locator("text=Summit Launch Offer").is_visible(), "Search 'Summit' promo rule missing"
+
+    # Empty state + Reset filters
+    page.locator("#price-list-search").fill("NONEXISTENT-999")
+    assert page.locator("text=No approved products match your current filters.").is_visible(), "Products empty state missing"
+    assert page.locator("text=No promotional rules match your current filters.").is_visible(), "Promo rules empty state missing"
+
+    page.locator('button:has-text("Reset filters")').first.click()
+    assert page.locator("text=12 of 12 products").is_visible(), "Reset filters did not restore all products"
+    assert page.locator("text=(4 of 4)").is_visible(), "Reset filters did not restore all promo rules"
+    print("[interaction] Price Lists tier, channel, category, search, and reset filters verified")
+
+    # 9. Budget footer removal + Favicon HTTP 200
+    page.goto(f"{BASE_URL}/budget", wait_until="networkidle")
+    assert page.locator("text=© 2026 RMO. All rights reserved.").count() == 0, "Legacy budget footer still present"
+    for icon_path in ["/favicon.ico", "/icon.svg"]:
+        with urllib.request.urlopen(f"{BASE_URL}{icon_path}", timeout=5) as icon_resp:
+            assert icon_resp.status == 200, f"{icon_path} returned {icon_resp.status}"
+    print("[interaction] Budget footer removed and /favicon.ico + /icon.svg HTTP 200 verified")
 
     context.close()
     assert not console_errors, "Console errors during interactions:\n" + "\n".join(console_errors)

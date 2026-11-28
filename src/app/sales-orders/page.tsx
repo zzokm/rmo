@@ -39,7 +39,7 @@ export default function SalesOrdersPage() {
       });
     } else if (key === 'stock') {
       setStockReserved(true);
-      toast('Stock Reserved via SCM', {
+      toast('Stock Reserved via Warehouse', {
         message: 'Denver HQ warehouse inventory locked for quotation line items.',
         type: 'success',
       });
@@ -474,21 +474,23 @@ export default function SalesOrdersPage() {
             <div className="pt-2 space-y-2.5">
               <div className="flex items-center gap-0 text-[13px] border-b border-[#d1d6cd]">
                 <button
+                  type="button"
                   onClick={() => setActiveTab('Previous Requests')}
                   className={`px-3 py-1.5 rounded-t-[6px] border border-b-0 transition-colors cursor-pointer ${
                     activeTab === 'Previous Requests'
                       ? 'bg-[#e5ede1] border-[#828c6f] text-[#252925] font-medium'
-                      : 'border-transparent text-[#656665]'
+                      : 'border-transparent text-[#656665] hover:text-[#252925]'
                   }`}
                 >
                   Previous Requests
                 </button>
                 <button
+                  type="button"
                   onClick={() => setActiveTab('Order History')}
                   className={`px-3 py-1.5 rounded-t-[6px] border border-b-0 transition-colors cursor-pointer ${
                     activeTab === 'Order History'
                       ? 'bg-[#e5ede1] border-[#828c6f] text-[#252925] font-medium'
-                      : 'border-[#d1d6cd] text-[#252925] bg-white'
+                      : 'border-transparent text-[#656665] hover:text-[#252925]'
                   }`}
                 >
                   Order History

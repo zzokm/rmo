@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useToast } from '@/components/ui/Toast';
-import { exportScmDemandForecast } from '@/lib/export-scm';
+import { exportWarehouseDemandForecast } from '@/lib/export-warehouse';
 
 interface RepQuotaTableProps {
   rep?: string;
@@ -13,9 +13,9 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
   const { toast } = useToast();
 
   const handleExport = () => {
-    const count = exportScmDemandForecast({ filename: 'SCM_Demand_Forecast_Q4_2026.csv' });
-    toast('SCM Demand Forecast Exported', {
-      message: `Downloaded SCM_Demand_Forecast_Q4_2026.csv (${count} SKU projections synchronized).`,
+    const count = exportWarehouseDemandForecast({ filename: 'Warehouse_Demand_Forecast_Q4_2026.csv' });
+    toast('Warehouse Demand Forecast Exported', {
+      message: `Downloaded Warehouse_Demand_Forecast_Q4_2026.csv (${count} SKU projections synchronized).`,
       type: 'success',
     });
   };
@@ -116,7 +116,7 @@ export function RepQuotaTable({ rep = 'All representatives', branch = 'All branc
             onClick={handleExport}
             className="px-4 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
           >
-            Export for SCM
+            Export for Warehouse
           </button>
         </div>
       </div>
