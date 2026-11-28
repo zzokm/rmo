@@ -1078,15 +1078,16 @@ function QuotationsContent() {
             <div className="relative flex items-center">
               <input
                 type="number"
+                data-testid="quotation-discount-input"
                 min={0}
-                max={100}
+                max={50}
                 step={0.1}
                 disabled={isReadOnlySnapshot}
                 value={discountPercentVal}
                 onChange={(e) => {
                   const num = parseFloat(e.target.value);
                   updateDraft({
-                    discountPercent: isNaN(num) ? 0 : Math.min(100, Math.max(0, num)),
+                    discountPercent: isNaN(num) ? 0 : Math.min(50, Math.max(0, num)),
                   });
                 }}
                 className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] pl-3 pr-24 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34] disabled:bg-[#e1e3de] disabled:cursor-not-allowed"
