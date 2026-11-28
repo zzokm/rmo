@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
-import { addLead, updateLead } from '@/lib/storage';
+import { addLead, updateLead, convertLeadToOpportunity } from '@/lib/storage';
 import { useToast } from '@/components/ui/Toast';
 import { ChevronDown, Check, X } from 'lucide-react';
 import { Lead } from '@/types';
@@ -18,7 +18,16 @@ export default function LeadsPage() {
   const [searchVal, setSearchVal] = useState('');
   const [selectedSource, setSelectedSource] = useState('All approved sources');
   const [selectedOwner, setSelectedOwner] = useState('All representatives');
-  const [selectedLeadId, setSelectedLeadId] = useState('LEAD-001');
+  const [selectedLeadId, setSelectedLeadId] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const stored = sessionStorage.getItem('rmo_selected_lead_id');
+      if (stored) {
+        sessionStorage.removeItem('rmo_selected_lead_id');
+        return stored;
+      }
+    }
+    return 'LEAD-001';
+  });
 
   // Modals state
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
@@ -156,6 +165,60 @@ export default function LeadsPage() {
     setIsAssignModalOpen(false);
     toast('Lead Assigned', {
       message: `${selectedLead.id} assigned to ${selectedAssignRep}. Workload updated.`,
+      type: 'success',
+    });
+  };
+
+  const hasValidLeadQualificationData = (lead: Lead) =>
+    Boolean(
+      lead.customerNeed?.trim() &&
+        lead.estimatedValue > 0 &&
+        ((lead.email.includes('@') && lead.email.includes('.')) ||
+          (lead.phone && /^[+\d\s()-]{7,}$/.test(lead.phone.trim())))
+    );
+
+  const handleMarkQualified = () => {
+    if (!selectedLead || selectedLead.status === 'Converted' || selectedLead.status === 'Disqualified') return;
+    if (!hasValidLeadQualificationData(selectedLead)) {
+      toast('Qualification Blocked', {
+        message: 'Customer need, estimated value, and valid contact are required before qualifying.',
+        type: 'error',
+      });
+      return;
+    }
+
+    updateLead(selectedLead.id, {
+      status: 'Qualified',
+      timeline: [
+        ...(selectedLead.timeline || []),
+        {
+          date: 'Just now',
+          action: 'Lead status updated → Qualified',
+          actor: auth?.name || 'REP-001',
+        },
+      ],
+    });
+    toast('Lead Qualified', {
+      message: `${selectedLead.id} marked as Qualified. Ready for Opportunity conversion.`,
+      type: 'success',
+    });
+  };
+
+  const handleConvertToOpportunity = () => {
+    if (!selectedLead || selectedLead.status === 'Converted' || selectedLead.status === 'Disqualified') return;
+    if (!hasValidLeadQualificationData(selectedLead)) {
+      toast('Conversion Blocked', {
+        message: 'Qualification requires customer need, estimated value, and valid contact.',
+        type: 'error',
+      });
+      return;
+    }
+
+    const res = convertLeadToOpportunity(selectedLead.id, auth?.name || 'REP-001');
+    if (!res) return;
+
+    toast('Lead Converted to Opportunity', {
+      message: `${selectedLead.id} converted → ${res.opportunity.id} (bidirectional link created).`,
       type: 'success',
     });
   };
@@ -517,7 +580,12 @@ export default function LeadsPage() {
               {selectedLead?.opportunityId && (
                 <Link
                   href="/opportunities"
-                  className="text-[12px] text-[#252925] hover:underline flex items-center gap-1 font-normal ml-auto"
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && selectedLead.opportunityId) {
+                      sessionStorage.setItem('rmo_selected_opp_id', selectedLead.opportunityId);
+                    }
+                  }}
+                  className="text-[12px] text-[#2a5d34] hover:underline flex items-center gap-1 font-medium ml-auto"
                 >
                   Opportunity {selectedLead.opportunityId} →
                 </Link>
@@ -525,7 +593,7 @@ export default function LeadsPage() {
             </div>
 
             {/* Assign / Reassign Button opens dedicated Modal */}
-            <div>
+            <div className="space-y-2">
               <button
                 type="button"
                 onClick={() => setIsAssignModalOpen(true)}
@@ -533,6 +601,29 @@ export default function LeadsPage() {
               >
                 <span>Assign / Reassign ▾</span>
               </button>
+
+              {selectedLead &&
+                selectedLead.status !== 'Converted' &&
+                selectedLead.status !== 'Disqualified' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                    {selectedLead.status !== 'Qualified' && (
+                      <button
+                        type="button"
+                        onClick={handleMarkQualified}
+                        className="w-full h-[34px] bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#eef6f0] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer"
+                      >
+                        Mark Qualified
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleConvertToOpportunity}
+                      className="w-full h-[34px] bg-[#1c3e23] hover:bg-[#224b2a] text-white rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer"
+                    >
+                      Convert to Opportunity
+                    </button>
+                  </div>
+                )}
             </div>
 
             {/* Status Log */}

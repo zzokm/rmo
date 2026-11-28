@@ -114,9 +114,9 @@ export function ProductBranchCharts({
   ];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full lg:h-[270px]">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full lg:h-[270px] min-w-0">
       {/* 1. Sales by Product (Interactive Recharts BarChart) */}
-      <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
+      <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between min-w-0">
         <h3 className="text-[18px] font-bold text-[#252925]">
           Sales by Product
         </h3>
@@ -172,7 +172,7 @@ export function ProductBranchCharts({
       </div>
 
       {/* 2. Sales by Branch (Interactive Recharts PieChart Donut) */}
-      <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
+      <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between min-w-0">
         <h3 className="text-[18px] font-bold text-[#252925]">
           Sales by Branch
         </h3>
@@ -248,7 +248,7 @@ export function ProductBranchCharts({
       </div>
 
       {/* 3. Pipeline by Stage */}
-      <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between">
+      <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-5 flex flex-col justify-between min-w-0">
         <h3 className="text-[16px] font-normal text-[#252925]">
           Pipeline by Stage
         </h3>

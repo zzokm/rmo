@@ -37,6 +37,11 @@ export interface Opportunity {
   linkedQuoteId?: string; // QUO-001
   linkedLeadId?: string; // LEAD-001
   notes?: string;
+  stageHistory?: {
+    stage: string;
+    date: string;
+    actor: string;
+  }[];
 }
 
 export interface QuotationLineItem {
@@ -72,6 +77,9 @@ export interface Quotation {
   promoMessage: string;
   warehouseStatus: 'Offline' | 'Online' | 'Checked';
   warehouseLastChecked: string;
+  nonStandardLegalTerms?: boolean;
+  legalReviewStatus?: 'Not Required' | 'Pending Legal Review' | 'Approved' | 'Redlines Required' | 'Rejected';
+  legalNotes?: string;
 }
 
 export interface NegotiationRound {

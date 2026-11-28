@@ -6,19 +6,21 @@ import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
 import { addNegotiationRound, saveStoredQuotation, updateOpportunityStage } from '@/lib/storage';
+import { evaluateDiscountPolicy } from '@/lib/discount-policy';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, Info, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, Info, CheckCircle2, Scale, AlertTriangle } from 'lucide-react';
 
 export default function NegotiationsPage() {
   const router = useRouter();
-  const { negotiations, quotation } = useRmoData();
+  const { negotiations, quotation, budget } = useRmoData();
   const { toast } = useToast();
 
   const [revisedPrice, setRevisedPrice] = useState('$1,968');
   const [contactMethod, setContactMethod] = useState('Email + phone');
   const [revisedTerms, setRevisedTerms] = useState('18% discount · $1,968 total · Net 30');
   const [feedback, setFeedback] = useState('Client requested final confirmation before proceeding.');
-  const [rounds, setRounds] = useState(
+
+  const rounds =
     negotiations && negotiations.length > 0
       ? negotiations.map((n) => ({
           round: n.round,
@@ -42,31 +44,27 @@ export default function NegotiationsPage() {
             feedback: 'Client requested final offer confirmation.',
             date: 'Oct 29, 2026',
           },
-        ]
-  );
-  const [isAccepted, setIsAccepted] = useState(quotation?.status === 'Accepted');
+        ];
 
+  const isAccepted = quotation?.status === 'Accepted' || quotation?.status === 'Converted';
   const nextRevisionNum = rounds.length + 1;
+  const policy = evaluateDiscountPolicy(
+    quotation?.discountPercent ?? 15,
+    quotation?.discountAmount ?? 360,
+    budget
+  );
+  const nonStandardLegal = Boolean(quotation?.nonStandardLegalTerms);
+  const legalStatus = quotation?.legalReviewStatus ?? (nonStandardLegal ? 'Pending Legal Review' : 'Not Required');
 
   const handleSaveRevision = (e: React.FormEvent) => {
     e.preventDefault();
     const numPrice = parseFloat(revisedPrice.replace('$', '').replace(',', '')) || 1968;
 
-    const newRound = {
-      round: nextRevisionNum,
-      price: revisedPrice,
-      terms: revisedTerms,
-      feedback: feedback || 'Client accepted revised terms.',
-      date: 'Oct 30, 2026',
-    };
-
-    setRounds([...rounds, newRound]);
-
     addNegotiationRound({
       round: nextRevisionNum,
       offeredPrice: numPrice,
       terms: revisedTerms,
-      clientFeedback: feedback,
+      clientFeedback: feedback || 'Client accepted revised terms.',
       date: 'Oct 30, 2026',
       contactMethod,
       status: 'Completed',
@@ -79,7 +77,13 @@ export default function NegotiationsPage() {
   };
 
   const handleMarkAccepted = () => {
-    setIsAccepted(true);
+    if (policy.exceedsBudget) {
+      toast('Budget Exceeded', {
+        message: 'Proposed discount exceeds remaining annual S&RO budget.',
+        type: 'error',
+      });
+      return;
+    }
     saveStoredQuotation({
       ...quotation,
       status: 'Accepted',
@@ -89,6 +93,18 @@ export default function NegotiationsPage() {
 
     toast('Terms Accepted', {
       message: 'Quotation QUO-001 accepted by customer. OPP-001 moved to Closed Won.',
+      type: 'success',
+    });
+  };
+
+  const handleRecordLegalApproval = () => {
+    saveStoredQuotation({
+      ...quotation,
+      nonStandardLegalTerms: true,
+      legalReviewStatus: 'Approved',
+    });
+    toast('Legal Approval Recorded', {
+      message: 'Legal & Compliance approved non-standard clauses on QUO-001.',
       type: 'success',
     });
   };
@@ -119,9 +135,9 @@ export default function NegotiationsPage() {
         </div>
 
         {/* Main Content Grid: 8 cols Left, 4 cols Right */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 w-full items-start min-w-0">
           {/* Left: History Table + Review Status Card */}
-          <div className="col-span-1 lg:col-span-8 space-y-4">
+          <div className="col-span-1 lg:col-span-8 space-y-4 min-w-0 w-full">
             {/* Negotiation History Card */}
             <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden p-4 sm:p-5 space-y-3">
               <div>
@@ -168,16 +184,48 @@ export default function NegotiationsPage() {
               </h3>
 
               <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                <span className="text-[#252925] font-medium">Sales Manager Review:</span>
+                <span className="text-[#252925] font-medium">Discount Approval Tier:</span>
                 {isAccepted ? (
                   <span className="px-2.5 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    Approved & Closing Authorized · Morgan Ellis (MGR-001)
+                    Approved &amp; Closing Authorized · {policy.approver}
                   </span>
                 ) : (
                   <span className="px-2.5 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[12px] font-medium">
-                    Pending · Morgan Ellis (MGR-001)
+                    Pending · {policy.badgeLabel}
                   </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[#252925] font-medium">Legal &amp; Compliance:</span>
+                  {!nonStandardLegal ? (
+                    <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
+                      <Scale className="w-3.5 h-3.5 text-[#2a5d34]" />
+                      Standard terms · No legal block
+                    </span>
+                  ) : legalStatus === 'Approved' ? (
+                    <span className="px-2.5 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Non-standard terms Approved by Legal
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 bg-[#f9e9e6] text-[#a12f2f] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      {legalStatus} · Order confirmation locked
+                    </span>
+                  )}
+                </div>
+
+                {nonStandardLegal && legalStatus !== 'Approved' && (
+                  <button
+                    type="button"
+                    onClick={handleRecordLegalApproval}
+                    className="px-3 py-1 rounded-[6px] bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#eef6f0] text-[12px] font-medium cursor-pointer transition-colors"
+                  >
+                    Record Legal Approval
+                  </button>
                 )}
               </div>
 
@@ -186,14 +234,14 @@ export default function NegotiationsPage() {
                 <Info className="w-4 h-4 shrink-0 mt-0.5" />
                 <div className="text-[12px] leading-relaxed">
                   <div className="font-bold text-[13px] mb-0.5">Legal Boundary</div>
-                  External Legal provides standard contract templates and reviews non-standard terms. Sales Representative contacts Legal when required.
+                  External Legal provides standard contract templates and reviews non-standard terms. Order confirmation remains blocked until Legal approval is recorded.
                 </div>
               </div>
             </div>
           </div>
 
           {/* Right: Record Revision Card */}
-          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5">
+          <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5 min-w-0 w-full">
             <div>
               <h3 className="text-[18px] font-bold text-[#252925]">
                 Record Revision {nextRevisionNum}

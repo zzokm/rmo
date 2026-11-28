@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
@@ -13,7 +14,16 @@ export default function OpportunitiesPage() {
   const { opportunities, auth } = useRmoData();
   const { toast } = useToast();
 
-  const [selectedOppId, setSelectedOppId] = useState('OPP-001');
+  const [selectedOppId, setSelectedOppId] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const stored = sessionStorage.getItem('rmo_selected_opp_id');
+      if (stored) {
+        sessionStorage.removeItem('rmo_selected_opp_id');
+        return stored;
+      }
+    }
+    return 'OPP-001';
+  });
   const [requestedStage, setRequestedStage] = useState<OpportunityStage>('Closed Won');
   const [draftDealValue, setDraftDealValue] = useState<{ oppId: string; value: string } | null>(null);
   const [draftCloseDate, setDraftCloseDate] = useState<{ oppId: string; value: string } | null>(null);
@@ -45,7 +55,7 @@ export default function OpportunitiesPage() {
   ];
 
   const handleMoveStage = (oppId: string, targetStage: OpportunityStage) => {
-    updateOpportunityStage(oppId, targetStage);
+    updateOpportunityStage(oppId, targetStage, auth?.name || 'REP-001');
     toast('Stage Moved', {
       message: `${oppId} moved to ${targetStage} stage.`,
       type: 'success',
@@ -68,10 +78,14 @@ export default function OpportunitiesPage() {
       return;
     }
 
-    updateOpportunity(selectedOppId, {
-      stage: requestedStage,
-      notes: requestedStage === 'Closed Lost' ? `Lost Reason: ${lostReason}` : selectedOpp?.notes,
-    });
+    updateOpportunity(
+      selectedOppId,
+      {
+        stage: requestedStage,
+        notes: requestedStage === 'Closed Lost' ? `Lost Reason: ${lostReason}` : selectedOpp?.notes,
+      },
+      auth?.name || 'REP-001'
+    );
 
     toast('Stage Updated', {
       message: `${selectedOppId} moved to ${requestedStage} by ${auth?.name || 'REP-001'}`,
@@ -129,6 +143,22 @@ export default function OpportunitiesPage() {
     if (repName === 'Sam Reyes') return 'REP-003';
     return 'REP-001';
   };
+
+  const stageHistoryEntries =
+    selectedOpp?.stageHistory && selectedOpp.stageHistory.length > 0
+      ? selectedOpp.stageHistory
+      : [
+          {
+            stage: currentStage,
+            date: '30 Oct 2026 · 09:00',
+            actor: getRepId(selectedOpp?.assignedRep || 'Alex Morgan'),
+          },
+          {
+            stage: 'New',
+            date: '26 Oct 2026 · 08:30',
+            actor: getRepId(selectedOpp?.assignedRep || 'Alex Morgan'),
+          },
+        ];
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
@@ -318,14 +348,33 @@ export default function OpportunitiesPage() {
           {/* Form row 1: 4 fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-              <label className="block text-[13px] font-medium text-[#252925] mb-1">
-                Linked Lead
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[13px] font-medium text-[#252925]">
+                  Linked Lead
+                </label>
+                {selectedOpp?.linkedLeadId && (
+                  <Link
+                    href="/leads"
+                    onClick={() => {
+                      if (typeof window !== 'undefined' && selectedOpp.linkedLeadId) {
+                        sessionStorage.setItem('rmo_selected_lead_id', selectedOpp.linkedLeadId);
+                      }
+                    }}
+                    className="text-[11px] font-medium text-[#2a5d34] hover:underline"
+                  >
+                    View {selectedOpp.linkedLeadId} →
+                  </Link>
+                )}
+              </div>
               <input
                 type="text"
                 disabled
-                value={selectedOpp?.linkedLeadId ? `${selectedOpp.linkedLeadId} · ${selectedOpp.customerName}` : 'LEAD-001 · Maya Chen'}
-                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
+                value={
+                  selectedOpp?.linkedLeadId
+                    ? `${selectedOpp.linkedLeadId} · ${selectedOpp.customerName}`
+                    : 'Direct Opportunity · No linked lead'
+                }
+                className="w-full h-[38px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
               />
             </div>
 
@@ -423,22 +472,17 @@ export default function OpportunitiesPage() {
               Stage history
             </h3>
             <div className="space-y-1.5 text-[13px]">
-              <div className="h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 flex items-center justify-between text-[#252925]">
-                <span>Negotiation</span>
-                <span className="text-[#656665] text-[12px]">29 Oct 2026 · 09:42 · REP-001</span>
-              </div>
-              <div className="h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 flex items-center justify-between text-[#252925]">
-                <span>Proposal</span>
-                <span className="text-[#656665] text-[12px]">28 Oct 2026 · 14:18 · REP-001</span>
-              </div>
-              <div className="h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 flex items-center justify-between text-[#252925]">
-                <span>Qualified</span>
-                <span className="text-[#656665] text-[12px]">27 Oct 2026 · 11:06 · REP-001</span>
-              </div>
-              <div className="h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 flex items-center justify-between text-[#252925]">
-                <span>New</span>
-                <span className="text-[#656665] text-[12px]">26 Oct 2026 · 08:30 · REP-001</span>
-              </div>
+              {stageHistoryEntries.map((entry, idx) => (
+                <div
+                  key={`${entry.stage}-${idx}`}
+                  className="h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 flex items-center justify-between text-[#252925]"
+                >
+                  <span>{entry.stage}</span>
+                  <span className="text-[#656665] text-[12px]">
+                    {entry.date} · {entry.actor}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
 

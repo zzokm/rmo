@@ -341,6 +341,12 @@ export const INITIAL_OPPORTUNITIES: Opportunity[] = [
     linkedQuoteId: 'QUO-001',
     linkedLeadId: 'LEAD-001',
     notes: 'Client requested bulk expedition pricing. Rev 2 currently active.',
+    stageHistory: [
+      { stage: 'Negotiation', date: '29 Oct 2026 · 09:42', actor: 'REP-001' },
+      { stage: 'Proposal', date: '28 Oct 2026 · 14:18', actor: 'REP-001' },
+      { stage: 'Qualified', date: '27 Oct 2026 · 11:06', actor: 'REP-001' },
+      { stage: 'New', date: '26 Oct 2026 · 08:30', actor: 'REP-001' },
+    ],
   },
   {
     id: 'OPP-005',
@@ -496,6 +502,9 @@ export const INITIAL_QUOTATION: Quotation = {
   promoMessage: 'QUO-001: Order subtotal $2,400 is below the $2,500 minimum threshold. No promotion applied. Campaign content and rules are owned by Marketing; S&RO retrieves and applies approved prices read-only.',
   warehouseStatus: 'Offline',
   warehouseLastChecked: '30 Oct, 10:42',
+  nonStandardLegalTerms: false,
+  legalReviewStatus: 'Not Required',
+  legalNotes: '',
 };
 
 export const INITIAL_NEGOTIATION_ROUNDS: NegotiationRound[] = [

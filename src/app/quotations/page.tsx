@@ -6,47 +6,38 @@ import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
 import { saveStoredQuotation } from '@/lib/storage';
+import { evaluateDiscountPolicy } from '@/lib/discount-policy';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, AlertTriangle, Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, AlertTriangle, Plus, Trash2, CheckCircle2, Scale } from 'lucide-react';
 import { Quotation, QuotationLineItem } from '@/types';
 
 export default function QuotationsPage() {
   const router = useRouter();
-  const { quotation, products } = useRmoData();
+  const { quotation, products, budget } = useRmoData();
   const { toast } = useToast();
 
-  const [status, setStatus] = useState<Quotation['status']>(quotation?.status || 'Draft');
-  const [discountPercentVal, setDiscountPercentVal] = useState(quotation?.discountPercent || 15);
+  const [draftStatus, setDraftStatus] = useState<Quotation['status'] | null>(null);
+  const [draftDiscount, setDraftDiscount] = useState<number | null>(null);
+  const [draftLineItems, setDraftLineItems] = useState<QuotationLineItem[] | null>(null);
+  const [draftWarehouseChecked, setDraftWarehouseChecked] = useState<boolean | null>(null);
+  const [draftNonStandardLegal, setDraftNonStandardLegal] = useState<boolean | null>(null);
+  const [draftLegalNotes, setDraftLegalNotes] = useState<string | null>(null);
+  const [draftValidUntil, setDraftValidUntil] = useState<string | null>(null);
   const [isRetryingWarehouse, setIsRetryingWarehouse] = useState(false);
-  const [warehouseState, setWarehouseState] = useState<'offline' | 'checked'>('offline');
   const [openCatalogMenu, setOpenCatalogMenu] = useState(false);
 
-  // Line items state
-  const [lineItems, setLineItems] = useState<QuotationLineItem[]>(quotation?.lineItems || [
-    {
-      id: 'item-1',
-      productName: 'Alpine Shell',
-      sku: 'SKU-001',
-      quantity: 10,
-      unitPrice: 120.0,
-      discountPercent: 15,
-      stockStatus: 'Not checked',
-      lineTotal: 1020.0,
-    },
-    {
-      id: 'item-2',
-      productName: 'Trail Pack',
-      sku: 'SKU-002',
-      quantity: 8,
-      unitPrice: 150.0,
-      discountPercent: 15,
-      stockStatus: 'Not checked',
-      lineTotal: 1020.0,
-    },
-  ]);
+  const status = draftStatus ?? quotation?.status ?? 'Draft';
+  const discountPercentVal = draftDiscount ?? quotation?.discountPercent ?? 15;
+  const lineItems = draftLineItems ?? quotation?.lineItems ?? [];
+  const warehouseState: 'offline' | 'checked' =
+    (draftWarehouseChecked ?? quotation?.warehouseStatus === 'Checked') ? 'checked' : 'offline';
+  const nonStandardLegalTerms = draftNonStandardLegal ?? Boolean(quotation?.nonStandardLegalTerms);
+  const legalNotes = draftLegalNotes ?? quotation?.legalNotes ?? '';
+  const validUntil = draftValidUntil ?? quotation?.validUntil ?? 'Nov 30, 2026';
+  const revisionNumber = quotation?.revisionNumber ?? 2;
 
   const catalogRef = useRef<HTMLDivElement>(null);
-  const nextItemIdRef = useRef(3);
+  const nextItemIdRef = useRef(10);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -63,11 +54,12 @@ export default function QuotationsPage() {
   const discountAmount = (subtotalGross * discountPercentVal) / 100;
   const finalTotal = subtotalGross - discountAmount;
   const isPromoEligible = subtotalGross >= 2500;
+  const policy = evaluateDiscountPolicy(discountPercentVal, discountAmount, budget);
 
   const handleQuantityChange = (id: string, newQty: number) => {
     const qty = Math.max(1, newQty);
-    setLineItems((prev) =>
-      prev.map((item) => {
+    setDraftLineItems(
+      lineItems.map((item) => {
         if (item.id === id) {
           const lineTot = qty * item.unitPrice * (1 - discountPercentVal / 100);
           return { ...item, quantity: qty, discountPercent: discountPercentVal, lineTotal: lineTot };
@@ -92,7 +84,7 @@ export default function QuotationsPage() {
       lineTotal: 5 * p.basePrice * (1 - discountPercentVal / 100),
     };
 
-    setLineItems((prev) => [...prev, newItem]);
+    setDraftLineItems([...lineItems, newItem]);
     setOpenCatalogMenu(false);
     toast('Product Added', {
       message: `${p.name} added to quotation.`,
@@ -108,18 +100,46 @@ export default function QuotationsPage() {
       });
       return;
     }
-    setLineItems((prev) => prev.filter((item) => item.id !== id));
+    setDraftLineItems(lineItems.filter((item) => item.id !== id));
     toast('Item Removed', { message: 'Line item deleted.' });
+  };
+
+  const getSyncedLineItems = (checkedOverride?: boolean) => {
+    const isChecked = checkedOverride ?? warehouseState === 'checked';
+    return lineItems.map((item) => ({
+      ...item,
+      discountPercent: discountPercentVal,
+      stockStatus: isChecked ? ('In Stock' as const) : ('Not checked' as const),
+      lineTotal: item.quantity * item.unitPrice * (1 - discountPercentVal / 100),
+    }));
   };
 
   const handleRetryWarehouse = () => {
     setIsRetryingWarehouse(true);
     setTimeout(() => {
       setIsRetryingWarehouse(false);
-      setWarehouseState('checked');
-      setLineItems((prev) =>
-        prev.map((item) => ({ ...item, stockStatus: 'In Stock' }))
-      );
+      setDraftWarehouseChecked(true);
+      const checkedItems = getSyncedLineItems(true);
+      setDraftLineItems(checkedItems);
+      saveStoredQuotation({
+        ...quotation,
+        status,
+        discountPercent: discountPercentVal,
+        discountAmount,
+        subtotalGross,
+        finalTotal,
+        validUntil,
+        lineItems: checkedItems,
+        promoEligible: isPromoEligible,
+        warehouseStatus: 'Checked',
+        nonStandardLegalTerms,
+        legalReviewStatus: nonStandardLegalTerms
+          ? quotation?.legalReviewStatus === 'Approved'
+            ? 'Approved'
+            : 'Pending Legal Review'
+          : 'Not Required',
+        legalNotes,
+      });
       toast('Warehouse Stock Checked', {
         message: 'Warehouse stock confirmed: Denver HQ stock reserved.',
         type: 'success',
@@ -127,24 +147,58 @@ export default function QuotationsPage() {
     }, 600);
   };
 
-  const getSyncedLineItems = () =>
-    lineItems.map((item) => ({
-      ...item,
-      discountPercent: discountPercentVal,
-      lineTotal: item.quantity * item.unitPrice * (1 - discountPercentVal / 100),
-    }));
-
-  const handleSaveDraft = () => {
-    const updated = {
+  const handleToggleNonStandardLegal = (checked: boolean) => {
+    setDraftNonStandardLegal(checked);
+    const nextLegalStatus = checked ? 'Pending Legal Review' : 'Not Required';
+    saveStoredQuotation({
       ...quotation,
       status,
       discountPercent: discountPercentVal,
       discountAmount,
       subtotalGross,
       finalTotal,
+      validUntil,
       lineItems: getSyncedLineItems(),
       promoEligible: isPromoEligible,
-      warehouseStatus: warehouseState === 'checked' ? ('Checked' as const) : ('Offline' as const),
+      warehouseStatus: warehouseState === 'checked' ? 'Checked' : 'Offline',
+      nonStandardLegalTerms: checked,
+      legalReviewStatus: nextLegalStatus,
+      legalNotes: checked ? legalNotes : '',
+    });
+    toast(checked ? 'Routed to Legal & Compliance' : 'Standard Legal Terms Restored', {
+      message: checked
+        ? 'Non-standard clauses flagged. Order confirmation is locked until Legal approval.'
+        : 'Standard contract terms restored.',
+      type: checked ? 'info' : 'success',
+    });
+  };
+
+  const handleSaveDraft = () => {
+    if (!validUntil.trim()) {
+      toast('Validity Date Required', {
+        message: 'Set a valid expiration date for the quotation.',
+        type: 'error',
+      });
+      return;
+    }
+    const updated: Quotation = {
+      ...quotation,
+      status,
+      discountPercent: discountPercentVal,
+      discountAmount,
+      subtotalGross,
+      finalTotal,
+      validUntil,
+      lineItems: getSyncedLineItems(),
+      promoEligible: isPromoEligible,
+      warehouseStatus: warehouseState === 'checked' ? 'Checked' : 'Offline',
+      nonStandardLegalTerms,
+      legalReviewStatus: nonStandardLegalTerms
+        ? quotation?.legalReviewStatus === 'Approved'
+          ? 'Approved'
+          : 'Pending Legal Review'
+        : 'Not Required',
+      legalNotes,
     };
     saveStoredQuotation(updated);
     toast('Quotation Saved', {
@@ -154,6 +208,13 @@ export default function QuotationsPage() {
   };
 
   const handleSendQuotation = () => {
+    if (policy.exceedsBudget) {
+      toast('Budget Exceeded', {
+        message: `Discount $${discountAmount.toFixed(2)} exceeds remaining S&RO annual budget ($${policy.remainingBudget.toLocaleString()}).`,
+        type: 'error',
+      });
+      return;
+    }
     saveStoredQuotation({
       ...quotation,
       status: 'Sent',
@@ -161,12 +222,21 @@ export default function QuotationsPage() {
       discountAmount,
       subtotalGross,
       finalTotal,
+      validUntil,
       lineItems: getSyncedLineItems(),
-      warehouseStatus: warehouseState === 'checked' ? ('Checked' as const) : ('Offline' as const),
+      promoEligible: isPromoEligible,
+      warehouseStatus: warehouseState === 'checked' ? 'Checked' : 'Offline',
+      nonStandardLegalTerms,
+      legalReviewStatus: nonStandardLegalTerms
+        ? quotation?.legalReviewStatus === 'Approved'
+          ? 'Approved'
+          : 'Pending Legal Review'
+        : 'Not Required',
+      legalNotes,
     });
-    setStatus('Sent');
+    setDraftStatus('Sent');
     toast('Quotation Dispatched', {
-      message: `QUO-001 Revision 2 sent to Summit Adventures ($${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}).`,
+      message: `QUO-001 Revision ${revisionNumber} sent to Summit Adventures ($${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}).`,
       type: 'success',
     });
   };
@@ -196,7 +266,7 @@ export default function QuotationsPage() {
             </span>
           </div>
           <div className="text-[13px] text-[#252925] font-normal">
-            QUO-001 · Rev 2 · OPP-001
+            QUO-001 · Rev {revisionNumber} · OPP-001
           </div>
         </div>
 
@@ -233,13 +303,14 @@ export default function QuotationsPage() {
             <div className="relative">
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value as Quotation['status'])}
+                onChange={(e) => setDraftStatus(e.target.value as Quotation['status'])}
                 className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
               >
                 <option value="Draft">Draft</option>
                 <option value="Sent">Sent</option>
                 <option value="Negotiating">Negotiating</option>
                 <option value="Accepted">Accepted</option>
+                <option value="Converted">Converted</option>
                 <option value="Rejected">Rejected</option>
               </select>
               <ChevronDown className="w-4 h-4 text-[#252925] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -253,7 +324,7 @@ export default function QuotationsPage() {
             <input
               type="text"
               disabled
-              value="2"
+              value={String(revisionNumber)}
               className="w-full h-[38px] bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
             />
           </div>
@@ -294,17 +365,33 @@ export default function QuotationsPage() {
                 type="number"
                 min={0}
                 max={50}
-                step={1}
+                step={0.1}
                 value={discountPercentVal}
                 onChange={(e) => {
                   const num = parseFloat(e.target.value);
-                  setDiscountPercentVal(isNaN(num) ? 0 : Math.min(50, Math.max(0, num)));
+                  setDraftDiscount(isNaN(num) ? 0 : Math.min(50, Math.max(0, num)));
                 }}
                 className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] pl-3 pr-24 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
               />
               <span className="absolute right-3 text-[12px] text-[#656665] pointer-events-none">
                 % · -${discountAmount.toFixed(2)}
               </span>
+            </div>
+            <div
+              data-testid="quotation-discount-tier"
+              className={`mt-1 text-[11px] font-medium ${
+                policy.exceedsBudget
+                  ? 'text-[#a12f2f]'
+                  : policy.tier === 'S&RO Director'
+                  ? 'text-[#735020]'
+                  : policy.tier === 'Sales Manager'
+                  ? 'text-[#735020]'
+                  : 'text-[#2a5d34]'
+              }`}
+            >
+              {policy.exceedsBudget
+                ? 'Blocked · Exceeds remaining annual S&RO budget'
+                : policy.badgeLabel}
             </div>
           </div>
         </div>
@@ -454,11 +541,65 @@ export default function QuotationsPage() {
               </div>
             )}
 
+            {/* Legal Review Flag & Routing (FR-22) */}
+            <div className="bg-white rounded-[8px] border border-[#d1d6cd] p-4 space-y-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  data-testid="non-standard-legal-toggle"
+                  checked={nonStandardLegalTerms}
+                  onChange={(e) => handleToggleNonStandardLegal(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#2a5d34] rounded border-[#d1d6cd] cursor-pointer"
+                />
+                <div className="text-[12px] leading-snug">
+                  <div className="font-semibold text-[#252925] flex items-center gap-1.5">
+                    <Scale className="w-3.5 h-3.5 text-[#2a5d34]" />
+                    <span>Flag non-standard legal / commercial terms</span>
+                  </div>
+                  <div className="text-[#656665] mt-0.5">
+                    Custom liability limits, modified warranties, delivery penalty clauses, or non-standard return riders.
+                  </div>
+                </div>
+              </label>
+
+              {nonStandardLegalTerms && (
+                <div className="space-y-2 pt-1">
+                  <div
+                    data-testid="legal-routing-alert"
+                    className={`rounded-[6px] px-3 py-2 text-[12px] flex items-start gap-2 border ${
+                      quotation?.legalReviewStatus === 'Approved'
+                        ? 'bg-[#e5ede1] border-[#c4dcbe] text-[#2a5d34]'
+                        : 'bg-[#f9e9e6] border-[#f2c6c0] text-[#a12f2f]'
+                    }`}
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-semibold">
+                        {quotation?.legalReviewStatus === 'Approved'
+                          ? 'Legal & Compliance Approved: '
+                          : 'Routed to Legal & Compliance: '}
+                      </span>
+                      {quotation?.legalReviewStatus === 'Approved'
+                        ? 'Order confirmation block lifted for this quotation.'
+                        : 'Order confirmation is locked until Legal & Compliance records approval.'}
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={legalNotes}
+                    onChange={(e) => setDraftLegalNotes(e.target.value)}
+                    placeholder="Specify non-standard clause notes for Legal Counsel..."
+                    className="w-full h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 text-[12px] text-[#252925] outline-none focus:bg-white focus:border-[#2a5d34]"
+                  />
+                </div>
+              )}
+            </div>
+
             {/* Policy Notes Box */}
             <div className="bg-[#e1e3de] rounded-[8px] p-4 text-[12px] text-[#252925] space-y-1.5 leading-relaxed">
               <div>Marketing · External — provides approved products, price lists and promotional rules.</div>
-              <div>Discount decisions · Handled within S&RO / Sales Manager, not Finance.</div>
-              <div>Legal · External — provides standard contract templates. Sales Representative contacts Legal for non-standard terms.</div>
+              <div>Discount policy · 0–10% Sales Rep · 10.1–15% Sales Manager · 15.1%+ S&amp;RO Director (within Finance annual budget).</div>
+              <div>Legal · External — reviews non-standard terms before order confirmation.</div>
             </div>
           </div>
 
@@ -478,7 +619,7 @@ export default function QuotationsPage() {
                   type="text"
                   disabled
                   value="Oct 30, 2026"
-                  className="w-full h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none"
+                  className="w-full h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none"
                 />
               </div>
               <div>
@@ -487,9 +628,9 @@ export default function QuotationsPage() {
                 </label>
                 <input
                   type="text"
-                  disabled
-                  value="Nov 30, 2026"
-                  className="w-full h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none"
+                  value={validUntil}
+                  onChange={(e) => setDraftValidUntil(e.target.value)}
+                  className="w-full h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34]"
                 />
               </div>
             </div>
@@ -506,6 +647,17 @@ export default function QuotationsPage() {
               <div className="flex items-center justify-between text-[16px] font-bold text-[#252925] pt-1 border-t border-[#d1d6cd]">
                 <span>Final Total</span>
                 <span>${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[#d1d6cd] space-y-1 text-[12px]">
+              <div className="font-medium text-[#252925]">S&amp;RO Discount Budget Impact</div>
+              <div className="text-[#656665]">
+                Approval tier: <span className="font-semibold text-[#252925]">{policy.approver}</span>
+              </div>
+              <div className={policy.exceedsBudget ? 'text-[#a12f2f] font-semibold' : 'text-[#656665]'}>
+                Remaining annual budget: ${policy.remainingBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })} → $
+                {policy.projectedRemainingBudget.toLocaleString(undefined, { maximumFractionDigits: 0 })}
               </div>
             </div>
 

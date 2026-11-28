@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -168,6 +169,11 @@ def check_all_routes_and_viewports(browser) -> None:
                 or metrics["bodyScrollW"] > metrics["innerW"] + 2
             )
             assert not has_overflow, f"[{vp_name}] {route} horizontal overflow: {metrics}"
+            if vp_name == "desktop_1440":
+                body_text = page.evaluate("() => document.body.innerText || ''")
+                assert not re.search(r"\bscm\b", body_text, re.I), (
+                    f"[{vp_name}] {route} leaked legacy 'SCM' terminology in UI text"
+                )
             print(f"[{vp_name}] {route:<15} -> HTTP 200, no overflow ({metrics['scrollW']} <= {metrics['innerW']})")
 
         if vp_name == "mobile_375":
@@ -272,7 +278,17 @@ def check_core_interactions(browser) -> None:
     page.locator('.fixed.inset-0 div:has-text("Jordan Lee")').last.click()
     page.locator('.fixed.inset-0 button:has-text("Confirm Assignment")').click()
     assert page.locator("text=Jordan Lee").first.is_visible(), "Lead reassignment not reflected"
-    print("[interaction] Leads creation and assignment modal verified")
+
+    # Convert lead -> Opportunity with bidirectional link
+    page.locator('button:has-text("Convert to Opportunity")').click()
+    opp_link = page.locator('a:has-text("Opportunity OPP-")').first
+    opp_link.wait_for(state="visible", timeout=5000)
+    opp_link.click()
+    page.wait_for_url("**/opportunities", timeout=10000)
+    assert page.locator('a:has-text("View LEAD-")').first.is_visible(), (
+        "Bidirectional lead link missing on converted Opportunity"
+    )
+    print("[interaction] Leads creation, assignment modal, and Lead->Opportunity bidirectional conversion verified")
 
     # 4. Opportunities Kanban + List toggle
     page.goto(f"{BASE_URL}/opportunities", wait_until="networkidle")
@@ -282,22 +298,43 @@ def check_core_interactions(browser) -> None:
     page.locator('button:has-text("Kanban")').click()
     print("[interaction] Opportunities Kanban/List toggle verified")
 
-    # 5. Quotations warehouse check
+    # 5. Quotations warehouse check + tiered discount policy + non-standard legal flag
     page.goto(f"{BASE_URL}/quotations", wait_until="networkidle")
+    discount_input = page.locator('input[type="number"][max="50"]').first
+    tier_badge = page.locator('[data-testid="quotation-discount-tier"]')
+    discount_input.fill("5")
+    assert "Sales Rep Authorized" in tier_badge.inner_text(), "0-10% discount tier mismatch"
+    discount_input.fill("12")
+    assert "Sales Manager Approval Required" in tier_badge.inner_text(), "10.1-15% discount tier mismatch"
+    discount_input.fill("18")
+    assert "S&RO Director Approval Required" in tier_badge.inner_text(), "15.1%+ discount tier mismatch"
+
+    page.locator('[data-testid="non-standard-legal-toggle"]').check()
+    legal_alert = page.locator('[data-testid="legal-routing-alert"]')
+    assert legal_alert.is_visible() and "Routed to Legal & Compliance" in legal_alert.inner_text(), (
+        "Non-standard legal terms routing alert not shown"
+    )
+
     page.locator('button:has-text("Retry Warehouse")').click()
     page.wait_for_selector("text=Warehouse Connected", timeout=5000)
-    print("[interaction] Quotations Warehouse check verified")
+    print("[interaction] Quotations Warehouse check, tiered discount escalation, and legal flag verified")
 
-    # 6. Sales Orders prerequisites + convert
+    # 6. Sales Orders prerequisites (including Legal Review block) + convert
     page.goto(f"{BASE_URL}/sales-orders", wait_until="networkidle")
     page.locator('[title="Click to record customer acceptance"]').click()
     page.locator('[title="Click to verify Warehouse reservation"]').click()
     page.locator('[title="Click to approve S&RO discount review"]').click()
     convert_btn = page.locator('button:has-text("Convert & Confirm")')
-    assert convert_btn.is_enabled(), "Convert & Confirm remained disabled after resolving prerequisites"
+    assert not convert_btn.is_enabled(), (
+        "Convert & Confirm should stay blocked while non-standard legal review is pending"
+    )
+    legal_block = page.locator('[data-testid="sales-order-legal-blocked"]')
+    assert legal_block.is_visible(), "Legal & Compliance blocking prerequisite not visible"
+    legal_block.click()
+    assert convert_btn.is_enabled(), "Convert & Confirm remained disabled after recording Legal approval"
     convert_btn.click()
     assert page.locator('button:has-text("Order Confirmed")').is_visible(), "Order confirmation state not updated"
-    print("[interaction] Sales Orders prerequisites & confirmation verified")
+    print("[interaction] Sales Orders prerequisites, legal review blocking, & confirmation verified")
 
     # 7. Reports Warehouse CSV export
     page.goto(f"{BASE_URL}/reports", wait_until="networkidle")
@@ -359,9 +396,10 @@ def check_core_interactions(browser) -> None:
     assert page.locator("text=(4 of 4)").is_visible(), "Reset filters did not restore all promo rules"
     print("[interaction] Price Lists tier, channel, category, search, and reset filters verified")
 
-    # 9. Budget footer removal + Favicon HTTP 200
+    # 9. Budget state + footer removal + Favicon HTTP 200
     page.goto(f"{BASE_URL}/budget", wait_until="networkidle")
     assert page.locator("text=© 2026 RMO. All rights reserved.").count() == 0, "Legacy budget footer still present"
+    assert page.locator("text=$350,000").first.is_visible(), "Approved FY2026 budget not displayed"
     for icon_path in ["/favicon.ico", "/icon.svg"]:
         with urllib.request.urlopen(f"{BASE_URL}{icon_path}", timeout=5) as icon_resp:
             assert icon_resp.status == 200, f"{icon_path} returned {icon_resp.status}"
@@ -436,6 +474,13 @@ def check_core_interactions(browser) -> None:
     page.locator('header nav[aria-label="Breadcrumb"]:visible a:has-text("OPP-001 Summit Adventures")').first.click()
     page.wait_for_url("**/opportunities", timeout=10000)
     print("[interaction] Clickable breadcrumbs, flow stepper, and Back button navigation verified")
+
+    # 13. Sign out + strict unauthenticated redirect
+    page.locator('button[aria-label="Sign out / switch user"]:visible').first.click()
+    page.wait_for_url("**/login", timeout=10000)
+    page.goto(f"{BASE_URL}/quotations", wait_until="networkidle")
+    page.wait_for_url("**/login", timeout=10000)
+    print("[interaction] Sign out and strict unauthenticated redirect verified")
 
     context.close()
     assert not console_errors, "Console errors during interactions:\n" + "\n".join(console_errors)
