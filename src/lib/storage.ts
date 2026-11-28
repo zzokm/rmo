@@ -4,6 +4,7 @@ import {
   AuthUser,
   Lead,
   Opportunity,
+  OpportunityStageHistoryEntry,
   Quotation,
   NegotiationRound,
   SalesOrder,
@@ -14,6 +15,7 @@ import {
   NotificationItem,
 } from '@/types';
 import { isValidUserRole } from './auth';
+import { canTransition, formatStageTimestamp } from './pipeline';
 import {
   INITIAL_LEADS,
   INITIAL_OPPORTUNITIES,
@@ -159,19 +161,38 @@ export const saveStoredOpportunities = (opps: Opportunity[]) => {
 export const updateOpportunityStage = (
   oppId: string,
   newStage: Opportunity['stage'],
-  actor = 'REP-001'
+  actor = 'REP-001',
+  options?: { reason?: string; role?: AuthUser['role'] | string | null }
 ) => {
   const opps = getStoredOpportunities();
+  const effectiveRole = options?.role ?? getStoredAuth()?.role;
+  const trimmedReason = options?.reason?.trim();
   const updated = opps.map((o) => {
     if (o.id !== oppId) return o;
-    const history = o.stageHistory ?? [
-      { stage: o.stage, date: '30 Oct 2026 · 09:00', actor },
+    if (o.stage === newStage) return o;
+    const check = canTransition(o.stage, newStage, effectiveRole);
+    if (!check.allowed) return o;
+    if (newStage === 'Closed Lost' && !trimmedReason) return o;
+
+    const history: OpportunityStageHistoryEntry[] = o.stageHistory ?? [
+      { actor, timestamp: formatStageTimestamp(), fromStage: null, toStage: o.stage },
     ];
-    const nextHistory =
-      o.stage === newStage
-        ? history
-        : [{ stage: newStage, date: 'Just now', actor }, ...history];
-    return { ...o, stage: newStage, stageHistory: nextHistory };
+    const nextEntry: OpportunityStageHistoryEntry = {
+      actor,
+      timestamp: formatStageTimestamp(),
+      fromStage: o.stage,
+      toStage: newStage,
+      ...(trimmedReason ? { reason: trimmedReason } : {}),
+    };
+    return {
+      ...o,
+      stage: newStage,
+      notes:
+        newStage === 'Closed Lost' && trimmedReason
+          ? `Lost Reason: ${trimmedReason}`
+          : o.notes,
+      stageHistory: [...history, nextEntry],
+    };
   });
   saveStoredOpportunities(updated);
   return updated;
@@ -180,17 +201,31 @@ export const updateOpportunityStage = (
 export const updateOpportunity = (
   oppId: string,
   partial: Partial<Opportunity>,
-  actor = 'REP-001'
+  actor = 'REP-001',
+  options?: { reason?: string; role?: AuthUser['role'] | string | null }
 ) => {
   const opps = getStoredOpportunities();
+  const effectiveRole = options?.role ?? getStoredAuth()?.role;
+  const trimmedReason = options?.reason?.trim();
   const updated = opps.map((o) => {
     if (o.id !== oppId) return o;
     let nextHistory = o.stageHistory;
     if (partial.stage && partial.stage !== o.stage) {
-      const baseHistory = o.stageHistory ?? [
-        { stage: o.stage, date: '30 Oct 2026 · 09:00', actor },
+      const check = canTransition(o.stage, partial.stage, effectiveRole);
+      if (!check.allowed) return o;
+      if (partial.stage === 'Closed Lost' && !trimmedReason) return o;
+
+      const baseHistory: OpportunityStageHistoryEntry[] = o.stageHistory ?? [
+        { actor, timestamp: formatStageTimestamp(), fromStage: null, toStage: o.stage },
       ];
-      nextHistory = [{ stage: partial.stage, date: 'Just now', actor }, ...baseHistory];
+      const nextEntry: OpportunityStageHistoryEntry = {
+        actor,
+        timestamp: formatStageTimestamp(),
+        fromStage: o.stage,
+        toStage: partial.stage,
+        ...(trimmedReason ? { reason: trimmedReason } : {}),
+      };
+      nextHistory = [...baseHistory, nextEntry];
     }
     return { ...o, ...partial, stageHistory: nextHistory };
   });
@@ -240,8 +275,18 @@ export const convertLeadToOpportunity = (
     linkedLeadId: lead.id,
     notes: `Converted from ${lead.id} (${lead.email}).`,
     stageHistory: [
-      { stage: 'Qualified', date: 'Just now', actor },
-      { stage: 'New', date: lead.capturedAt.replace(' (auto)', ''), actor: 'SYSTEM' },
+      {
+        actor: 'SYSTEM',
+        timestamp: lead.capturedAt.replace(' (auto)', ''),
+        fromStage: null,
+        toStage: 'New',
+      },
+      {
+        actor,
+        timestamp: formatStageTimestamp(),
+        fromStage: 'New',
+        toStage: 'Qualified',
+      },
     ],
   };
 

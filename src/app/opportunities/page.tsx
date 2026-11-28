@@ -6,8 +6,9 @@ import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
 import { updateOpportunity, updateOpportunityStage } from '@/lib/storage';
+import { canTransition } from '@/lib/pipeline';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, Calendar, Search } from 'lucide-react';
+import { ChevronDown, Calendar, Search, X } from 'lucide-react';
 import { OpportunityStage } from '@/types';
 
 export default function OpportunitiesPage() {
@@ -28,12 +29,19 @@ export default function OpportunitiesPage() {
   const [draftDealValue, setDraftDealValue] = useState<{ oppId: string; value: string } | null>(null);
   const [draftCloseDate, setDraftCloseDate] = useState<{ oppId: string; value: string } | null>(null);
   const [lostReason, setLostReason] = useState('');
+  const [stageError, setStageError] = useState<string | null>(null);
+  const [pendingLostMove, setPendingLostMove] = useState<{
+    oppId: string;
+    fromStage: OpportunityStage;
+  } | null>(null);
+  const [modalLostReason, setModalLostReason] = useState('');
   const [viewMode, setViewMode] = useState<'Kanban' | 'List'>('Kanban');
   const [searchVal, setSearchVal] = useState('');
   const [draggedOppId, setDraggedOppId] = useState<string | null>(null);
 
   const selectedOpp = opportunities.find((o) => o.id === selectedOppId) || opportunities[0];
   const currentStage: OpportunityStage = selectedOpp?.stage ?? 'Negotiation';
+  const actorLabel = auth ? `${auth.name} (${auth.id})` : 'REP-001';
   const dealValue =
     draftDealValue?.oppId === selectedOppId
       ? draftDealValue.value
@@ -55,11 +63,74 @@ export default function OpportunitiesPage() {
   ];
 
   const handleMoveStage = (oppId: string, targetStage: OpportunityStage) => {
-    updateOpportunityStage(oppId, targetStage, auth?.name || 'REP-001');
+    const opp = opportunities.find((o) => o.id === oppId);
+    if (!opp) return;
+    if (opp.stage === targetStage) return;
+
+    const check = canTransition(opp.stage, targetStage, auth?.role);
+    if (!check.allowed) {
+      const reason = check.reason || 'Invalid stage transition.';
+      if (oppId === selectedOppId) {
+        setStageError(reason);
+      }
+      toast('Transition Blocked', {
+        message: reason,
+        type: 'error',
+      });
+      return;
+    }
+
+    if (targetStage === 'Closed Lost') {
+      setModalLostReason('');
+      setPendingLostMove({ oppId, fromStage: opp.stage });
+      return;
+    }
+
+    setStageError(null);
+    updateOpportunityStage(oppId, targetStage, actorLabel, { role: auth?.role });
     toast('Stage Moved', {
       message: `${oppId} moved to ${targetStage} stage.`,
       type: 'success',
     });
+  };
+
+  const handleConfirmModalLostMove = () => {
+    if (!pendingLostMove) return;
+    const trimmed = modalLostReason.trim();
+    if (!trimmed) {
+      toast('Reason Required', {
+        message: 'A closed-lost reason is mandatory to move to Closed Lost.',
+        type: 'error',
+      });
+      return;
+    }
+    const check = canTransition(pendingLostMove.fromStage, 'Closed Lost', auth?.role);
+    if (!check.allowed) {
+      toast('Transition Blocked', {
+        message: check.reason || 'Invalid stage transition.',
+        type: 'error',
+      });
+      setPendingLostMove(null);
+      setModalLostReason('');
+      return;
+    }
+
+    updateOpportunityStage(pendingLostMove.oppId, 'Closed Lost', actorLabel, {
+      reason: trimmed,
+      role: auth?.role,
+    });
+    setStageError(null);
+    toast('Stage Moved', {
+      message: `${pendingLostMove.oppId} moved to Closed Lost.`,
+      type: 'success',
+    });
+    setPendingLostMove(null);
+    setModalLostReason('');
+  };
+
+  const handleCancelModalLostMove = () => {
+    setPendingLostMove(null);
+    setModalLostReason('');
   };
 
   const handleDropOnColumn = (targetStage: OpportunityStage) => {
@@ -70,7 +141,20 @@ export default function OpportunitiesPage() {
   };
 
   const handleUpdateStage = () => {
+    if (!selectedOpp) return;
+    const check = canTransition(currentStage, requestedStage, auth?.role);
+    if (!check.allowed) {
+      const reason = check.reason || 'Invalid stage transition.';
+      setStageError(reason);
+      toast('Transition Blocked', {
+        message: reason,
+        type: 'error',
+      });
+      return;
+    }
+
     if (requestedStage === 'Closed Lost' && !lostReason.trim()) {
+      setStageError('A closed-lost reason is mandatory to move to Closed Lost.');
       toast('Reason Required', {
         message: 'A closed-lost reason is mandatory to move to Closed Lost.',
         type: 'error',
@@ -78,27 +162,53 @@ export default function OpportunitiesPage() {
       return;
     }
 
+    const trimmedReason = lostReason.trim();
+    setStageError(null);
     updateOpportunity(
       selectedOppId,
       {
         stage: requestedStage,
-        notes: requestedStage === 'Closed Lost' ? `Lost Reason: ${lostReason}` : selectedOpp?.notes,
+        notes:
+          requestedStage === 'Closed Lost'
+            ? `Lost Reason: ${trimmedReason}`
+            : selectedOpp.notes,
       },
-      auth?.name || 'REP-001'
+      actorLabel,
+      {
+        reason: requestedStage === 'Closed Lost' ? trimmedReason : undefined,
+        role: auth?.role,
+      }
     );
 
+    if (requestedStage === 'Closed Lost') {
+      setLostReason('');
+    }
+
     toast('Stage Updated', {
-      message: `${selectedOppId} moved to ${requestedStage} by ${auth?.name || 'REP-001'}`,
+      message: `${selectedOppId} moved to ${requestedStage} by ${actorLabel}`,
       type: 'success',
     });
   };
 
   const handleSaveDetails = () => {
-    const numericValue = parseFloat(dealValue.replace(/[$,]/g, '')) || 2400;
+    const parsed = parseFloat(dealValue.replace(/[$,]/g, ''));
+    if (Number.isNaN(parsed) || parsed <= 0) {
+      toast('Invalid Deal Value', {
+        message: 'Enter a valid positive deal value.',
+        type: 'error',
+      });
+      return;
+    }
+    if (!closeDate.trim()) {
+      toast('Invalid Close Date', {
+        message: 'Expected close date is required.',
+        type: 'error',
+      });
+      return;
+    }
     updateOpportunity(selectedOppId, {
-      amount: numericValue,
-      expectedCloseDate: closeDate,
-      stage: currentStage,
+      amount: parsed,
+      expectedCloseDate: closeDate.trim(),
     });
     setDraftDealValue(null);
     setDraftCloseDate(null);
@@ -144,21 +254,7 @@ export default function OpportunitiesPage() {
     return 'REP-001';
   };
 
-  const stageHistoryEntries =
-    selectedOpp?.stageHistory && selectedOpp.stageHistory.length > 0
-      ? selectedOpp.stageHistory
-      : [
-          {
-            stage: currentStage,
-            date: '30 Oct 2026 · 09:00',
-            actor: getRepId(selectedOpp?.assignedRep || 'Alex Morgan'),
-          },
-          {
-            stage: 'New',
-            date: '26 Oct 2026 · 08:30',
-            actor: getRepId(selectedOpp?.assignedRep || 'Alex Morgan'),
-          },
-        ];
+  const stageHistoryEntries = [...(selectedOpp?.stageHistory ?? [])].reverse();
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
@@ -208,6 +304,7 @@ export default function OpportunitiesPage() {
                 return (
                   <div
                     key={stage}
+                    data-testid={`kanban-column-${stage}`}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={() => handleDropOnColumn(stage)}
                     className="w-[260px] lg:w-auto shrink-0 lg:shrink bg-[#e1e3de]/40 rounded-[8px] border border-[#d1d6cd] overflow-hidden flex flex-col min-h-[250px] transition-colors hover:bg-[#e1e3de]/60"
@@ -239,9 +336,13 @@ export default function OpportunitiesPage() {
                       return (
                         <div
                           key={opp.id}
+                          data-testid={`kanban-card-${opp.id}`}
                           draggable
                           onDragStart={() => setDraggedOppId(opp.id)}
-                          onClick={() => setSelectedOppId(opp.id)}
+                          onClick={() => {
+                            setSelectedOppId(opp.id);
+                            setStageError(null);
+                          }}
                           className={`w-full rounded-[8px] p-2.5 cursor-grab active:cursor-grabbing transition-all border shadow-none hover:shadow-sm ${
                             isHighlightGold
                               ? 'bg-[#d0b694] border-[#2a5d34] text-[#252925]'
@@ -426,8 +527,12 @@ export default function OpportunitiesPage() {
               </label>
               <div className="relative">
                 <select
+                  data-testid="requested-stage-select"
                   value={requestedStage}
-                  onChange={(e) => setRequestedStage(e.target.value as OpportunityStage)}
+                  onChange={(e) => {
+                    setRequestedStage(e.target.value as OpportunityStage);
+                    setStageError(null);
+                  }}
                   className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
                 >
                   <option value="New">New</option>
@@ -444,6 +549,7 @@ export default function OpportunitiesPage() {
             <div className="col-span-12 sm:col-span-3 lg:col-span-2">
               <button
                 type="button"
+                data-testid="update-stage-button"
                 onClick={handleUpdateStage}
                 className="w-full h-[38px] bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#eef6f0] rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer"
               >
@@ -457,8 +563,12 @@ export default function OpportunitiesPage() {
               </label>
               <input
                 type="text"
+                data-testid="closed-lost-reason-input"
                 value={lostReason}
-                onChange={(e) => setLostReason(e.target.value)}
+                onChange={(e) => {
+                  setLostReason(e.target.value);
+                  setStageError(null);
+                }}
                 placeholder="Enter reason"
                 disabled={requestedStage !== 'Closed Lost'}
                 className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none placeholder:text-[#656665] disabled:bg-[#f4f5f4]"
@@ -466,23 +576,56 @@ export default function OpportunitiesPage() {
             </div>
           </div>
 
+          {stageError && (
+            <div
+              data-testid="stage-transition-error"
+              role="alert"
+              className="rounded-[6px] border border-[#A12F2F]/35 bg-[#FEF2F2] px-3 py-2 text-[12px] font-medium text-[#A12F2F]"
+            >
+              {stageError}
+            </div>
+          )}
+
           {/* Stage history */}
           <div className="space-y-2 pt-1">
             <h3 className="text-[14px] font-bold text-[#252925]">
               Stage history
             </h3>
-            <div className="space-y-1.5 text-[13px]">
-              {stageHistoryEntries.map((entry, idx) => (
-                <div
-                  key={`${entry.stage}-${idx}`}
-                  className="h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 flex items-center justify-between text-[#252925]"
-                >
-                  <span>{entry.stage}</span>
-                  <span className="text-[#656665] text-[12px]">
-                    {entry.date} · {entry.actor}
-                  </span>
-                </div>
-              ))}
+            <div data-testid="stage-history-list" className="space-y-1.5 text-[13px]">
+              {stageHistoryEntries.map((entry, idx) => {
+                const legacyEntry = entry as unknown as {
+                  stage?: string;
+                  date?: string;
+                  toStage?: string;
+                  fromStage?: string | null;
+                  timestamp?: string;
+                  actor: string;
+                  reason?: string;
+                };
+                const toStage = legacyEntry.toStage ?? legacyEntry.stage ?? '';
+                const fromStage = legacyEntry.fromStage;
+                const timestamp = legacyEntry.timestamp ?? legacyEntry.date ?? '';
+                const label = fromStage ? `${fromStage} → ${toStage}` : toStage;
+
+                return (
+                  <div
+                    key={`${toStage}-${timestamp}-${idx}`}
+                    className="min-h-[34px] py-1.5 bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 flex flex-wrap items-center justify-between gap-2 text-[#252925]"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{label}</span>
+                      {legacyEntry.reason && (
+                        <span className="text-[12px] text-[#656665]">
+                          · Reason: {legacyEntry.reason}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[#656665] text-[12px]">
+                      {timestamp} · {legacyEntry.actor}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -500,6 +643,70 @@ export default function OpportunitiesPage() {
           </div>
         </div>
       </main>
+
+      {/* Closed Lost Reason Modal for Kanban Drag-and-Drop */}
+      {pendingLostMove && (
+        <div
+          data-testid="closed-lost-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+        >
+          <div className="w-full max-w-md rounded-[8px] border border-[#d1d6cd] bg-white p-5 shadow-lg space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[16px] font-bold text-[#252925]">
+                Close as Lost — {pendingLostMove.oppId}
+              </h3>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={handleCancelModalLostMove}
+                className="text-[#656665] hover:text-[#252925] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-[13px] text-[#656665]">
+              Moving <span className="font-semibold text-[#252925]">{pendingLostMove.oppId}</span> from{' '}
+              <span className="font-semibold text-[#252925]">{pendingLostMove.fromStage}</span> to{' '}
+              <span className="font-semibold text-[#A12F2F]">Closed Lost</span> requires a short reason.
+            </p>
+
+            <div>
+              <label className="block text-[13px] font-medium text-[#252925] mb-1">
+                Closed Lost reason
+              </label>
+              <input
+                type="text"
+                data-testid="closed-lost-modal-input"
+                value={modalLostReason}
+                onChange={(e) => setModalLostReason(e.target.value)}
+                placeholder="e.g., Competitor pricing or budget freeze"
+                autoFocus
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="closed-lost-modal-cancel"
+                onClick={handleCancelModalLostMove}
+                className="px-3.5 py-2 rounded-[6px] border border-[#d1d6cd] bg-white text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="closed-lost-modal-confirm"
+                onClick={handleConfirmModalLostMove}
+                className="px-3.5 py-2 rounded-[6px] bg-[#2a5d34] hover:bg-[#224b2a] text-white text-[13px] font-medium cursor-pointer"
+              >
+                Confirm Closed Lost
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

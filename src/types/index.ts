@@ -50,6 +50,14 @@ export interface Lead {
 
 export type OpportunityStage = 'New' | 'Qualified' | 'Proposal' | 'Negotiation' | 'Closed Won' | 'Closed Lost';
 
+export interface OpportunityStageHistoryEntry {
+  actor: string;
+  timestamp: string;
+  fromStage?: OpportunityStage | null;
+  toStage: OpportunityStage;
+  reason?: string;
+}
+
 export interface Opportunity {
   id: string; // OPP-001
   title: string;
@@ -64,11 +72,7 @@ export interface Opportunity {
   linkedQuoteId?: string; // QUO-001
   linkedLeadId?: string; // LEAD-001
   notes?: string;
-  stageHistory?: {
-    stage: string;
-    date: string;
-    actor: string;
-  }[];
+  stageHistory?: OpportunityStageHistoryEntry[];
 }
 
 export interface QuotationLineItem {

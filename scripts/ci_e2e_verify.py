@@ -328,13 +328,83 @@ def check_core_interactions(browser) -> None:
     )
     print("[interaction] Leads creation, assignment modal, and Lead->Opportunity bidirectional conversion verified")
 
-    # 4. Opportunities Kanban + List toggle
+    # 4. Opportunities Kanban + List toggle & Pipeline Stage Rules (Issue #8)
     page.goto(f"{BASE_URL}/opportunities", wait_until="networkidle")
     assert page.locator("text=Negotiation").first.is_visible(), "Opportunities Kanban column missing"
     page.locator('button:has-text("List")').click()
     assert page.locator('input[placeholder="Search opportunities..."]').is_visible(), "List view not active"
     page.locator('button:has-text("Kanban")').click()
-    print("[interaction] Opportunities Kanban/List toggle verified")
+
+    # 4a. Forward 1-step enforcement (OPP-002 starts in New)
+    page.locator('[data-testid="kanban-card-OPP-002"]').click()
+    page.locator('[data-testid="requested-stage-select"]').select_option("Proposal")
+    page.locator('[data-testid="update-stage-button"]').click()
+    err_banner = page.locator('[data-testid="stage-transition-error"]')
+    err_banner.wait_for(state="visible", timeout=5000)
+    assert "one stage at a time" in err_banner.inner_text(), f"Expected 1-step error, got {err_banner.inner_text()}"
+    assert page.locator('[data-testid="kanban-column-New"] [data-testid="kanban-card-OPP-002"]').count() == 1
+
+    # Valid 1-step forward move: New -> Qualified
+    page.locator('[data-testid="requested-stage-select"]').select_option("Qualified")
+    page.locator('[data-testid="update-stage-button"]').click()
+    assert page.locator('[data-testid="kanban-column-Qualified"] [data-testid="kanban-card-OPP-002"]').count() == 1
+    history_text = page.locator('[data-testid="stage-history-list"]').inner_text()
+    assert "New → Qualified" in history_text, f"Real stage history missing 'New → Qualified': {history_text}"
+
+    # 4b. Closed Won / Closed Lost reachable ONLY from Negotiation
+    page.locator('[data-testid="requested-stage-select"]').select_option("Closed Won")
+    page.locator('[data-testid="update-stage-button"]').click()
+    err_banner.wait_for(state="visible", timeout=5000)
+    assert "only reachable from Negotiation" in err_banner.inner_text()
+    assert page.locator('[data-testid="kanban-column-Qualified"] [data-testid="kanban-card-OPP-002"]').count() == 1
+
+    # 4c. Kanban drag into Closed Lost prompts for reason; Cancel leaves stage unchanged; Confirm appends reason
+    page.locator('[data-testid="kanban-card-OPP-007"]').drag_to(page.locator('[data-testid="kanban-column-Closed Lost"]'))
+    lost_modal = page.locator('[data-testid="closed-lost-modal"]')
+    lost_modal.wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="closed-lost-modal-cancel"]').click()
+    lost_modal.wait_for(state="hidden", timeout=5000)
+    assert page.locator('[data-testid="kanban-column-Negotiation"] [data-testid="kanban-card-OPP-007"]').count() == 1
+
+    page.locator('[data-testid="kanban-card-OPP-007"]').drag_to(page.locator('[data-testid="kanban-column-Closed Lost"]'))
+    lost_modal.wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="closed-lost-modal-input"]').fill("Budget frozen for Q4")
+    page.locator('[data-testid="closed-lost-modal-confirm"]').click()
+    lost_modal.wait_for(state="hidden", timeout=5000)
+    assert page.locator('[data-testid="kanban-column-Closed Lost"] [data-testid="kanban-card-OPP-007"]').count() == 1
+    page.locator('[data-testid="kanban-card-OPP-007"]').click()
+    opp7_history = page.locator('[data-testid="stage-history-list"]').inner_text()
+    assert "Negotiation → Closed Lost" in opp7_history and "Budget frozen for Q4" in opp7_history
+
+    # Closed opportunity is final
+    page.locator('[data-testid="requested-stage-select"]').select_option("Negotiation")
+    page.locator('[data-testid="update-stage-button"]').click()
+    err_banner.wait_for(state="visible", timeout=5000)
+    assert "final" in err_banner.inner_text().lower()
+
+    # 4d. Manager-only backward move (allowed for Manager, blocked for Sales Rep)
+    page.locator('[data-testid="kanban-card-OPP-008"]').click()
+    page.locator('[data-testid="requested-stage-select"]').select_option("Qualified")
+    page.locator('[data-testid="update-stage-button"]').click()
+    assert page.locator('[data-testid="kanban-column-Qualified"] [data-testid="kanban-card-OPP-008"]').count() == 1
+    assert "Proposal → Qualified" in page.locator('[data-testid="stage-history-list"]').inner_text()
+
+    # Switch to Sales Representative -> backward move on OPP-004 (Proposal -> Qualified) must be blocked
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-001"]:visible').first.click()
+    page.locator('[data-testid="desktop-sidebar"]:has-text("Sales Representative")').wait_for(state="visible", timeout=5000)
+    page.locator('[data-testid="kanban-card-OPP-004"]').click()
+    page.locator('[data-testid="requested-stage-select"]').select_option("Qualified")
+    page.locator('[data-testid="update-stage-button"]').click()
+    err_banner.wait_for(state="visible", timeout=5000)
+    assert "Only a Sales Manager can move an opportunity back a stage" in err_banner.inner_text()
+    assert page.locator('[data-testid="kanban-column-Proposal"] [data-testid="kanban-card-OPP-004"]').count() == 1
+
+    # Switch back to Sales Manager for remaining E2E checks
+    page.locator('[data-testid="user-profile-button"]:visible').first.click()
+    page.locator('[data-testid="role-switch-USR-002"]:visible').first.click()
+    page.locator('[data-testid="desktop-sidebar"]:has-text("Sales Manager")').wait_for(state="visible", timeout=5000)
+    print("[interaction] Opportunities Kanban/List toggle, stage rules, lost-reason modal, and real history verified")
 
     # 5. Quotations warehouse check + tiered discount policy + non-standard legal flag
     page.goto(f"{BASE_URL}/quotations", wait_until="networkidle")
