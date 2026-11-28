@@ -100,10 +100,10 @@ export const INITIAL_LEADS: Lead[] = [
     customerNeed: 'Bulk footwear procurement',
     estimatedValue: 7800,
     capturedAt: '24 Oct 2026, 14:10 (auto)',
-    status: 'Disqualified',
+    status: 'Unqualified',
     timeline: [
       { date: '24 Oct 14:10', action: 'Captured → New', actor: 'SYSTEM' },
-      { date: '25 Oct 09:15', action: 'Disqualified (Out of territory: California)', actor: 'MGR-001' },
+      { date: '25 Oct 09:15', action: 'Status: New → Unqualified (Out of territory: California)', actor: 'MGR-001' },
     ],
   },
   {
@@ -131,14 +131,15 @@ export const INITIAL_LEADS: Lead[] = [
     phone: '+1 (720) 555-0844',
     source: 'Web enquiry',
     sourceRef: 'WEB-2026-1031',
-    assignedTo: 'Alex Morgan',
+    assignedTo: 'Omar Khaled',
     assignedStatus: 'Active',
     customerNeed: 'Climbing harnesses, carabiners & glacier packs',
     estimatedValue: 6200,
     capturedAt: '30 Oct 2026, 15:20 (auto)',
-    status: 'New',
+    status: 'Assigned',
     timeline: [
       { date: '30 Oct 15:20', action: 'Captured → Web inquiry form', actor: 'SYSTEM' },
+      { date: '30 Oct 15:30', action: 'Assigned to Omar Khaled', actor: 'Karim Mansour' },
     ],
   },
   {
@@ -280,10 +281,10 @@ export const INITIAL_LEADS: Lead[] = [
     customerNeed: 'Hydration packs and UV sun protection apparel',
     estimatedValue: 5600,
     capturedAt: '01 Oct 2026, 10:30 (auto)',
-    status: 'Disqualified',
+    status: 'Unqualified',
     timeline: [
       { date: '01 Oct 10:30', action: 'Captured at Outdoor Retailer', actor: 'REP-001' },
-      { date: '03 Oct 14:00', action: 'Disqualified: Credit terms failed preliminary check', actor: 'MGR-001' },
+      { date: '03 Oct 14:00', action: 'Status: New → Unqualified (Credit terms failed preliminary check)', actor: 'MGR-001' },
     ],
   },
 ];
