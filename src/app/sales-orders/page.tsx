@@ -11,6 +11,7 @@ import {
   getSelectedQuotationId,
   saveStoredQuotation,
   setSelectedQuotationId,
+  recordLegalDecision,
   upsertOrderFeedback,
   addStoredReservation,
   updateStoredReservation,
@@ -23,7 +24,7 @@ import { CancellationRefundRequest, FeedbackRating, SalesOrder, WarehouseReserva
 import { isConfirmedOrder } from '@/lib/metrics';
 
 export default function SalesOrdersPage() {
-  const { salesOrders, cancellations, quotations, budget, auth, feedbacks, reservations } = useRmoData();
+  const { salesOrders, cancellations, quotations, budget, auth, feedbacks, reservations, legalReviews } = useRmoData();
   const { toast } = useToast();
 
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
@@ -88,8 +89,24 @@ export default function SalesOrdersPage() {
   const isStockEffectivelyReserved = stockReserved || currentReservation?.status === 'Confirmed';
   const isExpired = quotation ? isQuotationExpired(quotation) : false;
   const effectiveQuotationStatus = quotation ? getEffectiveQuotationStatus(quotation) : 'Draft';
-  const requiresLegalReview = Boolean(quotation?.nonStandardLegalTerms);
-  const legalReview = !requiresLegalReview || quotation?.legalReviewStatus === 'Approved';
+
+  const currentLegalReview = useMemo(
+    () => legalReviews.find((r) => r.quotationId === quotation?.id),
+    [legalReviews, quotation?.id]
+  );
+
+  const currentLegalStatus: 'Not required' | 'Pending' | 'Approved' | 'Redlined' | 'Rejected' = useMemo(() => {
+    if (!quotation) return 'Not required';
+    if (currentLegalReview) return currentLegalReview.status;
+    if (!quotation.nonStandardLegalTerms) return 'Not required';
+    if (quotation.legalStatus) return quotation.legalStatus;
+    if (quotation.legalReviewStatus === 'Approved') return 'Approved';
+    if (quotation.legalReviewStatus === 'Redlines Required') return 'Redlined';
+    if (quotation.legalReviewStatus === 'Rejected') return 'Rejected';
+    return 'Pending';
+  }, [quotation, currentLegalReview]);
+
+  const legalReview = currentLegalStatus === 'Not required' || currentLegalStatus === 'Approved';
   const allPrerequisitesMet =
     !isExpired &&
     customerAccepted &&
@@ -159,15 +176,24 @@ export default function SalesOrdersPage() {
         type: 'success',
       });
     } else if (key === 'legal') {
-      saveStoredQuotation({
-        ...quotation,
-        nonStandardLegalTerms: true,
-        legalReviewStatus: 'Approved',
-      });
-      toast('Legal Review Approved', {
-        message: `Legal & Compliance approved non-standard contract terms on ${quotation.id}.`,
-        type: 'success',
-      });
+      if (quotation) {
+        recordLegalDecision(
+          `LGL-${quotation.id}`,
+          'Approved',
+          'Fast-track approved via Sales Order prerequisite check.',
+          auth?.name || 'Hana Nabil (Legal Counsel)'
+        );
+        saveStoredQuotation({
+          ...quotation,
+          nonStandardLegalTerms: true,
+          legalStatus: 'Approved',
+          legalReviewStatus: 'Approved',
+        });
+        toast('Legal Review Approved', {
+          message: `Legal & Compliance approved non-standard contract terms on ${quotation.id}.`,
+          type: 'success',
+        });
+      }
     }
   };
 
@@ -468,16 +494,58 @@ export default function SalesOrdersPage() {
                   </div>
                 )}
 
-                {/* 4. Legal Review */}
-                {!requiresLegalReview ? (
-                  <div className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#495d43]">
+                {/* 4. Legal Review (Live Status) */}
+                {currentLegalStatus === 'Not required' ? (
+                  <div data-testid="sales-order-legal-status" className="bg-[#e1e3de] border border-[#d1d6cd] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#495d43]">
                     <Info className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="text-[12px]">
-                      <div className="font-bold text-[13px]">Legal Review</div>
-                      <div>Not required — Standard terms</div>
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Not required</span>
+                        <span className="px-2 py-0.5 bg-[#d2dbd0] text-[#2a5d34] rounded text-[11px] font-semibold">Standard terms</span>
+                      </div>
+                      <div>Not required — standard contract terms applied on {quotation?.id || 'quotation'}.</div>
                     </div>
                   </div>
-                ) : !legalReview ? (
+                ) : currentLegalStatus === 'Approved' ? (
+                  <div data-testid="sales-order-legal-status" className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Approved</span>
+                        <span className="px-2 py-0.5 bg-[#d7e6d2] text-[#2a5d34] rounded text-[11px] font-semibold">Approved</span>
+                      </div>
+                      <div>Verified — Legal Counsel recorded approval for non-standard terms. Order conversion unlocked.</div>
+                    </div>
+                  </div>
+                ) : currentLegalStatus === 'Redlined' ? (
+                  <div
+                    data-testid="sales-order-legal-blocked"
+                    className="bg-[#fdf4e7] border border-[#f5d8a0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#9a5b13]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Redlined</span>
+                        <span className="px-2 py-0.5 bg-[#fae3bd] text-[#9a5b13] rounded text-[11px] font-semibold">Redlines Required</span>
+                      </div>
+                      <div>Returned to sales rep with comments; redlines required. Conversion blocked until terms are revised and approved.</div>
+                    </div>
+                  </div>
+                ) : currentLegalStatus === 'Rejected' ? (
+                  <div
+                    data-testid="sales-order-legal-blocked"
+                    className="bg-[#f9e9e6] border border-[#f2c6c0] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#a12f2f]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="text-[12px]">
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Rejected</span>
+                        <span className="px-2 py-0.5 bg-[#fbdcd7] text-[#a12f2f] rounded text-[11px] font-semibold">Rejected</span>
+                      </div>
+                      <div>Non-standard terms rejected by Legal. Deal stopped; conversion blocked unless terms are revised and resubmitted.</div>
+                    </div>
+                  </div>
+                ) : (
                   <div
                     onClick={() => handleResolvePrerequisite('legal')}
                     title="Click to record Legal & Compliance approval"
@@ -486,16 +554,11 @@ export default function SalesOrdersPage() {
                   >
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="text-[12px]">
-                      <div className="font-bold text-[13px]">Legal &amp; Compliance Review Required</div>
-                      <div>Non-standard terms flagged on {quotation?.id || 'Quotation'} — click to record Legal Counsel approval.</div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="bg-[#e5ede1] border border-[#c4dcbe] rounded-[6px] px-3.5 py-2.5 flex items-start gap-2.5 text-[#2a5d34]">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div className="text-[12px]">
-                      <div className="font-bold text-[13px]">Legal &amp; Compliance Review</div>
-                      <div>Verified — Legal Counsel approved non-standard terms</div>
+                      <div className="font-bold text-[13px] flex items-center gap-2">
+                        <span>Legal Review: Pending</span>
+                        <span className="px-2 py-0.5 bg-[#fbdcd7] text-[#a12f2f] rounded text-[11px] font-semibold">Pending</span>
+                      </div>
+                      <div>Non-standard terms flagged on {quotation?.id || 'Quotation'} — conversion blocked until Legal approval is recorded.</div>
                     </div>
                   </div>
                 )}

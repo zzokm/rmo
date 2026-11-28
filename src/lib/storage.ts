@@ -15,6 +15,7 @@ import {
   PromotionalRule,
   BudgetRequest,
   NotificationItem,
+  LegalReview,
   DailySummary,
   DiscountApproval,
   DiscountBudgetTracker,
@@ -50,6 +51,7 @@ import {
   getNextQuotationId,
   isQuotationActiveForOpportunity,
 } from './quotations';
+import { notify, resolveFor } from './notifications';
 
 export type { AuthUser };
 
@@ -67,6 +69,7 @@ const STORAGE_KEYS = {
   PROMO_RULES: 'rmo_promo_rules_data_v2',
   BUDGET: 'rmo_budget_data_v2',
   NOTIFICATIONS: 'rmo_notifications_v1',
+  LEGAL_REVIEWS: 'rmo_legal_v1',
   SUMMARIES: 'rmo_summaries_v1',
   FEEDBACKS: 'rmo_feedback_v1',
   RESERVATIONS: 'rmo_reservations_v1',
@@ -946,6 +949,216 @@ export const markAllNotificationsRead = (role?: string): NotificationItem[] => {
   return updated;
 };
 
+export const getStoredLegalReviews = (): LegalReview[] => {
+  if (typeof window === 'undefined') {
+    return [];
+  }
+  const val = localStorage.getItem(STORAGE_KEYS.LEGAL_REVIEWS);
+  if (!val) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? (parsed as LegalReview[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const saveStoredLegalReviews = (reviews: LegalReview[]) => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEYS.LEGAL_REVIEWS, JSON.stringify(reviews));
+    notifyChange(STORAGE_KEYS.LEGAL_REVIEWS);
+  }
+};
+
+export const getLegalReviewForQuotation = (quotationId: string): LegalReview | undefined => {
+  const reviews = getStoredLegalReviews();
+  return reviews.find((r) => r.quotationId === quotationId);
+};
+
+export const recordLegalSubmission = (
+  quotationId: string,
+  termsNote: string,
+  actor = 'Sales Representative'
+): LegalReview => {
+  const reviews = getStoredLegalReviews();
+  const existingIndex = reviews.findIndex((r) => r.quotationId === quotationId);
+  const now = new Date();
+  const dateStr = `${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, ${now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+
+  let review: LegalReview;
+  const isResubmission = existingIndex >= 0;
+  const trimmedNote = (termsNote || '').trim();
+
+  if (isResubmission) {
+    const existing = reviews[existingIndex];
+    review = {
+      ...existing,
+      termsNote: trimmedNote,
+      status: 'Pending',
+      updatedAt: dateStr,
+      history: [
+        ...existing.history,
+        {
+          actor,
+          date: dateStr,
+          decision: 'Resubmitted',
+          comment: trimmedNote,
+        },
+      ],
+    };
+    reviews[existingIndex] = review;
+  } else {
+    review = {
+      id: `LGL-${quotationId}`,
+      quotationId,
+      termsNote: trimmedNote,
+      status: 'Pending',
+      createdAt: dateStr,
+      updatedAt: dateStr,
+      history: [
+        {
+          actor,
+          date: dateStr,
+          decision: 'Submitted',
+          comment: trimmedNote,
+        },
+      ],
+    };
+    reviews.push(review);
+  }
+
+  saveStoredLegalReviews(reviews);
+
+  // Update matching quotation
+  const quotations = getStoredQuotations();
+  const quoteIndex = quotations.findIndex((q) => q.id === quotationId);
+  if (quoteIndex >= 0) {
+    const quote = quotations[quoteIndex];
+    quotations[quoteIndex] = {
+      ...quote,
+      nonStandardLegalTerms: true,
+      legalStatus: 'Pending',
+      legalReviewStatus: 'Pending Legal Review',
+      legalNotes: trimmedNote,
+      updatedAt: 'Just now',
+    };
+    saveStoredQuotations(quotations);
+  }
+
+  // Automatically notify Legal & Compliance role
+  notify('Legal & Compliance', {
+    type: 'legal_review',
+    itemId: review.id,
+    title: `Legal Review Required · ${quotationId}`,
+    body: `Non-standard terms ${isResubmission ? 'resubmitted' : 'flagged'} by ${actor}: ${trimmedNote}`,
+    link: '/legal',
+    actor,
+  });
+
+  return review;
+};
+
+export const recordLegalDecision = (
+  reviewId: string,
+  decision: 'Approved' | 'Redlined' | 'Rejected',
+  comment: string,
+  legalUser = 'Hana Nabil (Legal Counsel)'
+): LegalReview | null => {
+  const trimmedComment = (comment || '').trim();
+  if (!trimmedComment) {
+    throw new Error('Mandatory review comment required for Legal decision.');
+  }
+
+  const reviews = getStoredLegalReviews();
+  const reviewIndex = reviews.findIndex((r) => r.id === reviewId || r.quotationId === reviewId);
+  if (reviewIndex === -1) return null;
+
+  const review = reviews[reviewIndex];
+  const now = new Date();
+  const dateStr = `${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, ${now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+
+  const updatedReview: LegalReview = {
+    ...review,
+    status: decision,
+    updatedAt: dateStr,
+    history: [
+      ...review.history,
+      {
+        actor: legalUser,
+        date: dateStr,
+        decision,
+        comment: trimmedComment,
+      },
+    ],
+  };
+  reviews[reviewIndex] = updatedReview;
+  saveStoredLegalReviews(reviews);
+
+  // Update matching quotation
+  const quotations = getStoredQuotations();
+  const quoteIndex = quotations.findIndex((q) => q.id === review.quotationId);
+  if (quoteIndex >= 0) {
+    const quote = quotations[quoteIndex];
+    quotations[quoteIndex] = {
+      ...quote,
+      legalStatus: decision,
+      legalReviewStatus:
+        decision === 'Approved'
+          ? 'Approved'
+          : decision === 'Redlined'
+          ? 'Redlines Required'
+          : 'Rejected',
+      updatedAt: 'Just now',
+    };
+    saveStoredQuotations(quotations);
+  }
+
+  // Notifications per Issue #4:
+  if (decision === 'Approved') {
+    resolveFor(review.id, 'Approved', legalUser);
+  } else if (decision === 'Redlined') {
+    resolveFor(review.id, 'Redlined', legalUser);
+    notify('Sales Representative', {
+      type: 'legal_review',
+      itemId: review.id,
+      title: `Redlines Required · ${review.quotationId}`,
+      body: `Legal requested revisions for ${review.quotationId}: ${trimmedComment}`,
+      link: `/quotations?quotationId=${review.quotationId}`,
+      actor: legalUser,
+    });
+  } else if (decision === 'Rejected') {
+    resolveFor(review.id, 'Rejected', legalUser);
+    notify('Sales Representative', {
+      type: 'legal_review',
+      itemId: review.id,
+      title: `Legal Review Rejected · ${review.quotationId}`,
+      body: `Non-standard terms rejected on ${review.quotationId}: ${trimmedComment}`,
+      link: `/quotations?quotationId=${review.quotationId}`,
+      actor: legalUser,
+    });
+  }
+
+  return updatedReview;
+};
+
+export const unflagLegalTerms = (quotationId: string) => {
+  const quotations = getStoredQuotations();
+  const quoteIndex = quotations.findIndex((q) => q.id === quotationId);
+  if (quoteIndex >= 0) {
+    quotations[quoteIndex] = {
+      ...quotations[quoteIndex],
+      nonStandardLegalTerms: false,
+      legalStatus: 'Not required',
+      legalReviewStatus: 'Not Required',
+      legalNotes: '',
+      updatedAt: 'Just now',
+    };
+    saveStoredQuotations(quotations);
+  }
+};
+
 export const getStoredDiscountBudget = (): DiscountBudgetTracker => {
   if (typeof window === 'undefined') return INITIAL_DISCOUNT_BUDGET;
   const val = localStorage.getItem(STORAGE_KEYS.DISCOUNT_BUDGET);
@@ -1270,6 +1483,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.PROMO_RULES, JSON.stringify(INITIAL_PROMO_RULES));
     localStorage.setItem(STORAGE_KEYS.BUDGET, JSON.stringify(INITIAL_BUDGET));
     localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
+    localStorage.setItem(STORAGE_KEYS.LEGAL_REVIEWS, JSON.stringify([]));
     localStorage.setItem(STORAGE_KEYS.SUMMARIES, JSON.stringify(INITIAL_DAILY_SUMMARIES));
     localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
     localStorage.setItem(STORAGE_KEYS.RESERVATIONS, JSON.stringify(INITIAL_RESERVATIONS));

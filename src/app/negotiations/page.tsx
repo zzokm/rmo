@@ -11,6 +11,8 @@ import {
   saveStoredQuotation,
   setSelectedQuotationId,
   updateOpportunityStage,
+  recordLegalSubmission,
+  recordLegalDecision,
 } from '@/lib/storage';
 import {
   getEffectiveQuotationStatus,
@@ -41,7 +43,7 @@ interface NegotiationFormDraft {
 function NegotiationsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { negotiations, quotations, quotationRevisions, budget, auth } = useRmoData();
+  const { negotiations, quotations, quotationRevisions, budget, auth, legalReviews } = useRmoData();
   const { toast } = useToast();
 
   const queryQuoteId = searchParams.get('quotationId');
@@ -51,6 +53,8 @@ function NegotiationsContent() {
     revisionNumber: number;
   } | null>(null);
   const [formDraft, setFormDraft] = useState<NegotiationFormDraft | null>(null);
+  const [negotiationLegalNote, setNegotiationLegalNote] = useState('');
+  const [showResubmitBox, setShowResubmitBox] = useState(false);
 
   const activeQuotation = useMemo(() => {
     const targetId = queryQuoteId || manualQuoteId || getSelectedQuotationId();
@@ -161,9 +165,20 @@ function NegotiationsContent() {
     budget
   );
   const nonStandardLegal = Boolean(activeQuotation?.nonStandardLegalTerms);
-  const legalStatus =
-    activeQuotation?.legalReviewStatus ??
-    (nonStandardLegal ? 'Pending Legal Review' : 'Not Required');
+  const activeLegalReview = useMemo(
+    () => legalReviews.find((r) => r.quotationId === activeQuotation?.id),
+    [legalReviews, activeQuotation?.id]
+  );
+  const currentLegalStatus: 'Not required' | 'Pending' | 'Approved' | 'Redlined' | 'Rejected' = useMemo(() => {
+    if (!activeQuotation) return 'Not required';
+    if (activeLegalReview) return activeLegalReview.status;
+    if (!nonStandardLegal) return 'Not required';
+    if (activeQuotation.legalStatus) return activeQuotation.legalStatus;
+    if (activeQuotation.legalReviewStatus === 'Approved') return 'Approved';
+    if (activeQuotation.legalReviewStatus === 'Redlines Required') return 'Redlined';
+    if (activeQuotation.legalReviewStatus === 'Rejected') return 'Rejected';
+    return 'Pending';
+  }, [activeQuotation, activeLegalReview, nonStandardLegal]);
 
   const handleSelectQuotation = (quoteId: string) => {
     setManualQuoteId(quoteId);
@@ -239,13 +254,42 @@ function NegotiationsContent() {
 
   const handleRecordLegalApproval = () => {
     if (!activeQuotation) return;
+    recordLegalDecision(
+      `LGL-${activeQuotation.id}`,
+      'Approved',
+      'Legal approval recorded during negotiation review.',
+      auth?.name || 'Hana Nabil (Legal Counsel)'
+    );
     saveStoredQuotation({
       ...activeQuotation,
       nonStandardLegalTerms: true,
+      legalStatus: 'Approved',
       legalReviewStatus: 'Approved',
     });
     toast('Legal Approval Recorded', {
       message: `Legal & Compliance approved non-standard clauses on ${activeQuotation.id}.`,
+      type: 'success',
+    });
+  };
+
+  const handleResubmitFromNegotiations = () => {
+    if (!activeQuotation) return;
+    const note =
+      negotiationLegalNote.trim() ||
+      activeLegalReview?.termsNote ||
+      activeQuotation.legalNotes ||
+      '';
+    if (!note) {
+      toast('Descriptive Note Required', {
+        message: 'Please provide notes describing the revised commercial or legal terms.',
+        type: 'error',
+      });
+      return;
+    }
+    recordLegalSubmission(activeQuotation.id, note, auth?.name || 'Omar Khaled (Sales Rep)');
+    setShowResubmitBox(false);
+    toast('Terms Submitted to Legal', {
+      message: `Quotation ${activeQuotation.id} terms submitted to Legal & Compliance.`,
       type: 'success',
     });
   };
@@ -576,35 +620,104 @@ function NegotiationsContent() {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[#252925] font-medium">Legal &amp; Compliance:</span>
-                  {!nonStandardLegal ? (
-                    <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
-                      <Scale className="w-3.5 h-3.5 text-[#2a5d34]" />
-                      Standard terms · No legal block
-                    </span>
-                  ) : legalStatus === 'Approved' ? (
-                    <span className="px-2.5 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Non-standard terms Approved by Legal
-                    </span>
-                  ) : (
-                    <span className="px-2.5 py-0.5 bg-[#f9e9e6] text-[#a12f2f] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      {legalStatus} · Order confirmation locked
-                    </span>
-                  )}
+              <div className="space-y-3 text-[13px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[#252925] font-medium">Legal &amp; Compliance:</span>
+                    {currentLegalStatus === 'Not required' ? (
+                      <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
+                        <Scale className="w-3.5 h-3.5 text-[#2a5d34]" />
+                        Standard terms · No legal block
+                      </span>
+                    ) : currentLegalStatus === 'Approved' ? (
+                      <span className="px-2.5 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Non-standard terms Approved by Legal
+                      </span>
+                    ) : currentLegalStatus === 'Redlined' ? (
+                      <span className="px-2.5 py-0.5 bg-[#fdf4e7] text-[#9a5b13] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Redlines Required · Revisions requested by Legal
+                      </span>
+                    ) : currentLegalStatus === 'Rejected' ? (
+                      <span className="px-2.5 py-0.5 bg-[#f9e9e6] text-[#a12f2f] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Rejected · Deal stopped
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 bg-[#f0e7d8] text-[#735020] rounded-[4px] text-[12px] font-medium flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Pending Legal Review · Order confirmation locked
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {(currentLegalStatus === 'Redlined' || currentLegalStatus === 'Rejected') && (
+                      <button
+                        type="button"
+                        data-testid="negotiation-resubmit-legal-toggle"
+                        onClick={() => setShowResubmitBox(!showResubmitBox)}
+                        className="px-3 py-1 rounded-[6px] bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#eef6f0] text-[12px] font-medium cursor-pointer transition-colors"
+                      >
+                        {showResubmitBox ? 'Cancel' : 'Revise Terms'}
+                      </button>
+                    )}
+
+                    {nonStandardLegal && currentLegalStatus !== 'Approved' && (
+                      <button
+                        type="button"
+                        onClick={handleRecordLegalApproval}
+                        className="px-3 py-1 rounded-[6px] bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#eef6f0] text-[12px] font-medium cursor-pointer transition-colors"
+                      >
+                        Record Legal Approval
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {nonStandardLegal && legalStatus !== 'Approved' && (
-                  <button
-                    type="button"
-                    onClick={handleRecordLegalApproval}
-                    className="px-3 py-1 rounded-[6px] bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#eef6f0] text-[12px] font-medium cursor-pointer transition-colors"
-                  >
-                    Record Legal Approval
-                  </button>
+                {showResubmitBox && (
+                  <div className="bg-[#f9faf9] border border-[#d1d6cd] rounded-[6px] p-3 space-y-2">
+                    <label className="block text-[11px] font-semibold text-[#252925]">
+                      Revise Non-Standard Terms &amp; Resubmit to Legal:
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={negotiationLegalNote}
+                        onChange={(e) => setNegotiationLegalNote(e.target.value)}
+                        placeholder="Enter revised terms note addressing Legal comments..."
+                        className="flex-1 h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-3 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleResubmitFromNegotiations}
+                        className="px-3 h-[34px] bg-[#2a5d34] text-white rounded-[6px] text-[12px] font-semibold hover:bg-[#204727] transition-colors shrink-0 cursor-pointer"
+                      >
+                        Resubmit
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Read-only Decision History */}
+                {activeLegalReview && activeLegalReview.history.length > 0 && (
+                  <div data-testid="legal-decision-log" className="bg-[#f9faf9] border border-[#e1e3de] rounded-[6px] p-3 space-y-2">
+                    <div className="text-[11px] font-semibold text-[#656665] uppercase tracking-wider">
+                      Legal Decision History
+                    </div>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                      {activeLegalReview.history.map((entry, idx) => (
+                        <div key={idx} className="text-[12px] border-b border-[#e1e3de] last:border-0 pb-1.5 last:pb-0">
+                          <div className="flex justify-between text-[#656665] text-[11px]">
+                            <span className="font-semibold text-[#252925]">{entry.actor} ({entry.decision})</span>
+                            <span>{entry.date}</span>
+                          </div>
+                          <p className="text-[#252925] mt-0.5">{entry.comment}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
 

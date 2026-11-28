@@ -146,6 +146,7 @@ export interface Quotation {
   warehouseLastChecked: string;
   nonStandardLegalTerms?: boolean;
   legalReviewStatus?: 'Not Required' | 'Pending Legal Review' | 'Approved' | 'Redlines Required' | 'Rejected';
+  legalStatus?: 'Not required' | 'Pending' | 'Approved' | 'Redlined' | 'Rejected';
   legalNotes?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -176,6 +177,25 @@ export interface DiscountBudgetTracker {
   allocatedBudget: number;
   remainingBudget: number;
   utilizedBudget: number;
+}
+
+export type LegalReviewStatus = 'Pending' | 'Approved' | 'Redlined' | 'Rejected';
+
+export interface LegalReviewHistoryEntry {
+  actor: string;
+  date: string;
+  decision: LegalReviewStatus | 'Submitted' | 'Resubmitted';
+  comment: string;
+}
+
+export interface LegalReview {
+  id: string; // e.g. LGL-QUO-001
+  quotationId: string;
+  termsNote: string;
+  status: LegalReviewStatus;
+  history: LegalReviewHistoryEntry[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface NegotiationRound {
