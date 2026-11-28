@@ -1,40 +1,105 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useState, useRef, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { PageFlowBar } from '@/components/layout/PageFlowBar';
 import { useRmoData } from '@/lib/useStorage';
-import { saveStoredQuotation } from '@/lib/storage';
+import {
+  getSelectedQuotationId,
+  saveStoredQuotation,
+  setSelectedQuotationId,
+} from '@/lib/storage';
+import {
+  getEffectiveQuotationStatus,
+  sortRevisionsAsc,
+} from '@/lib/quotations';
 import { evaluateDiscountPolicy } from '@/lib/discount-policy';
 import { useToast } from '@/components/ui/Toast';
-import { ChevronDown, AlertTriangle, Plus, Trash2, CheckCircle2, Scale } from 'lucide-react';
-import { Quotation, QuotationLineItem } from '@/types';
+import {
+  ChevronDown,
+  AlertTriangle,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  Scale,
+  Search,
+  Lock,
+  History,
+} from 'lucide-react';
+import { Quotation, QuotationLineItem, QuotationStatus } from '@/types';
 
-export default function QuotationsPage() {
+type QuotationFilterTab =
+  | 'All'
+  | 'Draft'
+  | 'Pending Approval'
+  | 'Sent'
+  | 'Accepted'
+  | 'Expired';
+
+const FILTER_TABS: QuotationFilterTab[] = [
+  'All',
+  'Draft',
+  'Pending Approval',
+  'Sent',
+  'Accepted',
+  'Expired',
+];
+
+interface DraftOverrides {
+  quotationId: string;
+  status?: QuotationStatus;
+  discountPercent?: number;
+  lineItems?: QuotationLineItem[];
+  warehouseChecked?: boolean;
+  nonStandardLegal?: boolean;
+  legalNotes?: string;
+  validUntil?: string;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  notes?: string;
+}
+
+function getStatusBadgeClass(status: QuotationStatus): string {
+  switch (status) {
+    case 'Accepted':
+    case 'Converted':
+      return 'bg-[#e5ede1] text-[#2a5d34]';
+    case 'Pending Approval':
+      return 'bg-[#f0e7d8] text-[#735020]';
+    case 'Sent':
+    case 'Negotiating':
+      return 'bg-[#e1e3de] text-[#252925]';
+    case 'Expired':
+    case 'Rejected':
+      return 'bg-[#f9e9e6] text-[#a12f2f]';
+    default:
+      return 'bg-[#e1e3de] text-[#252925]';
+  }
+}
+
+function QuotationsContent() {
   const router = useRouter();
-  const { quotation, products, budget } = useRmoData();
+  const searchParams = useSearchParams();
+  const { quotations, quotationRevisions, products, budget } = useRmoData();
   const { toast } = useToast();
 
-  const [draftStatus, setDraftStatus] = useState<Quotation['status'] | null>(null);
-  const [draftDiscount, setDraftDiscount] = useState<number | null>(null);
-  const [draftLineItems, setDraftLineItems] = useState<QuotationLineItem[] | null>(null);
-  const [draftWarehouseChecked, setDraftWarehouseChecked] = useState<boolean | null>(null);
-  const [draftNonStandardLegal, setDraftNonStandardLegal] = useState<boolean | null>(null);
-  const [draftLegalNotes, setDraftLegalNotes] = useState<string | null>(null);
-  const [draftValidUntil, setDraftValidUntil] = useState<string | null>(null);
+  const queryQuoteId = searchParams.get('quotationId');
+  const queryRevisionRaw = searchParams.get('revision');
+  const queryRevisionNum = queryRevisionRaw ? parseInt(queryRevisionRaw, 10) : null;
+
+  const [manualSelectedId, setManualSelectedId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<QuotationFilterTab>('All');
+  const [listSearch, setListSearch] = useState('');
+  const [selectedRevisionState, setSelectedRevisionState] = useState<{
+    quotationId: string;
+    revisionNumber: number;
+  } | null>(null);
+
+  const [draft, setDraft] = useState<DraftOverrides | null>(null);
   const [isRetryingWarehouse, setIsRetryingWarehouse] = useState(false);
   const [openCatalogMenu, setOpenCatalogMenu] = useState(false);
-
-  const status = draftStatus ?? quotation?.status ?? 'Draft';
-  const discountPercentVal = draftDiscount ?? quotation?.discountPercent ?? 15;
-  const lineItems = draftLineItems ?? quotation?.lineItems ?? [];
-  const warehouseState: 'offline' | 'checked' =
-    (draftWarehouseChecked ?? quotation?.warehouseStatus === 'Checked') ? 'checked' : 'offline';
-  const nonStandardLegalTerms = draftNonStandardLegal ?? Boolean(quotation?.nonStandardLegalTerms);
-  const legalNotes = draftLegalNotes ?? quotation?.legalNotes ?? '';
-  const validUntil = draftValidUntil ?? quotation?.validUntil ?? 'Nov 30, 2026';
-  const revisionNumber = quotation?.revisionNumber ?? 2;
 
   const catalogRef = useRef<HTMLDivElement>(null);
   const nextItemIdRef = useRef(10);
@@ -49,27 +114,197 @@ export default function QuotationsPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Resolve active quotation from URL param, manual selection, sessionStorage, or first seeded quotation
+  const activeQuotation: Quotation = useMemo(() => {
+    const targetId = queryQuoteId || manualSelectedId || getSelectedQuotationId();
+    if (targetId) {
+      const found = quotations.find((q) => q.id === targetId);
+      if (found) return found;
+    }
+    return quotations[0];
+  }, [quotations, queryQuoteId, manualSelectedId]);
+
+  useEffect(() => {
+    if (activeQuotation?.id) {
+      setSelectedQuotationId(activeQuotation.id);
+    }
+  }, [activeQuotation?.id]);
+
+  // Filterable list computations
+  const statusCounts = useMemo(() => {
+    const counts: Record<QuotationFilterTab, number> = {
+      All: quotations.length,
+      Draft: 0,
+      'Pending Approval': 0,
+      Sent: 0,
+      Accepted: 0,
+      Expired: 0,
+    };
+    for (const q of quotations) {
+      const eff = getEffectiveQuotationStatus(q);
+      if (eff in counts) {
+        counts[eff as QuotationFilterTab] += 1;
+      }
+    }
+    return counts;
+  }, [quotations]);
+
+  const filteredQuotations = useMemo(() => {
+    const query = listSearch.trim().toLowerCase();
+    return quotations.filter((q) => {
+      const eff = getEffectiveQuotationStatus(q);
+      if (statusFilter !== 'All' && eff !== statusFilter) return false;
+      if (!query) return true;
+      return (
+        q.id.toLowerCase().includes(query) ||
+        q.opportunityId.toLowerCase().includes(query) ||
+        q.opportunityTitle.toLowerCase().includes(query) ||
+        q.customerName.toLowerCase().includes(query) ||
+        eff.toLowerCase().includes(query)
+      );
+    });
+  }, [quotations, statusFilter, listSearch]);
+
+  // Revisions for active quotation
+  const revisionsForActive = useMemo(
+    () =>
+      sortRevisionsAsc(
+        quotationRevisions.filter((r) => r.quotationId === activeQuotation?.id)
+      ),
+    [quotationRevisions, activeQuotation?.id]
+  );
+
+  const activeRevisionNumber = activeQuotation?.revisionNumber ?? 1;
+  const requestedRevisionNumber =
+    selectedRevisionState?.quotationId === activeQuotation?.id
+      ? selectedRevisionState.revisionNumber
+      : queryRevisionNum && Number.isFinite(queryRevisionNum)
+      ? queryRevisionNum
+      : activeRevisionNumber;
+
+  const inspectedEarlierRevision = useMemo(() => {
+    if (requestedRevisionNumber >= activeRevisionNumber) return null;
+    return (
+      revisionsForActive.find((r) => r.revisionNumber === requestedRevisionNumber) ?? null
+    );
+  }, [revisionsForActive, requestedRevisionNumber, activeRevisionNumber]);
+
+  const isReadOnlySnapshot = Boolean(inspectedEarlierRevision);
+
+  // Scoped draft overrides (only apply when matching activeQuotation.id and not viewing an earlier snapshot)
+  const activeDraft =
+    draft && draft.quotationId === activeQuotation?.id && !isReadOnlySnapshot ? draft : null;
+
+  const effectiveStatus: QuotationStatus = isReadOnlySnapshot
+    ? getEffectiveQuotationStatus(activeQuotation)
+    : activeDraft?.status ?? getEffectiveQuotationStatus(activeQuotation);
+
+  const rawStatus: QuotationStatus =
+    activeDraft?.status ?? activeQuotation?.status ?? 'Draft';
+
+  const discountPercentVal = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.discountPercent
+    : activeDraft?.discountPercent ?? activeQuotation?.discountPercent ?? 0;
+
+  const lineItems = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.items
+    : activeDraft?.lineItems ?? activeQuotation?.lineItems ?? [];
+
+  const warehouseState: 'offline' | 'checked' =
+    (activeDraft?.warehouseChecked ?? activeQuotation?.warehouseStatus === 'Checked')
+      ? 'checked'
+      : 'offline';
+
+  const nonStandardLegalTerms =
+    activeDraft?.nonStandardLegal ?? Boolean(activeQuotation?.nonStandardLegalTerms);
+  const legalNotes = activeDraft?.legalNotes ?? activeQuotation?.legalNotes ?? '';
+
+  const validUntil = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.validUntil
+    : activeDraft?.validUntil ?? activeQuotation?.validUntil ?? 'Nov 30, 2026';
+
+  const paymentTerms = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.paymentTerms
+    : activeDraft?.paymentTerms ?? activeQuotation?.paymentTerms ?? 'Net 30';
+
+  const deliveryTerms = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.deliveryTerms
+    : activeDraft?.deliveryTerms ??
+      activeQuotation?.deliveryTerms ??
+      'Standard Freight · FOB Denver';
+
+  const notes = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.notes
+    : activeDraft?.notes ?? activeQuotation?.notes ?? '';
+
+  const displayRevisionNumber = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.revisionNumber
+    : activeRevisionNumber;
+
+  const updateDraft = (patch: Partial<Omit<DraftOverrides, 'quotationId'>>) => {
+    if (!activeQuotation || isReadOnlySnapshot) return;
+    setDraft((prev) => ({
+      ...(prev && prev.quotationId === activeQuotation.id
+        ? prev
+        : { quotationId: activeQuotation.id }),
+      ...patch,
+      quotationId: activeQuotation.id,
+    }));
+  };
+
+  const handleSelectQuotation = (q: Quotation) => {
+    setManualSelectedId(q.id);
+    setSelectedQuotationId(q.id);
+    setSelectedRevisionState(null);
+    setDraft(null);
+    setOpenCatalogMenu(false);
+    router.replace(`/quotations?quotationId=${q.id}`);
+  };
+
+  const handleSelectRevision = (revNum: number) => {
+    if (!activeQuotation) return;
+    if (revNum >= activeQuotation.revisionNumber) {
+      setSelectedRevisionState(null);
+      router.replace(`/quotations?quotationId=${activeQuotation.id}`);
+    } else {
+      setSelectedRevisionState({ quotationId: activeQuotation.id, revisionNumber: revNum });
+    }
+  };
+
   // Recalculations
-  const subtotalGross = lineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
-  const discountAmount = (subtotalGross * discountPercentVal) / 100;
-  const finalTotal = subtotalGross - discountAmount;
+  const subtotalGross = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.subtotal
+    : lineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
+  const discountAmount = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.discountAmount
+    : (subtotalGross * discountPercentVal) / 100;
+  const finalTotal = isReadOnlySnapshot
+    ? inspectedEarlierRevision!.snapshot.finalTotal
+    : subtotalGross - discountAmount;
   const isPromoEligible = subtotalGross >= 2500;
   const policy = evaluateDiscountPolicy(discountPercentVal, discountAmount, budget);
 
   const handleQuantityChange = (id: string, newQty: number) => {
+    if (isReadOnlySnapshot) return;
     const qty = Math.max(1, newQty);
-    setDraftLineItems(
-      lineItems.map((item) => {
+    updateDraft({
+      lineItems: lineItems.map((item) => {
         if (item.id === id) {
           const lineTot = qty * item.unitPrice * (1 - discountPercentVal / 100);
-          return { ...item, quantity: qty, discountPercent: discountPercentVal, lineTotal: lineTot };
+          return {
+            ...item,
+            quantity: qty,
+            discountPercent: discountPercentVal,
+            lineTotal: lineTot,
+          };
         }
         return item;
-      })
-    );
+      }),
+    });
   };
 
   const handleAddProduct = (productSku: string) => {
+    if (isReadOnlySnapshot) return;
     const p = products.find((prod) => prod.sku === productSku);
     if (!p) return;
 
@@ -84,15 +319,16 @@ export default function QuotationsPage() {
       lineTotal: 5 * p.basePrice * (1 - discountPercentVal / 100),
     };
 
-    setDraftLineItems([...lineItems, newItem]);
+    updateDraft({ lineItems: [...lineItems, newItem] });
     setOpenCatalogMenu(false);
     toast('Product Added', {
-      message: `${p.name} added to quotation.`,
+      message: `${p.name} added to ${activeQuotation.id}.`,
       type: 'success',
     });
   };
 
   const handleRemoveItem = (id: string) => {
+    if (isReadOnlySnapshot) return;
     if (lineItems.length <= 1) {
       toast('Action Blocked', {
         message: 'A quotation requires at least one product item.',
@@ -100,7 +336,7 @@ export default function QuotationsPage() {
       });
       return;
     }
-    setDraftLineItems(lineItems.filter((item) => item.id !== id));
+    updateDraft({ lineItems: lineItems.filter((item) => item.id !== id) });
     toast('Item Removed', { message: 'Line item deleted.' });
   };
 
@@ -115,26 +351,30 @@ export default function QuotationsPage() {
   };
 
   const handleRetryWarehouse = () => {
+    if (isReadOnlySnapshot || !activeQuotation) return;
     setIsRetryingWarehouse(true);
     setTimeout(() => {
       setIsRetryingWarehouse(false);
-      setDraftWarehouseChecked(true);
       const checkedItems = getSyncedLineItems(true);
-      setDraftLineItems(checkedItems);
+      updateDraft({ warehouseChecked: true, lineItems: checkedItems });
       saveStoredQuotation({
-        ...quotation,
-        status,
+        ...activeQuotation,
+        status: rawStatus,
         discountPercent: discountPercentVal,
         discountAmount,
         subtotalGross,
         finalTotal,
         validUntil,
+        paymentTerms,
+        deliveryTerms,
+        notes,
         lineItems: checkedItems,
         promoEligible: isPromoEligible,
         warehouseStatus: 'Checked',
+        warehouseLastChecked: 'Just now',
         nonStandardLegalTerms,
         legalReviewStatus: nonStandardLegalTerms
-          ? quotation?.legalReviewStatus === 'Approved'
+          ? activeQuotation.legalReviewStatus === 'Approved'
             ? 'Approved'
             : 'Pending Legal Review'
           : 'Not Required',
@@ -148,16 +388,20 @@ export default function QuotationsPage() {
   };
 
   const handleToggleNonStandardLegal = (checked: boolean) => {
-    setDraftNonStandardLegal(checked);
+    if (isReadOnlySnapshot || !activeQuotation) return;
+    updateDraft({ nonStandardLegal: checked });
     const nextLegalStatus = checked ? 'Pending Legal Review' : 'Not Required';
     saveStoredQuotation({
-      ...quotation,
-      status,
+      ...activeQuotation,
+      status: rawStatus,
       discountPercent: discountPercentVal,
       discountAmount,
       subtotalGross,
       finalTotal,
       validUntil,
+      paymentTerms,
+      deliveryTerms,
+      notes,
       lineItems: getSyncedLineItems(),
       promoEligible: isPromoEligible,
       warehouseStatus: warehouseState === 'checked' ? 'Checked' : 'Offline',
@@ -174,6 +418,7 @@ export default function QuotationsPage() {
   };
 
   const handleSaveDraft = () => {
+    if (isReadOnlySnapshot || !activeQuotation) return;
     if (!validUntil.trim()) {
       toast('Validity Date Required', {
         message: 'Set a valid expiration date for the quotation.',
@@ -182,32 +427,38 @@ export default function QuotationsPage() {
       return;
     }
     const updated: Quotation = {
-      ...quotation,
-      status,
+      ...activeQuotation,
+      status: rawStatus,
       discountPercent: discountPercentVal,
       discountAmount,
       subtotalGross,
       finalTotal,
       validUntil,
+      paymentTerms,
+      deliveryTerms,
+      notes,
       lineItems: getSyncedLineItems(),
       promoEligible: isPromoEligible,
       warehouseStatus: warehouseState === 'checked' ? 'Checked' : 'Offline',
       nonStandardLegalTerms,
       legalReviewStatus: nonStandardLegalTerms
-        ? quotation?.legalReviewStatus === 'Approved'
+        ? activeQuotation.legalReviewStatus === 'Approved'
           ? 'Approved'
           : 'Pending Legal Review'
         : 'Not Required',
       legalNotes,
+      updatedAt: 'Just now',
     };
     saveStoredQuotation(updated);
+    setDraft(null);
     toast('Quotation Saved', {
-      message: `QUO-001 draft saved with total $${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}.`,
+      message: `${activeQuotation.id} saved with total $${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}.`,
       type: 'success',
     });
   };
 
   const handleSendQuotation = () => {
+    if (isReadOnlySnapshot || !activeQuotation) return;
     if (policy.exceedsBudget) {
       toast('Budget Exceeded', {
         message: `Discount $${discountAmount.toFixed(2)} exceeds remaining S&RO annual budget ($${policy.remainingBudget.toLocaleString()}).`,
@@ -216,30 +467,40 @@ export default function QuotationsPage() {
       return;
     }
     saveStoredQuotation({
-      ...quotation,
+      ...activeQuotation,
       status: 'Sent',
       discountPercent: discountPercentVal,
       discountAmount,
       subtotalGross,
       finalTotal,
       validUntil,
+      paymentTerms,
+      deliveryTerms,
+      notes,
       lineItems: getSyncedLineItems(),
       promoEligible: isPromoEligible,
       warehouseStatus: warehouseState === 'checked' ? 'Checked' : 'Offline',
       nonStandardLegalTerms,
       legalReviewStatus: nonStandardLegalTerms
-        ? quotation?.legalReviewStatus === 'Approved'
+        ? activeQuotation.legalReviewStatus === 'Approved'
           ? 'Approved'
           : 'Pending Legal Review'
         : 'Not Required',
       legalNotes,
+      updatedAt: 'Just now',
     });
-    setDraftStatus('Sent');
+    updateDraft({ status: 'Sent' });
     toast('Quotation Dispatched', {
-      message: `QUO-001 Revision ${revisionNumber} sent to Summit Adventures ($${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}).`,
+      message: `${activeQuotation.id} Revision ${activeRevisionNumber} sent to ${activeQuotation.customerName} ($${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}).`,
       type: 'success',
     });
   };
+
+  const revisionOptions = useMemo(() => {
+    const numbers = new Set<number>(revisionsForActive.map((r) => r.revisionNumber));
+    numbers.add(activeRevisionNumber);
+    return Array.from(numbers).sort((a, b) => b - a);
+  }, [revisionsForActive, activeRevisionNumber]);
 
   return (
     <div className="flex-1 flex flex-col min-w-0 bg-[#f4f5f4] select-none font-sans">
@@ -247,7 +508,10 @@ export default function QuotationsPage() {
         breadcrumbs={[
           { label: 'Sales', href: '/' },
           { label: 'Quotations', href: '/quotations' },
-          { label: 'QUO-001', href: '/quotations' },
+          {
+            label: activeQuotation?.id || 'QUO-001',
+            href: `/quotations?quotationId=${activeQuotation?.id || 'QUO-001'}`,
+          },
         ]}
         searchPlaceholder="Search records..."
       />
@@ -257,18 +521,163 @@ export default function QuotationsPage() {
 
         {/* Title Row */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-[24px] sm:text-[28px] font-bold text-[#2a5d34] leading-tight">
               Quotation Management
             </h1>
-            <span className="px-2.5 py-0.5 bg-[#e1e3de] text-[#252925] rounded-[4px] text-[13px] font-medium">
-              {status}
+            <span
+              data-testid="active-quotation-status-badge"
+              className={`px-2.5 py-0.5 rounded-[4px] text-[13px] font-medium ${getStatusBadgeClass(effectiveStatus)}`}
+            >
+              {effectiveStatus}
             </span>
           </div>
-          <div className="text-[13px] text-[#252925] font-normal">
-            QUO-001 · Rev {revisionNumber} · OPP-001
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-[13px] text-[#252925] font-normal">
+              {activeQuotation?.id} · Rev {displayRevisionNumber} · {activeQuotation?.opportunityId}
+            </span>
+            <Link
+              href="/opportunities"
+              className="px-3 py-1 bg-white border border-[#2a5d34] text-[#2a5d34] hover:bg-[#e5ede1] rounded-[6px] text-[12px] font-medium transition-colors"
+            >
+              + New from Opportunity
+            </Link>
           </div>
         </div>
+
+        {/* Filterable Quotations List Selector */}
+        <section
+          aria-label="Quotations List"
+          data-testid="quotations-list-section"
+          className="bg-white rounded-[8px] border border-[#d1d6cd] p-3.5 sm:p-4 space-y-3"
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {FILTER_TABS.map((tab) => {
+                const isSelected = statusFilter === tab;
+                const slug = tab.toLowerCase().replace(/\s+/g, '-');
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    data-testid={`quotations-filter-${slug}`}
+                    onClick={() => setStatusFilter(tab)}
+                    className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#2a5d34] text-white font-semibold'
+                        : 'bg-[#f4f5f4] text-[#252925] hover:bg-[#e1e3de]'
+                    }`}
+                  >
+                    {tab} ({statusCounts[tab]})
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative w-full md:w-64">
+              <Search className="w-3.5 h-3.5 text-[#656665] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                data-testid="quotations-list-search"
+                value={listSearch}
+                onChange={(e) => setListSearch(e.target.value)}
+                placeholder="Filter by ID, customer, opportunity..."
+                className="w-full h-[32px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] pl-8 pr-3 text-[12px] text-[#252925] outline-none focus:bg-white focus:border-[#2a5d34]"
+              />
+            </div>
+          </div>
+
+          <div className="border border-[#d1d6cd] rounded-[6px] overflow-hidden">
+            <div className="overflow-x-auto w-full">
+              <table className="w-full min-w-[660px] text-left text-[12px]">
+                <thead>
+                  <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[34px]">
+                    <th className="px-3 font-medium">Quotation</th>
+                    <th className="px-3 font-medium">Opportunity</th>
+                    <th className="px-3 font-medium">Customer</th>
+                    <th className="px-3 font-medium text-center">Rev</th>
+                    <th className="px-3 font-medium">Valid Until</th>
+                    <th className="px-3 font-medium text-right">Total</th>
+                    <th className="px-3 font-medium text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                  {filteredQuotations.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-3 py-5 text-center text-[#656665]">
+                        No quotations match the selected filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredQuotations.map((q) => {
+                      const isRowActive = q.id === activeQuotation?.id;
+                      const rowEffectiveStatus = getEffectiveQuotationStatus(q);
+                      return (
+                        <tr
+                          key={q.id}
+                          data-testid={`quotation-row-${q.id}`}
+                          onClick={() => handleSelectQuotation(q)}
+                          className={`h-[38px] cursor-pointer transition-colors ${
+                            isRowActive
+                              ? 'bg-[#e5ede1]/70 font-semibold'
+                              : 'hover:bg-[#f4f5f4]'
+                          }`}
+                        >
+                          <td className="px-3 font-semibold text-[#2a5d34]">{q.id}</td>
+                          <td className="px-3">
+                            <span>{q.opportunityId}</span>
+                            <span className="text-[#656665] font-normal ml-1.5 hidden sm:inline">
+                              · {q.opportunityTitle}
+                            </span>
+                          </td>
+                          <td className="px-3">{q.customerName}</td>
+                          <td className="px-3 text-center">Rev {q.revisionNumber}</td>
+                          <td className="px-3 text-[#656665]">{q.validUntil}</td>
+                          <td className="px-3 text-right font-semibold">
+                            ${q.finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-3 text-right">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-[4px] text-[11px] font-medium ${getStatusBadgeClass(rowEffectiveStatus)}`}
+                            >
+                              {rowEffectiveStatus}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        {/* Read-Only Historical Revision Banner */}
+        {isReadOnlySnapshot && inspectedEarlierRevision && (
+          <div
+            data-testid="readonly-revision-banner"
+            className="bg-[#f0e7d8] border border-[#d6b98c] rounded-[8px] px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[13px] text-[#5e4015]"
+          >
+            <div className="flex items-start sm:items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
+              <span>
+                <strong>Read-Only Revision Snapshot:</strong> Viewing {activeQuotation.id} Revision{' '}
+                {inspectedEarlierRevision.revisionNumber} ({inspectedEarlierRevision.createdAt} ·{' '}
+                {inspectedEarlierRevision.createdBy}). Only the active Revision{' '}
+                {activeRevisionNumber} is editable.
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="return-active-revision-btn"
+              onClick={() => handleSelectRevision(activeRevisionNumber)}
+              className="px-3 py-1 bg-white border border-[#735020] text-[#5e4015] hover:bg-[#faf5ec] rounded-[6px] text-[12px] font-semibold cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              Return to Active Rev {activeRevisionNumber}
+            </button>
+          </div>
+        )}
 
         {/* Top 4 Fields Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full">
@@ -279,7 +688,8 @@ export default function QuotationsPage() {
             <input
               type="text"
               disabled
-              value="QUO-001"
+              data-testid="quotation-id-input"
+              value={activeQuotation?.id || ''}
               className="w-full h-[38px] bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
             />
           </div>
@@ -291,7 +701,8 @@ export default function QuotationsPage() {
             <input
               type="text"
               disabled
-              value="OPP-001"
+              data-testid="quotation-opportunity-input"
+              value={activeQuotation?.opportunityId || ''}
               className="w-full h-[38px] bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
             />
           </div>
@@ -302,16 +713,21 @@ export default function QuotationsPage() {
             </label>
             <div className="relative">
               <select
-                value={status}
-                onChange={(e) => setDraftStatus(e.target.value as Quotation['status'])}
-                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
+                value={effectiveStatus}
+                disabled={isReadOnlySnapshot}
+                onChange={(e) =>
+                  updateDraft({ status: e.target.value as QuotationStatus })
+                }
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34] disabled:bg-[#e1e3de] disabled:cursor-not-allowed"
               >
                 <option value="Draft">Draft</option>
+                <option value="Pending Approval">Pending Approval</option>
                 <option value="Sent">Sent</option>
                 <option value="Negotiating">Negotiating</option>
                 <option value="Accepted">Accepted</option>
                 <option value="Converted">Converted</option>
                 <option value="Rejected">Rejected</option>
+                <option value="Expired">Expired</option>
               </select>
               <ChevronDown className="w-4 h-4 text-[#252925] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
@@ -319,14 +735,24 @@ export default function QuotationsPage() {
 
           <div>
             <label className="block text-[13px] font-medium text-[#252925] mb-1">
-              Revision Number
+              Revision Selector
             </label>
-            <input
-              type="text"
-              disabled
-              value={String(revisionNumber)}
-              className="w-full h-[38px] bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
-            />
+            <div className="relative">
+              <select
+                data-testid="quotation-revision-selector"
+                value={String(displayRevisionNumber)}
+                onChange={(e) => handleSelectRevision(Number(e.target.value))}
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] px-3 pr-8 text-[13px] text-[#252925] outline-none appearance-none cursor-pointer focus:border-[#2a5d34]"
+              >
+                {revisionOptions.map((revNum) => (
+                  <option key={revNum} value={String(revNum)}>
+                    Rev {revNum}
+                    {revNum === activeRevisionNumber ? ' (Active · Editable)' : ' (Read-only)'}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[#252925] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
         </div>
 
@@ -339,7 +765,7 @@ export default function QuotationsPage() {
             <input
               type="text"
               disabled
-              value="Summit Adventures · Trade"
+              value={activeQuotation?.customerTier || ''}
               className="w-full h-[38px] bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
             />
           </div>
@@ -351,7 +777,7 @@ export default function QuotationsPage() {
             <input
               type="text"
               disabled
-              value="Trade 2026 · Active"
+              value={activeQuotation?.priceListName || ''}
               className="w-full h-[38px] bg-[#e1e3de] border border-[#d1d6cd] rounded-[8px] px-3 text-[13px] text-[#252925] outline-none"
             />
           </div>
@@ -366,12 +792,15 @@ export default function QuotationsPage() {
                 min={0}
                 max={50}
                 step={0.1}
+                disabled={isReadOnlySnapshot}
                 value={discountPercentVal}
                 onChange={(e) => {
                   const num = parseFloat(e.target.value);
-                  setDraftDiscount(isNaN(num) ? 0 : Math.min(50, Math.max(0, num)));
+                  updateDraft({
+                    discountPercent: isNaN(num) ? 0 : Math.min(50, Math.max(0, num)),
+                  });
                 }}
-                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] pl-3 pr-24 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                className="w-full h-[38px] bg-white border border-[#d1d6cd] rounded-[8px] pl-3 pr-24 text-[13px] text-[#252925] outline-none focus:border-[#2a5d34] disabled:bg-[#e1e3de] disabled:cursor-not-allowed"
               />
               <span className="absolute right-3 text-[12px] text-[#656665] pointer-events-none">
                 % · -${discountAmount.toFixed(2)}
@@ -404,13 +833,14 @@ export default function QuotationsPage() {
             </label>
             <button
               type="button"
+              disabled={isReadOnlySnapshot}
               onClick={() => setOpenCatalogMenu(!openCatalogMenu)}
-              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors"
+              className="w-full h-[38px] bg-white border border-[#d1d6cd] hover:border-[#2a5d34] rounded-[8px] px-3 flex items-center justify-between text-[13px] text-[#252925] cursor-pointer text-left transition-colors disabled:bg-[#e1e3de] disabled:cursor-not-allowed"
             >
               <span className="text-[#656665] truncate">Select product by name or code</span>
               <ChevronDown className="w-4 h-4 text-[#252925] shrink-0" />
             </button>
-            {openCatalogMenu && (
+            {openCatalogMenu && !isReadOnlySnapshot && (
               <div className="absolute top-full mt-1 left-0 w-full sm:w-[420px] bg-white border border-[#d1d6cd] rounded-[8px] shadow-lg py-1 z-30 max-h-56 overflow-y-auto">
                 {products.map((p) => (
                   <button
@@ -441,7 +871,7 @@ export default function QuotationsPage() {
               ? 'Trade pricing applied · Promotional threshold met ($2,500+ spend).'
               : 'Trade pricing applied · No eligible promotion: minimum spend $2,500 not met.'}
           </span>
-          <span>Oct 30, 2026</span>
+          <span>{activeQuotation?.validFrom || 'Oct 30, 2026'}</span>
         </div>
 
         {/* Main Split: Left 8 cols, Right 4 cols on desktop; stacked on mobile */}
@@ -452,57 +882,75 @@ export default function QuotationsPage() {
             <div className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden min-w-0">
               <div className="overflow-x-auto w-full">
                 <table className="w-full min-w-[560px] text-left text-[13px]">
-                <thead>
-                  <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[38px]">
-                    <th className="px-4 font-medium">Product</th>
-                    <th className="px-4 font-medium w-20">Qty</th>
-                    <th className="px-4 font-medium">Unit Price</th>
-                    <th className="px-4 font-medium">Discount</th>
-                    <th className="px-4 font-medium">Stock Status</th>
-                    <th className="px-4 font-medium text-right">Line Total</th>
-                    <th className="w-10"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
-                  {lineItems.map((item) => {
-                    const computedLineTotal = item.quantity * item.unitPrice * (1 - discountPercentVal / 100);
-                    return (
-                    <tr key={item.id} className="h-[44px]">
-                      <td className="px-4 font-medium">{item.productName}</td>
-                      <td className="px-4">
-                        <input
-                          type="number"
-                          min={1}
-                          value={item.quantity}
-                          onChange={(e) => handleQuantityChange(item.id, parseInt(e.target.value) || 1)}
-                          className="w-14 h-[28px] border border-[#d1d6cd] rounded px-1.5 text-center text-[12px] outline-none"
-                        />
-                      </td>
-                      <td className="px-4">${item.unitPrice.toFixed(2)}</td>
-                      <td className="px-4">{discountPercentVal}%</td>
-                      <td className="px-4">
-                        <span className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
-                          warehouseState === 'checked' ? 'bg-[#e5ede1] text-[#2a5d34]' : 'bg-[#f0e7d8] text-[#735020]'
-                        }`}>
-                          {warehouseState === 'checked' ? 'In Stock' : 'Not checked'}
-                        </span>
-                      </td>
-                      <td className="px-4 font-medium text-right">${computedLineTotal.toFixed(2)}</td>
-                      <td className="pr-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(item.id)}
-                          className="text-[#656665] hover:text-[#a12f2f] cursor-pointer"
-                          title="Remove item"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
+                  <thead>
+                    <tr className="bg-[#e1e3de] text-[#252925] font-medium h-[38px]">
+                      <th className="px-4 font-medium">Product</th>
+                      <th className="px-4 font-medium w-20">Qty</th>
+                      <th className="px-4 font-medium">Unit Price</th>
+                      <th className="px-4 font-medium">Discount</th>
+                      <th className="px-4 font-medium">Stock Status</th>
+                      <th className="px-4 font-medium text-right">Line Total</th>
+                      <th className="w-10"></th>
                     </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                    {lineItems.map((item) => {
+                      const computedLineTotal = isReadOnlySnapshot
+                        ? item.lineTotal
+                        : item.quantity * item.unitPrice * (1 - discountPercentVal / 100);
+                      return (
+                        <tr key={item.id} className="h-[44px]">
+                          <td className="px-4 font-medium">{item.productName}</td>
+                          <td className="px-4">
+                            <input
+                              type="number"
+                              min={1}
+                              disabled={isReadOnlySnapshot}
+                              value={item.quantity}
+                              onChange={(e) =>
+                                handleQuantityChange(item.id, parseInt(e.target.value) || 1)
+                              }
+                              className="w-14 h-[28px] border border-[#d1d6cd] rounded px-1.5 text-center text-[12px] outline-none disabled:bg-[#f4f5f4]"
+                            />
+                          </td>
+                          <td className="px-4">${item.unitPrice.toFixed(2)}</td>
+                          <td className="px-4">{discountPercentVal}%</td>
+                          <td className="px-4">
+                            <span
+                              className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium ${
+                                (isReadOnlySnapshot
+                                  ? item.stockStatus === 'In Stock'
+                                  : warehouseState === 'checked')
+                                  ? 'bg-[#e5ede1] text-[#2a5d34]'
+                                  : 'bg-[#f0e7d8] text-[#735020]'
+                              }`}
+                            >
+                              {isReadOnlySnapshot
+                                ? item.stockStatus
+                                : warehouseState === 'checked'
+                                ? 'In Stock'
+                                : 'Not checked'}
+                            </span>
+                          </td>
+                          <td className="px-4 font-medium text-right">
+                            ${computedLineTotal.toFixed(2)}
+                          </td>
+                          <td className="pr-3 text-right">
+                            <button
+                              type="button"
+                              disabled={isReadOnlySnapshot}
+                              onClick={() => handleRemoveItem(item.id)}
+                              className="text-[#656665] hover:text-[#a12f2f] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                              title="Remove item"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
 
@@ -512,13 +960,15 @@ export default function QuotationsPage() {
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-[#252925] shrink-0" />
                   <span>
-                    Warehouse Unavailable · Availability not checked · 30 Oct, 10:42
+                    Warehouse Unavailable · Availability not checked ·{' '}
+                    {activeQuotation?.warehouseLastChecked || 'Pending'}
                   </span>
                 </div>
                 <button
                   type="button"
+                  disabled={isReadOnlySnapshot}
                   onClick={handleRetryWarehouse}
-                  className="px-3.5 py-1 bg-[#f4f5f4] hover:bg-white border border-[#828c6f] rounded-[6px] text-[12px] font-medium text-[#252925] cursor-pointer transition-colors shrink-0"
+                  className="px-3.5 py-1 bg-[#f4f5f4] hover:bg-white border border-[#828c6f] rounded-[6px] text-[12px] font-medium text-[#252925] cursor-pointer transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {isRetryingWarehouse ? 'Checking…' : 'Retry Warehouse'}
                 </button>
@@ -528,13 +978,15 @@ export default function QuotationsPage() {
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#2a5d34] shrink-0" />
                   <span>
-                    Warehouse Connected · Stock confirmed available (Denver WH) · 30 Oct, 10:45
+                    Warehouse Connected · Stock confirmed available (Denver WH) ·{' '}
+                    {activeQuotation?.warehouseLastChecked || 'Just now'}
                   </span>
                 </div>
                 <button
                   type="button"
+                  disabled={isReadOnlySnapshot}
                   onClick={handleRetryWarehouse}
-                  className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#c4dcbe] rounded-[6px] text-[12px] font-medium text-[#2a5d34] cursor-pointer shrink-0"
+                  className="px-3.5 py-1 bg-white hover:bg-[#f4f5f4] border border-[#c4dcbe] rounded-[6px] text-[12px] font-medium text-[#2a5d34] cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {isRetryingWarehouse ? 'Checking…' : 'Recheck'}
                 </button>
@@ -547,9 +999,10 @@ export default function QuotationsPage() {
                 <input
                   type="checkbox"
                   data-testid="non-standard-legal-toggle"
+                  disabled={isReadOnlySnapshot}
                   checked={nonStandardLegalTerms}
                   onChange={(e) => handleToggleNonStandardLegal(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[#2a5d34] rounded border-[#d1d6cd] cursor-pointer"
+                  className="mt-0.5 h-4 w-4 accent-[#2a5d34] rounded border-[#d1d6cd] cursor-pointer disabled:cursor-not-allowed"
                 />
                 <div className="text-[12px] leading-snug">
                   <div className="font-semibold text-[#252925] flex items-center gap-1.5">
@@ -567,7 +1020,7 @@ export default function QuotationsPage() {
                   <div
                     data-testid="legal-routing-alert"
                     className={`rounded-[6px] px-3 py-2 text-[12px] flex items-start gap-2 border ${
-                      quotation?.legalReviewStatus === 'Approved'
+                      activeQuotation?.legalReviewStatus === 'Approved'
                         ? 'bg-[#e5ede1] border-[#c4dcbe] text-[#2a5d34]'
                         : 'bg-[#f9e9e6] border-[#f2c6c0] text-[#a12f2f]'
                     }`}
@@ -575,19 +1028,20 @@ export default function QuotationsPage() {
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
                       <span className="font-semibold">
-                        {quotation?.legalReviewStatus === 'Approved'
+                        {activeQuotation?.legalReviewStatus === 'Approved'
                           ? 'Legal & Compliance Approved: '
                           : 'Routed to Legal & Compliance: '}
                       </span>
-                      {quotation?.legalReviewStatus === 'Approved'
+                      {activeQuotation?.legalReviewStatus === 'Approved'
                         ? 'Order confirmation block lifted for this quotation.'
                         : 'Order confirmation is locked until Legal & Compliance records approval.'}
                     </div>
                   </div>
                   <input
                     type="text"
+                    disabled={isReadOnlySnapshot}
                     value={legalNotes}
-                    onChange={(e) => setDraftLegalNotes(e.target.value)}
+                    onChange={(e) => updateDraft({ legalNotes: e.target.value })}
                     placeholder="Specify non-standard clause notes for Legal Counsel..."
                     className="w-full h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-3 text-[12px] text-[#252925] outline-none focus:bg-white focus:border-[#2a5d34]"
                   />
@@ -605,9 +1059,15 @@ export default function QuotationsPage() {
 
           {/* Right: Quotation Summary Card */}
           <div className="col-span-1 lg:col-span-4 bg-white rounded-[8px] border border-[#d1d6cd] p-4 sm:p-5 space-y-3.5 min-w-0 w-full">
-            <h3 className="text-[18px] font-bold text-[#252925]">
-              Quotation Summary
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[18px] font-bold text-[#252925]">
+                Quotation Summary
+              </h3>
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded bg-[#f4f5f4] border border-[#d1d6cd] text-[#252925]">
+                <History className="w-3 h-3 text-[#2a5d34]" />
+                Rev {displayRevisionNumber}
+              </span>
+            </div>
 
             {/* Dates row */}
             <div className="grid grid-cols-2 gap-3">
@@ -618,7 +1078,7 @@ export default function QuotationsPage() {
                 <input
                   type="text"
                   disabled
-                  value="Oct 30, 2026"
+                  value={activeQuotation?.validFrom || 'Oct 30, 2026'}
                   className="w-full h-[34px] bg-[#f4f5f4] border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none"
                 />
               </div>
@@ -628,25 +1088,68 @@ export default function QuotationsPage() {
                 </label>
                 <input
                   type="text"
+                  data-testid="quotation-valid-until-input"
+                  disabled={isReadOnlySnapshot}
                   value={validUntil}
-                  onChange={(e) => setDraftValidUntil(e.target.value)}
-                  className="w-full h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34]"
+                  onChange={(e) => updateDraft({ validUntil: e.target.value })}
+                  className="w-full h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34] disabled:bg-[#f4f5f4]"
                 />
               </div>
             </div>
 
+            {/* Payment & Delivery Terms */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-[#656665] mb-1">
+                  Payment Terms
+                </label>
+                <input
+                  type="text"
+                  disabled={isReadOnlySnapshot}
+                  value={paymentTerms}
+                  onChange={(e) => updateDraft({ paymentTerms: e.target.value })}
+                  className="w-full h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34] disabled:bg-[#f4f5f4]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#656665] mb-1">
+                  Delivery Terms
+                </label>
+                <input
+                  type="text"
+                  disabled={isReadOnlySnapshot}
+                  value={deliveryTerms}
+                  onChange={(e) => updateDraft({ deliveryTerms: e.target.value })}
+                  className="w-full h-[34px] bg-white border border-[#d1d6cd] rounded-[6px] px-2.5 text-[12px] text-[#252925] outline-none focus:border-[#2a5d34] disabled:bg-[#f4f5f4]"
+                />
+              </div>
+            </div>
+
+            {notes && (
+              <div className="text-[11px] text-[#656665] bg-[#f4f5f4] rounded-[6px] px-2.5 py-2 border border-[#e1e3de]">
+                <span className="font-semibold text-[#252925]">Terms / Notes: </span>
+                <span data-testid="quotation-summary-notes">{notes}</span>
+              </div>
+            )}
+
             <div className="pt-2 border-t border-[#d1d6cd] space-y-2 text-[13px]">
               <div className="flex items-center justify-between text-[#252925]">
                 <span>Subtotal (gross)</span>
-                <span className="font-medium">${subtotalGross.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                <span className="font-medium">
+                  ${subtotalGross.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
               </div>
               <div className="flex items-center justify-between text-[#252925]">
                 <span>Discount ({discountPercentVal}%)</span>
-                <span className="font-medium">-${discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                <span className="font-medium">
+                  -${discountAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
               </div>
               <div className="flex items-center justify-between text-[16px] font-bold text-[#252925] pt-1 border-t border-[#d1d6cd]">
                 <span>Final Total</span>
-                <span>${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                <span data-testid="quotation-final-total">
+                  ${finalTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
               </div>
             </div>
 
@@ -663,7 +1166,9 @@ export default function QuotationsPage() {
 
             <div className="pt-3 border-t border-[#d1d6cd] space-y-1 text-[12px]">
               <div className="font-medium text-[#252925]">Customer Account</div>
-              <div className="text-[#656665]">Mountain Bucks: 420 available · Read-only</div>
+              <div className="text-[#656665]">
+                Mountain Bucks: {activeQuotation?.mountainBucksAvailable ?? 0} available · Read-only
+              </div>
             </div>
           </div>
         </div>
@@ -673,26 +1178,29 @@ export default function QuotationsPage() {
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
             <button
               type="button"
+              disabled={isReadOnlySnapshot}
               onClick={() => {
                 setOpenCatalogMenu(true);
                 catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}
-              className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Product</span>
             </button>
             <button
               type="button"
+              disabled={isReadOnlySnapshot}
               onClick={handleSaveDraft}
-              className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Save Draft
             </button>
             <button
               type="button"
+              disabled={isReadOnlySnapshot}
               onClick={handleRetryWarehouse}
-              className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Check Warehouse Availability
             </button>
@@ -710,7 +1218,7 @@ export default function QuotationsPage() {
             </button>
             <button
               type="button"
-              onClick={() => router.push('/negotiations')}
+              onClick={() => router.push(`/negotiations?quotationId=${activeQuotation?.id || ''}`)}
               className="px-3.5 py-1.5 bg-white border border-[#252925] rounded-[6px] text-[13px] font-medium text-[#252925] hover:bg-[#f4f5f4] transition-colors cursor-pointer"
             >
               View Revisions
@@ -719,13 +1227,22 @@ export default function QuotationsPage() {
 
           <button
             type="button"
+            disabled={isReadOnlySnapshot}
             onClick={handleSendQuotation}
-            className="px-5 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer self-start sm:self-auto shadow-sm"
+            className="px-5 py-2 bg-[#2a5d34] hover:bg-[#224b2a] text-white rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer self-start sm:self-auto shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Send Quotation
           </button>
         </div>
       </main>
     </div>
+  );
+}
+
+export default function QuotationsPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-[#656665]">Loading quotations...</div>}>
+      <QuotationsContent />
+    </Suspense>
   );
 }
