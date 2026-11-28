@@ -14,6 +14,7 @@ import {
   INITIAL_PROMO_RULES,
   INITIAL_BUDGET,
   INITIAL_NOTIFICATIONS,
+  INITIAL_DAILY_SUMMARIES,
   INITIAL_FEEDBACKS,
 } from './mock-data';
 import {
@@ -31,6 +32,7 @@ import {
   getStoredBudget,
   getStoredNotifications,
   getStoredLegalReviews,
+  getStoredDailySummaries,
   getStoredFeedbacks,
 } from './storage';
 
@@ -52,6 +54,7 @@ function readClientSnapshot() {
     budget: getStoredBudget(),
     notifications: getStoredNotifications(),
     legalReviews: getStoredLegalReviews(),
+    dailySummaries: getStoredDailySummaries(),
     feedbacks: getStoredFeedbacks(),
   };
 }
@@ -76,6 +79,7 @@ const SERVER_SNAPSHOT: RmoSnapshot = {
   budget: INITIAL_BUDGET,
   notifications: INITIAL_NOTIFICATIONS,
   legalReviews: [],
+  dailySummaries: INITIAL_DAILY_SUMMARIES,
   feedbacks: INITIAL_FEEDBACKS,
 };
 
