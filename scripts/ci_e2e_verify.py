@@ -610,6 +610,81 @@ def check_core_interactions(browser) -> None:
     page.locator('[data-testid="quotation-row-QUO-001"]').click()
     print("[interaction] Multi-quotation creation, status filters, negotiation revisions, & read-only snapshots verified")
 
+    # 6c. Quotation tier pricing, editable unit prices, validity dates, & expiry enforcement (Issue #7)
+    # Trade tier (QUO-001) defaults added product to tradePrice ($153.00 for SKU-003)
+    page.locator('[data-testid="catalog-dropdown-toggle"]').click()
+    page.locator('[data-testid="catalog-add-SKU-003"]').click()
+    added_trade_price = page.locator('input[data-testid^="line-unit-price-"]').last
+    assert added_trade_price.input_value() == "153.00", (
+        f"Expected Trade tier default price 153.00 for SKU-003, got {added_trade_price.input_value()}"
+    )
+
+    # Inline invalid unit price rejection & valid edit recalculation
+    for bad_val in ["", "0", "-5", "abc"]:
+        added_trade_price.fill(bad_val)
+        err_locator = page.locator('[data-testid^="line-unit-price-error-"]').last
+        assert err_locator.is_visible(), f"Expected inline unit price error for '{bad_val}'"
+    added_trade_price.fill("200")
+    assert page.locator('[data-testid^="line-unit-price-error-"]').count() == 0, (
+        "Unit price error did not clear on valid input"
+    )
+    # QUO-001 has 10*120 + 8*150 + 5*200 = 3400 gross, 18% discount (from step 5) or current discount
+    updated_total_text = page.locator('[data-testid="quotation-final-total"]').inner_text()
+    assert updated_total_text != "$2,040.00", "Final total did not recalculate after unit price edit"
+
+    # Non-Trade tier (QUO-003 Wholesale) defaults added product to basePrice ($180.00 for SKU-003)
+    page.locator('[data-testid="quotation-row-QUO-003"]').click()
+    page.locator('[data-testid="catalog-dropdown-toggle"]').click()
+    page.locator('[data-testid="catalog-add-SKU-003"]').click()
+    added_base_price = page.locator('input[data-testid^="line-unit-price-"]').last
+    assert added_base_price.input_value() == "180.00", (
+        f"Expected non-Trade tier default basePrice 180.00 for SKU-003, got {added_base_price.input_value()}"
+    )
+
+    # Past validUntil inline validation error & Draft future-date restoration (on Draft QUO-006)
+    page.locator('[data-testid="quotation-row-QUO-006"]').click()
+    valid_until_input = page.locator('[data-testid="quotation-valid-until-input"]')
+    valid_until_input.fill("2026-10-15")
+    assert page.locator('[data-testid="quotation-valid-until-error"]').is_visible(), (
+        "Expected inline error for past validUntil date"
+    )
+    assert page.locator('[data-testid="active-quotation-status-badge"]').inner_text() == "Expired", (
+        "Draft quotation past validUntil should display Expired"
+    )
+    # Restore Draft by setting validUntil back into the future
+    valid_until_input.fill("2026-12-28")
+    assert page.locator('[data-testid="quotation-valid-until-error"]').count() == 0, (
+        "validUntil error did not clear after restoring future date"
+    )
+    assert page.locator('[data-testid="active-quotation-status-badge"]').inner_text() == "Draft", (
+        "Draft quotation did not restore cleanly after setting future validUntil"
+    )
+    page.locator('button:has-text("Save Draft")').click()
+
+    # Expired quotation (QUO-005) blocks Accepted status & Sales Order conversion
+    page.locator('[data-testid="quotation-row-QUO-005"]').click()
+    assert page.locator('[data-testid="quotation-expired-banner"]').is_visible(), (
+        "Expected expired banner on QUO-005"
+    )
+    accepted_opt = page.locator('[data-testid="quotation-status-select"] option[value="Accepted"]')
+    assert accepted_opt.is_disabled(), "Accepted option must be disabled on expired quotation"
+    assert not page.locator('[data-testid="quotation-send-btn"]').is_enabled(), (
+        "Send Quotation must be disabled on expired quotation"
+    )
+
+    page.goto(f"{BASE_URL}/sales-orders", wait_until="networkidle")
+    page.locator('select').first.select_option("QUO-005")
+    assert page.locator('[data-testid="sales-order-expired-blocked"]').is_visible(), (
+        "Expected expired quotation blocker in Sales Orders for QUO-005"
+    )
+    assert not page.locator('button:has-text("Convert & Confirm")').is_enabled(), (
+        "Convert & Confirm must be disabled for expired QUO-005"
+    )
+
+    # Restore QUO-001 as active selection
+    page.goto(f"{BASE_URL}/quotations?quotationId=QUO-001", wait_until="networkidle")
+    print("[interaction] Quotation tier pricing, inline unit price validation, validity dates, & expiry enforcement verified")
+
     # 7. Reports Warehouse CSV export
     page.goto(f"{BASE_URL}/reports", wait_until="networkidle")
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -863,7 +938,7 @@ def check_core_interactions(browser) -> None:
     page.goto(f"{BASE_URL}/quotations?quotationId=QUO-001", wait_until="networkidle")
     discount_input = page.locator('input[type="number"][min="0"]').first
     tier_badge = page.locator('[data-testid="quotation-discount-tier"]')
-    send_btn = page.locator('[data-testid="send-quotation-button"]')
+    send_btn = page.locator('[data-testid="quotation-send-btn"]')
 
     # 0-10% immediate application: Rep authorized, Send button enabled
     discount_input.fill("8")
@@ -952,7 +1027,7 @@ def check_core_interactions(browser) -> None:
     assert page.locator('[data-testid="approve-discount-btn"]').count() == 0, (
         "Approve button must remain hidden for Sales Rep"
     )
-    assert page.locator('[data-testid="send-quotation-button"]').is_enabled(), (
+    assert page.locator('[data-testid="quotation-send-btn"]').is_enabled(), (
         "Send Quotation must be enabled after discount is Approved"
     )
     print("[interaction] Discount tiers (0-10%, 10.1-15%, 15.1%+), budget overrun blocking, Manager approval flow, budget deduction, & Rep unblocking verified")
