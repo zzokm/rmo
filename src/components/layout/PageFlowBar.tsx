@@ -31,6 +31,7 @@ const BACK_FALLBACKS: Record<string, string> = {
   '/negotiations': '/quotations',
   '/sales-orders': '/negotiations',
   '/price-lists': '/quotations',
+  '/approvals': '/quotations',
   '/budget': '/',
   '/reports': '/',
 };

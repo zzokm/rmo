@@ -13,6 +13,8 @@ import {
   PostSalesFeedback,
   NotificationItem,
   DailySummary,
+  DiscountApproval,
+  DiscountBudgetTracker,
 } from '@/types';
 
 export const INITIAL_LEADS: Lead[] = [
@@ -1254,6 +1256,62 @@ export const INITIAL_BUDGET: BudgetRequest = {
   budgetUtilization: 42.5,
   submittedAt: 'Nov 02, 2026',
 };
+
+export const INITIAL_DISCOUNT_BUDGET: DiscountBudgetTracker = {
+  fiscalYear: 'FY2026',
+  allocatedBudget: 350000,
+  remainingBudget: 201250,
+  utilizedBudget: 148750,
+};
+
+export const INITIAL_APPROVALS: DiscountApproval[] = [
+  {
+    id: 'APPR-001',
+    quotationId: 'QUO-001',
+    discountPercent: 14,
+    discountAmount: 336,
+    requiredRole: 'Sales Manager',
+    status: 'Pending',
+    createdBy: 'Omar Khaled',
+    createdAt: '2026-10-30T10:42:00.000Z',
+  },
+  {
+    id: 'APPR-002',
+    quotationId: 'QUO-002',
+    discountPercent: 18,
+    discountAmount: 2304,
+    requiredRole: 'S&RO Director',
+    status: 'Pending',
+    createdBy: 'Alex Morgan',
+    createdAt: '2026-10-30T10:05:00.000Z',
+  },
+  {
+    id: 'APPR-003',
+    quotationId: 'QUO-006',
+    discountPercent: 17,
+    discountAmount: 3570,
+    requiredRole: 'S&RO Director',
+    status: 'Approved',
+    comment: 'Approved 17% multi-season discount for Alpine Rescue Guild.',
+    createdBy: 'Alex Morgan',
+    createdAt: '2026-10-29T11:00:00.000Z',
+    resolvedAt: '2026-10-29T12:15:00.000Z',
+    resolvedBy: 'Nadia El-Sayed (S&RO Director)',
+  },
+  {
+    id: 'APPR-004',
+    quotationId: 'QUO-004',
+    discountPercent: 22,
+    discountAmount: 4500,
+    requiredRole: 'Sales Manager',
+    status: 'Rejected',
+    comment: 'Margin too low for requested tier volume.',
+    createdBy: 'Sam Reyes',
+    createdAt: '2026-10-28T09:00:00.000Z',
+    resolvedAt: '2026-10-28T14:30:00.000Z',
+    resolvedBy: 'Karim Mansour (Sales Manager)',
+  },
+];
 
 export const INITIAL_QUOTA_REPS: RepresentativeQuota[] = [
   {
