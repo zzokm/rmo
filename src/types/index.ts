@@ -25,7 +25,7 @@ export interface AuthUser {
   branch?: string;
 }
 
-export type LeadStatus = 'New' | 'Assigned' | 'Qualified' | 'Converted' | 'Disqualified';
+export type LeadStatus = 'New' | 'Assigned' | 'Contacted' | 'Qualified' | 'Converted' | 'Unqualified';
 
 export interface Lead {
   id: string; // e.g. LEAD-001
