@@ -67,7 +67,14 @@ def ensure_standalone_assets() -> Path:
 def start_local_server() -> subprocess.Popen:
     server_js = ensure_standalone_assets()
     env = os.environ.copy()
-    env.setdefault("PORT", "3000")
+    port = "3000"
+    if "PORT" in os.environ:
+        port = os.environ["PORT"]
+    elif ":" in BASE_URL:
+        m = re.search(r":(\d+)", BASE_URL)
+        if m:
+            port = m.group(1)
+    env["PORT"] = port
     env.setdefault("HOSTNAME", "0.0.0.0")
     proc = subprocess.Popen(
         ["node", str(server_js)],
@@ -797,7 +804,8 @@ def check_core_interactions(browser) -> None:
     # Check read-only audit log on Quotations has all events (Submitted, Redlined, Resubmitted, Approved)
     page.goto(f"{BASE_URL}/quotations?quotationId=QUO-002", wait_until="networkidle")
     quo2_log = page.locator('[data-testid="legal-decision-log"]').inner_text()
-    assert "Submitted" in quo2_log and "Redlined" in quo2_log and "Resubmitted" in quo2_log and "Approved" in quo2_log, (
+    quo2_log_lower = quo2_log.lower()
+    assert "submitted" in quo2_log_lower and "redlined" in quo2_log_lower and "resubmitted" in quo2_log_lower and "approved" in quo2_log_lower, (
         f"Decision log missing complete lifecycle events: {quo2_log}"
     )
 

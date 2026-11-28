@@ -1109,19 +1109,9 @@ export const recordLegalDecision = (
   // Notifications per Issue #4:
   if (decision === 'Approved') {
     resolveFor(review.id, 'Approved', legalUser);
-    resolveFor(review.quotationId, 'Approved', legalUser);
   } else if (decision === 'Redlined') {
     resolveFor(review.id, 'Redlined', legalUser);
-    resolveFor(review.quotationId, 'Redlined', legalUser);
     notify('Sales Representative', {
-      type: 'legal_review',
-      itemId: review.id,
-      title: `Redlines Required · ${review.quotationId}`,
-      body: `Legal requested revisions for ${review.quotationId}: ${trimmedComment}`,
-      link: `/quotations?quotationId=${review.quotationId}`,
-      actor: legalUser,
-    });
-    notify('Sales Manager', {
       type: 'legal_review',
       itemId: review.id,
       title: `Redlines Required · ${review.quotationId}`,
@@ -1131,16 +1121,7 @@ export const recordLegalDecision = (
     });
   } else if (decision === 'Rejected') {
     resolveFor(review.id, 'Rejected', legalUser);
-    resolveFor(review.quotationId, 'Rejected', legalUser);
     notify('Sales Representative', {
-      type: 'legal_review',
-      itemId: review.id,
-      title: `Legal Review Rejected · ${review.quotationId}`,
-      body: `Non-standard terms rejected on ${review.quotationId}: ${trimmedComment}`,
-      link: `/quotations?quotationId=${review.quotationId}`,
-      actor: legalUser,
-    });
-    notify('Sales Manager', {
       type: 'legal_review',
       itemId: review.id,
       title: `Legal Review Rejected · ${review.quotationId}`,
