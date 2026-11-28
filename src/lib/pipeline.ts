@@ -45,7 +45,16 @@ export function canTransition(
     };
   }
 
+  // Executive and Director override permissions: can do it all and override closed stages
+  const isExecutiveOverride =
+    can(role, 'override_closed_opportunity') ||
+    role === 'Executive' ||
+    role === 'S&RO Director';
+
   if (from === 'Closed Won' || from === 'Closed Lost') {
+    if (isExecutiveOverride) {
+      return { allowed: true };
+    }
     return {
       allowed: false,
       reason: `Closed opportunities (${from}) are final and cannot be moved.`,
@@ -53,7 +62,7 @@ export function canTransition(
   }
 
   if (to === 'Closed Won' || to === 'Closed Lost') {
-    if (from !== 'Negotiation') {
+    if (from !== 'Negotiation' && !isExecutiveOverride) {
       return {
         allowed: false,
         reason: `${to} is only reachable from Negotiation.`,
@@ -66,6 +75,9 @@ export function canTransition(
   const toIdx = OPEN_STAGES.indexOf(to);
 
   if (fromIdx === -1 || toIdx === -1) {
+    if (isExecutiveOverride) {
+      return { allowed: true };
+    }
     return {
       allowed: false,
       reason: `Invalid stage transition from ${from} to ${to}.`,
@@ -73,7 +85,7 @@ export function canTransition(
   }
 
   if (toIdx > fromIdx) {
-    if (toIdx - fromIdx !== 1) {
+    if (toIdx - fromIdx !== 1 && !isExecutiveOverride) {
       return {
         allowed: false,
         reason: 'Forward stage moves must go one stage at a time.',

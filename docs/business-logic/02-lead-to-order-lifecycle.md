@@ -41,11 +41,13 @@ Opportunity pipeline transitions are governed by the `canTransition(currentStage
 
 ### Transition Constraints
 1. **One-Step Forward Rule**: Direct progression moves forward sequentially by one stage at a time (e.g., `New` -> `Qualified` -> `Proposal` -> `Negotiation`).
-2. **Backward Transition Restriction**: Standard Sales Representatives **cannot** regress an opportunity to an earlier stage. Only users with the `Sales Manager` or `Sales Director` role possess permission to move deals backward.
+2. **Backward Transition Restriction**: Standard Sales Representatives **cannot** regress an opportunity to an earlier stage. Users with `Sales Manager`, `S&RO Director`, or `Executive` roles possess permission to move deals backward.
 3. **Closing Rules**:
-   - An opportunity can **only** move to `Closed Won` from `Negotiation`. Skipping preliminary stages directly to `Closed Won` is strictly forbidden.
+   - For standard roles, an opportunity can **only** move to `Closed Won` from `Negotiation`. Skipping preliminary stages directly to `Closed Won` is restricted.
    - An opportunity can be moved to `Closed Lost` from any active stage.
-4. **Mandatory Closed Lost Reason**:
+4. **Executive & Director Closed Override**:
+   - Users with `Executive` or `S&RO Director` roles hold executive override capabilities (`override_closed_opportunity`), allowing them to move opportunities out of `Closed Won` or `Closed Lost` back to active pipeline stages (e.g. `Negotiation`) or transition directly across stages when operational exceptions arise.
+5. **Mandatory Closed Lost Reason**:
    - Moving any opportunity to `Closed Lost` requires a mandatory written reason submitted via modal dialog.
    - The reason is timestamped, attributed to the actor, and appended to the deal history.
 

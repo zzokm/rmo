@@ -28,18 +28,22 @@ Access control follows the **Hide-not-Disable** principle: navigational links, a
 
 ### Route Access Matrix
 
-| Route | Rep (`USR-001..003`) | Manager (`USR-004`) | Director (`USR-005`) | Legal (`USR-006`) | Warehouse (`USR-007`) | Finance (`USR-008`) | Marketing (`USR-009`) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `/` (Dashboard) | View (Team) | View (Global) | View (Global) | Redirect `/legal` | Redirect `/warehousing` | Redirect `/finance` | View (Marketing) |
-| `/leads` | Full | Full | Full | Hidden | Hidden | Hidden | Read-Only |
-| `/opportunities` | Full | Full (Override) | Full (Override) | Hidden | Hidden | Hidden | Read-Only |
-| `/quotations` | Full | Full | Full | Read-Only | Read-Only | Read-Only | Read-Only |
-| `/sales-orders` | Full | Full | Full | Read-Only | Read-Only | Read-Only | Read-Only |
-| `/approvals` | View Submissions | Approve <=15% | Approve Any | Hidden | Hidden | Hidden | Hidden |
-| `/legal` | Hidden | Hidden | Hidden | Full Review | Hidden | Hidden | Hidden |
-| `/warehousing` | Hidden | Hidden | Hidden | Hidden | Full Allocation | Hidden | Hidden |
-| `/finance` | Hidden | Hidden | Hidden | Hidden | Hidden | Full Audit | Hidden |
-| `/reports` | Rep Scope | Global Scope | Global Scope | Hidden | Hidden | Financials | Campaign ROI |
+| Route | Rep (`USR-001..003`) | Manager (`USR-004`) | Director (`USR-005`) | Executive (`USR-004`) | Legal (`USR-006`) | Warehouse (`USR-007`) | Finance (`USR-008`) | Marketing (`USR-009`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `/` (Dashboard) | View (Team) | View (Global) | View (Global) | View (Global) | Redirect `/legal` | Redirect `/warehousing` | Redirect `/finance` | View (Marketing) |
+| `/leads` | Full | Full | Full | Full | Hidden | Hidden | Hidden | Read-Only |
+| `/opportunities` | Full | Full (Override) | Full (Override) | Full (Override & Closed) | Hidden | Hidden | Hidden | Read-Only |
+| `/quotations` | Full | Full | Full | Full | Read-Only | Read-Only | Read-Only | Read-Only |
+| `/sales-orders` | Full | Full | Full | Full | Read-Only | Read-Only | Read-Only | Read-Only |
+| `/approvals` | View Submissions | Approve <=15% | Approve Any | Approve Any | Hidden | Hidden | Hidden | Hidden |
+| `/legal` | Hidden | Hidden | View / Inspect | Full Review / Inspect | Full Review | Hidden | Hidden | Hidden |
+| `/warehousing` | Hidden | Hidden | View / Inspect | Full Review / Inspect | Hidden | Full Allocation | Hidden | Hidden |
+| `/finance` | Hidden | Hidden | View / Inspect | Full Review / Inspect | Hidden | Hidden | Full Audit | Hidden |
+| `/reports` | Rep Scope | Global Scope | Global Scope | Global Scope | Hidden | Hidden | Financials | Campaign ROI |
+
+### Executive & Director Permission Inheritance
+- **Manager Capabilities Inheritance**: `S&RO Director` and `Executive` roles inherit all capabilities assigned to `Sales Manager` (assigning leads, backward stage transitions, approving <=15% discount tiers, finance summaries).
+- **Executive Override for Closed Deals**: `Executive` and `S&RO Director` hold the `override_closed_opportunity` capability, enabling them to move deals out of `Closed Won` and `Closed Lost` back to active pipeline stages or directly adjust stages across the pipeline.
 
 ---
 
