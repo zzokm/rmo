@@ -20,12 +20,15 @@ import {
   Clock,
   Building2,
   UserCheck,
+  RotateCcw,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useRmoData } from '@/lib/useStorage';
 import {
   clearStoredAuth,
   setStoredAuth,
   setSelectedQuotationId,
+  resetAllToDemo,
 } from '@/lib/storage';
 import { getEffectiveQuotationStatus } from '@/lib/quotations';
 import {
@@ -900,7 +903,23 @@ export function Header({
                   </div>
                 </div>
 
-                <div className="px-2 pt-1.5">
+                <div className="px-2 pt-1.5 border-t border-[#e1e3de] space-y-0.5">
+                  <button
+                    type="button"
+                    data-testid="reset-demo-data-btn"
+                    onClick={() => {
+                      resetAllToDemo();
+                      setShowProfileMenu(false);
+                      toast('Demo data restored to clean seed state');
+                      window.location.reload();
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-[#252925] hover:bg-[#f4f5f4] rounded-lg transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <RotateCcw className="w-3.5 h-3.5 text-[#828c6f]" />
+                      <span>Reset Demo Data</span>
+                    </span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleSignOut}
