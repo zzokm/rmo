@@ -19,7 +19,8 @@ export type PermissionAction =
   | 'view_approvals'
   | 'view_legal_inbox'
   | 'view_warehouse_availability'
-  | 'view_finance_overview';
+  | 'view_finance_overview'
+  | 'generate_finance_summary';
 
 export type NavIconKey =
   | 'dashboard'
@@ -125,6 +126,7 @@ const ACTION_ROLES: Record<PermissionAction, readonly UserRole[]> = {
   view_legal_inbox: ['Legal & Compliance'],
   view_warehouse_availability: ['Warehousing'],
   view_finance_overview: ['Finance'],
+  generate_finance_summary: ['Sales Manager'],
 };
 
 function normalizePath(pathname: string): string {
@@ -166,6 +168,9 @@ export function canAccessRoute(role: string | null | undefined, pathname: string
   const cleanPath = normalizePath(pathname);
   if (cleanPath === '/login') return true;
   if (!isValidUserRole(role)) return false;
+  if (role === 'Finance' && cleanPath.startsWith('/finance/summaries/')) {
+    return true;
+  }
   return ROLE_NAV_ITEMS[role].some((item) => item.href === cleanPath);
 }
 

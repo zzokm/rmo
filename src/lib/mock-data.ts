@@ -12,6 +12,7 @@ import {
   RepresentativeQuota,
   PostSalesFeedback,
   NotificationItem,
+  DailySummary,
   DiscountApproval,
   DiscountBudgetTracker,
 } from '@/types';
@@ -1019,6 +1020,7 @@ export const INITIAL_SALES_ORDERS: SalesOrder[] = [
     stockReserved: true,
     discountApproved: true,
     legalApproved: true,
+    paymentMethod: 'Card',
   },
   {
     id: 'SO-001',
@@ -1034,6 +1036,7 @@ export const INITIAL_SALES_ORDERS: SalesOrder[] = [
     stockReserved: true,
     discountApproved: true,
     legalApproved: true,
+    paymentMethod: 'Cash',
   },
   {
     id: 'SO-003',
@@ -1049,6 +1052,7 @@ export const INITIAL_SALES_ORDERS: SalesOrder[] = [
     stockReserved: true,
     discountApproved: true,
     legalApproved: true,
+    paymentMethod: 'Card',
   },
 ];
 
@@ -1686,5 +1690,38 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     link: '/price-lists',
     createdAt: '2026-10-30T07:45:00.000Z',
     actor: 'S&RO Operations',
+  },
+];
+
+export const INITIAL_DAILY_SUMMARIES: DailySummary[] = [
+  {
+    id: 'SUM-2026-11-27',
+    date: '2026-11-27',
+    closedDealsCount: 2,
+    wonCount: 1,
+    lostCount: 1,
+    revenueEarned: 8750,
+    unrealizedRevenue: 25770,
+    cashReceipts: 1200,
+    cardReceipts: 7550,
+    salesTax: 1225,
+    generatedBy: 'Karim Mansour',
+    generatedAt: '2026-11-27T17:30:00.000Z',
+    status: 'Submitted',
+  },
+  {
+    id: 'SUM-2026-11-26',
+    date: '2026-11-26',
+    closedDealsCount: 2,
+    wonCount: 1,
+    lostCount: 1,
+    revenueEarned: 4650,
+    unrealizedRevenue: 27450,
+    cashReceipts: 1200,
+    cardReceipts: 3450,
+    salesTax: 651,
+    generatedBy: 'Karim Mansour',
+    generatedAt: '2026-11-26T17:30:00.000Z',
+    status: 'Submitted',
   },
 ];
