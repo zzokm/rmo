@@ -75,6 +75,16 @@ export interface Opportunity {
   stageHistory?: OpportunityStageHistoryEntry[];
 }
 
+export type QuotationStatus =
+  | 'Draft'
+  | 'Pending Approval'
+  | 'Sent'
+  | 'Negotiating'
+  | 'Accepted'
+  | 'Converted'
+  | 'Rejected'
+  | 'Expired';
+
 export interface QuotationLineItem {
   id: string;
   productName: string;
@@ -86,6 +96,28 @@ export interface QuotationLineItem {
   lineTotal: number;
 }
 
+export interface QuotationSnapshot {
+  items: QuotationLineItem[];
+  subtotal: number;
+  discountPercent: number;
+  discountAmount: number;
+  finalTotal: number;
+  validUntil: string;
+  paymentTerms: string;
+  deliveryTerms: string;
+  notes: string;
+}
+
+export interface QuotationRevision {
+  id: string;
+  quotationId: string;
+  revisionNumber: number;
+  snapshot: QuotationSnapshot;
+  createdAt: string;
+  createdBy: string;
+  summary: string;
+}
+
 export interface Quotation {
   id: string; // QUO-001
   revisionNumber: number; // 2
@@ -94,9 +126,11 @@ export interface Quotation {
   customerName: string;
   customerTier: string; // Summit Adventures · Trade
   priceListName: string; // Trade 2026 · Active
-  status: 'Draft' | 'Sent' | 'Negotiating' | 'Accepted' | 'Converted' | 'Rejected';
+  status: QuotationStatus;
   validFrom: string; // Oct 30, 2026
   validUntil: string; // Nov 30, 2026
+  paymentTerms?: string; // Net 30
+  deliveryTerms?: string; // Standard Freight · FOB Denver
   lineItems: QuotationLineItem[];
   subtotalGross: number; // 2400.00
   discountPercent: number; // 15
@@ -111,9 +145,14 @@ export interface Quotation {
   nonStandardLegalTerms?: boolean;
   legalReviewStatus?: 'Not Required' | 'Pending Legal Review' | 'Approved' | 'Redlines Required' | 'Rejected';
   legalNotes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
 }
 
 export interface NegotiationRound {
+  quotationId?: string;
+  revisionNumber?: number;
   round: number;
   offeredPrice: number;
   terms: string;

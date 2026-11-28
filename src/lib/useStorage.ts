@@ -5,6 +5,8 @@ import {
   INITIAL_LEADS,
   INITIAL_OPPORTUNITIES,
   INITIAL_QUOTATION,
+  INITIAL_QUOTATIONS,
+  INITIAL_QUOTATION_REVISIONS,
   INITIAL_NEGOTIATION_ROUNDS,
   INITIAL_SALES_ORDERS,
   INITIAL_CANCELLATIONS,
@@ -18,6 +20,8 @@ import {
   getStoredLeads,
   getStoredOpportunities,
   getStoredQuotation,
+  getStoredQuotations,
+  getStoredQuotationRevisions,
   getStoredNegotiations,
   getStoredSalesOrders,
   getStoredCancellations,
@@ -28,12 +32,15 @@ import {
 } from './storage';
 
 function readClientSnapshot() {
+  const quotations = getStoredQuotations();
   return {
     mounted: true as const,
     auth: getStoredAuth(),
     leads: getStoredLeads(),
     opportunities: getStoredOpportunities(),
     quotation: getStoredQuotation(),
+    quotations,
+    quotationRevisions: getStoredQuotationRevisions(),
     negotiations: getStoredNegotiations(),
     salesOrders: getStoredSalesOrders(),
     cancellations: getStoredCancellations(),
@@ -54,6 +61,8 @@ const SERVER_SNAPSHOT: RmoSnapshot = {
   leads: INITIAL_LEADS,
   opportunities: INITIAL_OPPORTUNITIES,
   quotation: INITIAL_QUOTATION,
+  quotations: INITIAL_QUOTATIONS,
+  quotationRevisions: INITIAL_QUOTATION_REVISIONS,
   negotiations: INITIAL_NEGOTIATION_ROUNDS,
   salesOrders: INITIAL_SALES_ORDERS,
   cancellations: INITIAL_CANCELLATIONS,

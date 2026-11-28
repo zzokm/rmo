@@ -503,7 +503,7 @@ export default function PriceListsPage() {
           <div className="bg-[#e5ede1] rounded-[6px] p-3 flex items-start gap-2.5 text-[12px] text-[#2a5d34] leading-relaxed">
             <Info className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              QUO-001: Order subtotal $2,400 is below the $2,500 minimum threshold. No promotion applied. Campaign content and rules are owned by Marketing; S&amp;RO retrieves and applies approved prices read-only.
+              Campaign content and promotional rules are owned by Marketing; S&amp;RO retrieves and applies approved prices read-only based on each quotation&apos;s order subtotal and tier eligibility.
             </div>
           </div>
         </div>

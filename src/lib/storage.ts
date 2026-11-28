@@ -6,6 +6,7 @@ import {
   Opportunity,
   OpportunityStageHistoryEntry,
   Quotation,
+  QuotationRevision,
   NegotiationRound,
   SalesOrder,
   CancellationRefundRequest,
@@ -20,6 +21,8 @@ import {
   INITIAL_LEADS,
   INITIAL_OPPORTUNITIES,
   INITIAL_QUOTATION,
+  INITIAL_QUOTATIONS,
+  INITIAL_QUOTATION_REVISIONS,
   INITIAL_NEGOTIATION_ROUNDS,
   INITIAL_SALES_ORDERS,
   INITIAL_CANCELLATIONS,
@@ -28,6 +31,12 @@ import {
   INITIAL_BUDGET,
   INITIAL_NOTIFICATIONS,
 } from './mock-data';
+import {
+  buildInitialLineItemsForOpportunity,
+  createSnapshotFromQuotation,
+  getNextQuotationId,
+  isQuotationActiveForOpportunity,
+} from './quotations';
 
 export type { AuthUser };
 
@@ -35,7 +44,9 @@ const STORAGE_KEYS = {
   AUTH: 'rmo_auth_user',
   LEADS: 'rmo_leads_data_v2',
   OPPORTUNITIES: 'rmo_opps_data_v2',
-  QUOTATION: 'rmo_quote_data_v2',
+  LEGACY_QUOTATION: 'rmo_quote_data_v2',
+  QUOTATIONS: 'rmo_quotations_v3',
+  QUOTATION_REVISIONS: 'rmo_quotation_revisions_v1',
   NEGOTIATIONS: 'rmo_negotiations_data_v2',
   SALES_ORDERS: 'rmo_sales_orders_data_v2',
   CANCELLATIONS: 'rmo_cancellations_data_v2',
@@ -44,6 +55,8 @@ const STORAGE_KEYS = {
   BUDGET: 'rmo_budget_data_v2',
   NOTIFICATIONS: 'rmo_notifications_v1',
 };
+
+const SELECTED_QUOTATION_KEY = 'rmo_selected_quotation_id';
 
 const notifyChange = (key: string) => {
   if (typeof window !== 'undefined') {
@@ -310,39 +323,269 @@ export const convertLeadToOpportunity = (
   return { lead: updatedLead, opportunity: newOpp };
 };
 
-export const getStoredQuotation = (): Quotation => {
-  if (typeof window === 'undefined') return INITIAL_QUOTATION;
-  const val = localStorage.getItem(STORAGE_KEYS.QUOTATION);
-  if (!val) {
-    localStorage.setItem(STORAGE_KEYS.QUOTATION, JSON.stringify(INITIAL_QUOTATION));
-    return INITIAL_QUOTATION;
-  }
+export const getSelectedQuotationId = (): string | null => {
+  if (typeof window === 'undefined') return null;
   try {
-    return JSON.parse(val);
+    return sessionStorage.getItem(SELECTED_QUOTATION_KEY);
   } catch {
-    return INITIAL_QUOTATION;
+    return null;
   }
+};
+
+export const setSelectedQuotationId = (quotationId: string) => {
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.setItem(SELECTED_QUOTATION_KEY, quotationId);
+    } catch {
+      // Ignore sessionStorage failures
+    }
+  }
+};
+
+function normalizeQuotation(q: Quotation): Quotation {
+  return {
+    ...q,
+    paymentTerms: q.paymentTerms || 'Net 30',
+    deliveryTerms: q.deliveryTerms || 'Standard Freight · FOB Denver',
+  };
+}
+
+export const getStoredQuotations = (): Quotation[] => {
+  if (typeof window === 'undefined') return INITIAL_QUOTATIONS;
+  const val = localStorage.getItem(STORAGE_KEYS.QUOTATIONS);
+  if (val) {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map(normalizeQuotation);
+      }
+    } catch {
+      // Fall through to migration/seed
+    }
+  }
+
+  // Graceful migration from legacy single-quotation key (rmo_quote_data_v2)
+  let seeded = INITIAL_QUOTATIONS.map(normalizeQuotation);
+  const legacyVal = localStorage.getItem(STORAGE_KEYS.LEGACY_QUOTATION);
+  if (legacyVal) {
+    try {
+      const legacy = JSON.parse(legacyVal) as Quotation;
+      if (legacy && typeof legacy.id === 'string') {
+        const normalizedLegacy = normalizeQuotation(legacy);
+        const exists = seeded.some((q) => q.id === normalizedLegacy.id);
+        seeded = exists
+          ? seeded.map((q) => (q.id === normalizedLegacy.id ? normalizedLegacy : q))
+          : [normalizedLegacy, ...seeded];
+      }
+    } catch {
+      // Ignore corrupt legacy data
+    }
+  }
+
+  localStorage.setItem(STORAGE_KEYS.QUOTATIONS, JSON.stringify(seeded));
+  return seeded;
+};
+
+export const saveStoredQuotations = (quotations: Quotation[]) => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEYS.QUOTATIONS, JSON.stringify(quotations));
+    notifyChange(STORAGE_KEYS.QUOTATIONS);
+  }
+};
+
+export const getQuotationById = (quotationId?: string | null): Quotation | undefined => {
+  const quotes = getStoredQuotations();
+  if (!quotationId) return quotes[0];
+  return quotes.find((q) => q.id === quotationId);
+};
+
+export const upsertStoredQuotation = (quote: Quotation): Quotation[] => {
+  const quotes = getStoredQuotations();
+  const normalized = normalizeQuotation(quote);
+  const exists = quotes.some((q) => q.id === normalized.id);
+  const updated = exists
+    ? quotes.map((q) => (q.id === normalized.id ? normalized : q))
+    : [...quotes, normalized];
+  saveStoredQuotations(updated);
+  return updated;
+};
+
+export const getStoredQuotation = (quotationId?: string): Quotation => {
+  const quotes = getStoredQuotations();
+  const targetId = quotationId || getSelectedQuotationId();
+  if (targetId) {
+    const found = quotes.find((q) => q.id === targetId);
+    if (found) return found;
+  }
+  return quotes[0] || INITIAL_QUOTATION;
 };
 
 export const saveStoredQuotation = (quote: Quotation) => {
+  upsertStoredQuotation(quote);
+};
+
+export const getStoredQuotationRevisions = (quotationId?: string): QuotationRevision[] => {
+  if (typeof window === 'undefined') {
+    return quotationId
+      ? INITIAL_QUOTATION_REVISIONS.filter((r) => r.quotationId === quotationId)
+      : INITIAL_QUOTATION_REVISIONS;
+  }
+
+  let revisions: QuotationRevision[] = INITIAL_QUOTATION_REVISIONS;
+  const val = localStorage.getItem(STORAGE_KEYS.QUOTATION_REVISIONS);
+  if (val) {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        revisions = parsed;
+      } else {
+        localStorage.setItem(
+          STORAGE_KEYS.QUOTATION_REVISIONS,
+          JSON.stringify(INITIAL_QUOTATION_REVISIONS)
+        );
+      }
+    } catch {
+      localStorage.setItem(
+        STORAGE_KEYS.QUOTATION_REVISIONS,
+        JSON.stringify(INITIAL_QUOTATION_REVISIONS)
+      );
+    }
+  } else {
+    localStorage.setItem(
+      STORAGE_KEYS.QUOTATION_REVISIONS,
+      JSON.stringify(INITIAL_QUOTATION_REVISIONS)
+    );
+  }
+
+  if (quotationId) {
+    return revisions
+      .filter((r) => r.quotationId === quotationId)
+      .sort((a, b) => a.revisionNumber - b.revisionNumber);
+  }
+  return revisions;
+};
+
+export const saveStoredQuotationRevisions = (revisions: QuotationRevision[]) => {
   if (typeof window !== 'undefined') {
-    localStorage.setItem(STORAGE_KEYS.QUOTATION, JSON.stringify(quote));
-    notifyChange(STORAGE_KEYS.QUOTATION);
+    localStorage.setItem(STORAGE_KEYS.QUOTATION_REVISIONS, JSON.stringify(revisions));
+    notifyChange(STORAGE_KEYS.QUOTATION_REVISIONS);
   }
 };
 
-export const getStoredNegotiations = (): NegotiationRound[] => {
-  if (typeof window === 'undefined') return INITIAL_NEGOTIATION_ROUNDS;
-  const val = localStorage.getItem(STORAGE_KEYS.NEGOTIATIONS);
-  if (!val) {
-    localStorage.setItem(STORAGE_KEYS.NEGOTIATIONS, JSON.stringify(INITIAL_NEGOTIATION_ROUNDS));
-    return INITIAL_NEGOTIATION_ROUNDS;
+export const createQuotationForOpportunity = (
+  opportunityId: string,
+  actor = 'Alex Morgan'
+): { quotation: Quotation; created: boolean } | null => {
+  const opps = getStoredOpportunities();
+  const opp = opps.find((o) => o.id === opportunityId);
+  if (!opp) return null;
+
+  const quotations = getStoredQuotations();
+  const existingActive = quotations.find(
+    (q) => q.opportunityId === opportunityId && isQuotationActiveForOpportunity(q)
+  );
+  if (existingActive) {
+    setSelectedQuotationId(existingActive.id);
+    return { quotation: existingActive, created: false };
   }
-  try {
-    return JSON.parse(val);
-  } catch {
-    return INITIAL_NEGOTIATION_ROUNDS;
+
+  const salesOrders = getStoredSalesOrders();
+  const newId = getNextQuotationId(
+    quotations,
+    salesOrders.map((s) => s.quoteId)
+  );
+
+  const products = getStoredProducts();
+  const lineItems = buildInitialLineItemsForOpportunity(opp, products);
+  const subtotalGross = lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+  const isPromoEligible = subtotalGross >= 2500;
+  const priceListLabel = `${opp.tier} 2026 · Active`;
+
+  const newQuotation: Quotation = {
+    id: newId,
+    revisionNumber: 1,
+    opportunityId: opp.id,
+    opportunityTitle: opp.title,
+    customerName: opp.customerName,
+    customerTier: `${opp.customerName} · ${opp.tier}`,
+    priceListName: priceListLabel,
+    status: 'Draft',
+    validFrom: 'Nov 10, 2026',
+    validUntil: 'Dec 10, 2026',
+    paymentTerms: 'Net 30',
+    deliveryTerms: 'Standard Freight · FOB Denver',
+    lineItems,
+    subtotalGross,
+    discountPercent: 0,
+    discountAmount: 0,
+    mountainBucksAvailable: 300,
+    finalTotal: subtotalGross,
+    notes: `${opp.tier} pricing applied · Created from ${opp.id}.`,
+    promoEligible: isPromoEligible,
+    promoMessage: isPromoEligible
+      ? `${newId}: Order subtotal $${subtotalGross.toLocaleString()} meets the $2,500 promotional threshold.`
+      : `${newId}: Order subtotal $${subtotalGross.toLocaleString()} is below the $2,500 minimum threshold.`,
+    warehouseStatus: 'Offline',
+    warehouseLastChecked: 'Not checked',
+    nonStandardLegalTerms: false,
+    legalReviewStatus: 'Not Required',
+    legalNotes: '',
+    createdAt: 'Nov 10, 2026',
+    updatedAt: 'Nov 10, 2026',
+    createdBy: actor,
+  };
+
+  saveStoredQuotations([...quotations, newQuotation]);
+
+  const revisions = getStoredQuotationRevisions();
+  const initialRevision: QuotationRevision = {
+    id: `${newId}-REV-1`,
+    quotationId: newId,
+    revisionNumber: 1,
+    snapshot: createSnapshotFromQuotation(newQuotation),
+    createdAt: 'Nov 10, 2026',
+    createdBy: actor,
+    summary: `Initial quotation created from ${opp.id} (${opp.customerName}).`,
+  };
+  saveStoredQuotationRevisions([...revisions, initialRevision]);
+
+  const updatedOpps = opps.map((o) =>
+    o.id === opp.id ? { ...o, linkedQuoteId: newId } : o
+  );
+  saveStoredOpportunities(updatedOpps);
+  setSelectedQuotationId(newId);
+
+  return { quotation: newQuotation, created: true };
+};
+
+export const getStoredNegotiations = (quotationId?: string): NegotiationRound[] => {
+  let rounds: NegotiationRound[] = INITIAL_NEGOTIATION_ROUNDS;
+  if (typeof window !== 'undefined') {
+    const val = localStorage.getItem(STORAGE_KEYS.NEGOTIATIONS);
+    if (!val) {
+      localStorage.setItem(STORAGE_KEYS.NEGOTIATIONS, JSON.stringify(INITIAL_NEGOTIATION_ROUNDS));
+    } else {
+      try {
+        const parsed = JSON.parse(val);
+        if (Array.isArray(parsed)) {
+          rounds = parsed;
+        }
+      } catch {
+        rounds = INITIAL_NEGOTIATION_ROUNDS;
+      }
+    }
   }
+
+  const normalized = rounds.map((r) => ({
+    ...r,
+    quotationId: r.quotationId || 'QUO-001',
+    revisionNumber: r.revisionNumber ?? r.round,
+  }));
+
+  if (quotationId) {
+    return normalized.filter((r) => r.quotationId === quotationId);
+  }
+  return normalized;
 };
 
 export const saveStoredNegotiations = (rounds: NegotiationRound[]) => {
@@ -352,18 +595,97 @@ export const saveStoredNegotiations = (rounds: NegotiationRound[]) => {
   }
 };
 
-export const addNegotiationRound = (round: NegotiationRound) => {
-  const current = getStoredNegotiations();
-  const updated = [...current, round];
-  saveStoredNegotiations(updated);
+export const addNegotiationRound = (round: NegotiationRound, actor = 'Alex Morgan') => {
+  const quotes = getStoredQuotations();
+  const targetQuoteId = round.quotationId || getSelectedQuotationId() || quotes[0]?.id || 'QUO-001';
+  const quote = quotes.find((q) => q.id === targetQuoteId) || quotes[0];
+  const currentRounds = getStoredNegotiations();
+  const quoteRounds = currentRounds.filter((r) => (r.quotationId || 'QUO-001') === targetQuoteId);
 
-  // Also update quote revision number and final total
-  const quote = getStoredQuotation();
-  quote.revisionNumber = round.round;
-  quote.finalTotal = round.offeredPrice;
-  saveStoredQuotation(quote);
+  const nextRevisionNumber = quote
+    ? (round.revisionNumber ?? Math.max(quote.revisionNumber + 1, quoteRounds.length + 1))
+    : round.round;
+  const roundNumber = round.round || quoteRounds.length + 1;
 
-  return updated;
+  const roundRecord: NegotiationRound = {
+    ...round,
+    quotationId: targetQuoteId,
+    revisionNumber: nextRevisionNumber,
+    round: roundNumber,
+  };
+
+  const updatedRounds = [...currentRounds, roundRecord];
+  saveStoredNegotiations(updatedRounds);
+
+  if (quote) {
+    const existingRevisions = getStoredQuotationRevisions();
+    const hasPriorRevision = existingRevisions.some(
+      (rev) => rev.quotationId === quote.id && rev.revisionNumber === quote.revisionNumber
+    );
+
+    const revisionsToSave = [...existingRevisions];
+    if (!hasPriorRevision) {
+      revisionsToSave.push({
+        id: `${quote.id}-REV-${quote.revisionNumber}`,
+        quotationId: quote.id,
+        revisionNumber: quote.revisionNumber,
+        snapshot: createSnapshotFromQuotation(quote),
+        createdAt: quote.updatedAt || quote.validFrom || 'Oct 30, 2026',
+        createdBy: quote.createdBy || actor,
+        summary: quote.notes || `Snapshot before revision ${nextRevisionNumber}`,
+      });
+    }
+
+    const subtotal = quote.subtotalGross;
+    const offeredPrice = round.offeredPrice;
+    const discountAmount =
+      subtotal > 0 && offeredPrice <= subtotal
+        ? Math.round((subtotal - offeredPrice) * 100) / 100
+        : quote.discountAmount;
+    const discountPercent =
+      subtotal > 0 && offeredPrice <= subtotal
+        ? Math.round((discountAmount / subtotal) * 1000) / 10
+        : quote.discountPercent;
+
+    const updatedLineItems = quote.lineItems.map((item) => ({
+      ...item,
+      discountPercent,
+      lineTotal:
+        Math.round(item.quantity * item.unitPrice * (1 - discountPercent / 100) * 100) / 100,
+    }));
+
+    const netMatch = /Net\s+\d+/i.exec(round.terms);
+    const updatedPaymentTerms = netMatch ? netMatch[0] : quote.paymentTerms || 'Net 30';
+
+    const updatedQuote: Quotation = {
+      ...quote,
+      revisionNumber: nextRevisionNumber,
+      discountPercent,
+      discountAmount,
+      finalTotal: offeredPrice,
+      lineItems: updatedLineItems,
+      paymentTerms: updatedPaymentTerms,
+      notes: round.terms
+        ? `${round.terms}${round.clientFeedback ? ` · ${round.clientFeedback}` : ''}`
+        : quote.notes,
+      updatedAt: round.date || 'Just now',
+    };
+
+    revisionsToSave.push({
+      id: `${quote.id}-REV-${nextRevisionNumber}`,
+      quotationId: quote.id,
+      revisionNumber: nextRevisionNumber,
+      snapshot: createSnapshotFromQuotation(updatedQuote),
+      createdAt: round.date || 'Just now',
+      createdBy: actor,
+      summary: `${round.terms}${round.clientFeedback ? ` · ${round.clientFeedback}` : ''}`,
+    });
+
+    saveStoredQuotationRevisions(revisionsToSave);
+    upsertStoredQuotation(updatedQuote);
+  }
+
+  return updatedRounds;
 };
 
 export const getStoredSalesOrders = (): SalesOrder[] => {
@@ -520,7 +842,12 @@ export const resetAllToDemo = () => {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(INITIAL_LEADS));
     localStorage.setItem(STORAGE_KEYS.OPPORTUNITIES, JSON.stringify(INITIAL_OPPORTUNITIES));
-    localStorage.setItem(STORAGE_KEYS.QUOTATION, JSON.stringify(INITIAL_QUOTATION));
+    localStorage.setItem(STORAGE_KEYS.QUOTATIONS, JSON.stringify(INITIAL_QUOTATIONS));
+    localStorage.setItem(
+      STORAGE_KEYS.QUOTATION_REVISIONS,
+      JSON.stringify(INITIAL_QUOTATION_REVISIONS)
+    );
+    localStorage.removeItem(STORAGE_KEYS.LEGACY_QUOTATION);
     localStorage.setItem(STORAGE_KEYS.NEGOTIATIONS, JSON.stringify(INITIAL_NEGOTIATION_ROUNDS));
     localStorage.setItem(STORAGE_KEYS.SALES_ORDERS, JSON.stringify(INITIAL_SALES_ORDERS));
     localStorage.setItem(STORAGE_KEYS.CANCELLATIONS, JSON.stringify(INITIAL_CANCELLATIONS));
@@ -528,6 +855,11 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.PROMO_RULES, JSON.stringify(INITIAL_PROMO_RULES));
     localStorage.setItem(STORAGE_KEYS.BUDGET, JSON.stringify(INITIAL_BUDGET));
     localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
+    try {
+      sessionStorage.removeItem(SELECTED_QUOTATION_KEY);
+    } catch {
+      // Ignore sessionStorage failures
+    }
     notifyChange('ALL');
   }
 };
