@@ -172,7 +172,7 @@ export default function LoginPage() {
             <div className="rounded-xl border border-white/15 bg-[#1c3e23]/65 p-4 backdrop-blur-xs">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#D9C3A6]">
                 <Warehouse className="h-4 w-4" />
-                <span>SCM &amp; Warehousing</span>
+                <span>Warehouse &amp; Logistics</span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[#E1E3DE]/85">
                 Real-time inventory checks and demand exports for logistics.
