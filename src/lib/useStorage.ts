@@ -47,7 +47,7 @@ type RmoSnapshot = Omit<ReturnType<typeof readClientSnapshot>, 'mounted'> & {
 
 const SERVER_SNAPSHOT: RmoSnapshot = {
   mounted: false,
-  auth: { email: 's.ahmed@rmo.com', name: 'Sarah Ahmed', role: 'Sales Representative' },
+  auth: null,
   leads: INITIAL_LEADS,
   opportunities: INITIAL_OPPORTUNITIES,
   quotation: INITIAL_QUOTATION,

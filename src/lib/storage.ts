@@ -23,6 +23,13 @@ import {
   INITIAL_BUDGET,
 } from './mock-data';
 
+export interface AuthUser {
+  email: string;
+  name: string;
+  role: string;
+  branch?: string;
+}
+
 const STORAGE_KEYS = {
   AUTH: 'rmo_auth_user',
   LEADS: 'rmo_leads_data_v2',
@@ -42,24 +49,33 @@ const notifyChange = (key: string) => {
   }
 };
 
-export const getStoredAuth = () => {
-  if (typeof window === 'undefined') return { email: 's.ahmed@rmo.com', name: 'Sarah Ahmed', role: 'Sales Representative' };
+export const getStoredAuth = (): AuthUser | null => {
+  if (typeof window === 'undefined') return null;
   const val = localStorage.getItem(STORAGE_KEYS.AUTH);
   if (!val) {
-    const defaultUser = { email: 's.ahmed@rmo.com', name: 'Sarah Ahmed', role: 'Sales Representative', branch: 'Denver' };
-    localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(defaultUser));
-    return defaultUser;
+    return null;
   }
   try {
-    return JSON.parse(val);
+    const parsed = JSON.parse(val);
+    if (parsed && typeof parsed.email === 'string' && parsed.email.trim().length > 0) {
+      return parsed as AuthUser;
+    }
+    return null;
   } catch {
-    return { email: 's.ahmed@rmo.com', name: 'Sarah Ahmed', role: 'Sales Representative' };
+    return null;
   }
 };
 
-export const setStoredAuth = (user: { email: string; name: string; role: string; branch?: string }) => {
+export const setStoredAuth = (user: AuthUser) => {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(user));
+    notifyChange(STORAGE_KEYS.AUTH);
+  }
+};
+
+export const clearStoredAuth = () => {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(STORAGE_KEYS.AUTH);
     notifyChange(STORAGE_KEYS.AUTH);
   }
 };
