@@ -17,15 +17,19 @@ import {
   Inbox,
   Check,
   XCircle,
+  TrendingUp,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { WarehouseReservation } from '@/types';
 
 type ReservationFilterTab = 'All' | 'Pending' | 'Confirmed' | 'Shortage';
 
 export default function WarehousingAvailabilityPage() {
-  const { products, salesOrders, reservations, auth } = useRmoData();
+  const { products, salesOrders, reservations, forecasts, auth } = useRmoData();
   const { toast } = useToast();
   const [filterTab, setFilterTab] = useState<ReservationFilterTab>('All');
+  const [expandedForecastId, setExpandedForecastId] = useState<string | null>(null);
 
   const pendingCount = useMemo(
     () => reservations.filter((r) => r.status === 'Pending').length,
@@ -401,6 +405,138 @@ export default function WarehousingAvailabilityPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        {/* Received Sales Demand Forecasts (US-22) */}
+        <div data-testid="warehousing-forecasts-card" className="bg-white rounded-[8px] border border-[#d1d6cd] overflow-hidden">
+          <div className="px-4 py-3.5 border-b border-[#d1d6cd] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-[#2a5d34]" />
+                <h2 className="text-[15px] font-bold text-[#252925]">
+                  Received Sales Demand Forecasts (US-22)
+                </h2>
+                <span className="px-2 py-0.5 bg-[#e5ede1] text-[#2a5d34] rounded-[4px] text-xs font-semibold">
+                  {forecasts.length} Received
+                </span>
+              </div>
+              <p className="text-xs text-[#656665] mt-0.5">
+                Demand planning transmissions from S&RO Sales Management computed from active opportunity pipeline.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-4 space-y-3">
+            {forecasts.length === 0 ? (
+              <div className="text-center py-8 text-xs text-[#656665]">
+                No sales demand forecasts transmitted yet. The Sales Manager can send forecasts from the Reports page.
+              </div>
+            ) : (
+              forecasts.map((fcst) => {
+                const isExpanded = expandedForecastId === fcst.id || forecasts.length === 1;
+                return (
+                  <div
+                    key={fcst.id}
+                    data-testid="received-forecast-item"
+                    className="border border-[#d1d6cd] rounded-[8px] overflow-hidden bg-[#fafbfa]"
+                  >
+                    <div
+                      onClick={() => setExpandedForecastId(isExpanded ? null : fcst.id)}
+                      className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-[#f0f2ef] transition-colors"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-mono text-xs font-bold text-[#252925]">
+                            {fcst.id}
+                          </span>
+                          <span className="text-xs font-semibold text-[#252925]">
+                            {fcst.summary}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#656665]">
+                          Dispatched by <span className="font-medium text-[#252925]">{fcst.sentBy}</span> on{' '}
+                          {new Date(fcst.sentAt).toLocaleString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-4">
+                        <div className="text-right">
+                          <div className="text-[11px] text-[#656665]">Expected Revenue</div>
+                          <div className="font-bold text-sm text-[#2a5d34] tabular-nums">
+                            ${fcst.totalExpectedRevenue.toLocaleString()}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="p-1 text-[#656665] hover:text-[#252925]"
+                        >
+                          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="border-t border-[#d1d6cd] bg-white overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="bg-[#e1e3de] text-[#252925] h-8">
+                              <th className="px-4 font-medium">Product / SKU</th>
+                              <th className="px-4 font-medium">Demand Month</th>
+                              <th className="px-4 font-medium text-right">Projected Units</th>
+                              <th className="px-4 font-medium text-right">Deals</th>
+                              <th className="px-4 font-medium text-right">Avg Prob</th>
+                              <th className="px-4 font-medium text-right">Expected Revenue</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
+                            {fcst.rows.map((row, rIdx) => (
+                              <tr key={rIdx} className="h-9 hover:bg-[#fafbfa]">
+                                <td className="px-4 font-medium">{row.product}</td>
+                                <td className="px-4 text-[#656665]">{row.month}</td>
+                                <td className="px-4 text-right font-medium text-[#735020]">
+                                  {row.units ?? '—'}
+                                </td>
+                                <td className="px-4 text-right text-[#656665]">
+                                  {row.opportunityCount ?? 1}
+                                </td>
+                                <td className="px-4 text-right text-[#656665]">
+                                  {row.probabilityAvg ? `${row.probabilityAvg}%` : '50%'}
+                                </td>
+                                <td className="px-4 text-right font-bold text-[#2a5d34] tabular-nums">
+                                  ${row.expectedRevenue.toLocaleString()}
+                                </td>
+                              </tr>
+                            ))}
+                            <tr className="h-9 bg-[#e5ede1] font-bold">
+                              <td colSpan={2} className="px-4 text-[#252925]">
+                                Total Transmitted Pipeline
+                              </td>
+                              <td className="px-4 text-right text-[#735020]">
+                                {fcst.rows.reduce((sum, r) => sum + (r.units ?? 0), 0)} units
+                              </td>
+                              <td className="px-4 text-right text-[#252925]">
+                                {fcst.totalDeals}
+                              </td>
+                              <td className="px-4 text-right text-[#656665]">—</td>
+                              <td className="px-4 text-right text-[#2a5d34] tabular-nums">
+                                ${fcst.totalExpectedRevenue.toLocaleString()}
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       </main>

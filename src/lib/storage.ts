@@ -23,6 +23,7 @@ import {
   FeedbackRating,
   WarehouseReservation,
   CustomerLoyaltyAccount,
+  SalesForecast,
 } from '@/types';
 import { isValidUserRole } from './auth';
 import { canTransition, formatStageTimestamp } from './pipeline';
@@ -45,6 +46,7 @@ import {
   INITIAL_DISCOUNT_BUDGET,
   INITIAL_APPROVALS,
   INITIAL_CUSTOMERS_LOYALTY,
+  INITIAL_FORECASTS,
 } from './mock-data';
 import {
   buildInitialLineItemsForOpportunity,
@@ -78,6 +80,7 @@ const STORAGE_KEYS = {
   DISCOUNT_BUDGET: 'rmo_discount_budget_v1',
   APPROVALS: 'rmo_approvals_v1',
   CUSTOMERS_LOYALTY: 'rmo_customers_v1',
+  FORECASTS: 'rmo_forecasts_v1',
 };
 
 const SELECTED_QUOTATION_KEY = 'rmo_selected_quotation_id';
@@ -1604,6 +1607,159 @@ export const getAvailableStockForSku = (
   return Math.max(0, prod.stock - reserved);
 };
 
+export const getStoredForecasts = (): SalesForecast[] => {
+  if (typeof window === 'undefined') return INITIAL_FORECASTS;
+  const val = localStorage.getItem(STORAGE_KEYS.FORECASTS);
+  if (!val) {
+    localStorage.setItem(STORAGE_KEYS.FORECASTS, JSON.stringify(INITIAL_FORECASTS));
+    return INITIAL_FORECASTS;
+  }
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_FORECASTS;
+  } catch {
+    return INITIAL_FORECASTS;
+  }
+};
+
+export const saveStoredForecasts = (forecasts: SalesForecast[]) => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(STORAGE_KEYS.FORECASTS, JSON.stringify(forecasts));
+    notifyChange(STORAGE_KEYS.FORECASTS);
+  }
+};
+
+const STAGE_DEFAULT_PROBABILITIES: Record<string, number> = {
+  New: 10,
+  Qualified: 25,
+  Proposal: 50,
+  Negotiation: 75,
+};
+
+export const computeDemandForecastFromPipeline = (
+  opportunities: Opportunity[],
+  quotations: Quotation[] = []
+): { totalExpectedRevenue: number; totalDeals: number; rows: import('@/types').ForecastRow[] } => {
+  const openOpps = opportunities.filter((o) =>
+    ['New', 'Qualified', 'Proposal', 'Negotiation'].includes(o.stage)
+  );
+
+  const rowMap = new Map<string, { product: string; month: string; expectedRevenue: number; units: number; opportunityCount: number; probabilitySum: number }>();
+
+  openOpps.forEach((opp) => {
+    const prob = typeof opp.probability === 'number' && opp.probability > 0
+      ? opp.probability
+      : (STAGE_DEFAULT_PROBABILITIES[opp.stage] ?? 25);
+
+    let monthLabel = 'Nov 2026';
+    if (opp.expectedCloseDate) {
+      const d = new Date(opp.expectedCloseDate);
+      if (!isNaN(d.getTime())) {
+        monthLabel = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+      }
+    }
+
+    const quote = quotations.find((q) => q.opportunityId === opp.id || q.id === opp.linkedQuoteId);
+    if (quote && quote.lineItems.length > 0) {
+      const lineCount = quote.lineItems.length;
+      quote.lineItems.forEach((item) => {
+        const itemVal = (opp.amount / lineCount);
+        const itemWeighted = Math.round(itemVal * (prob / 100));
+        const key = `${item.productName}__${monthLabel}`;
+        const existing = rowMap.get(key) || {
+          product: item.productName,
+          month: monthLabel,
+          expectedRevenue: 0,
+          units: 0,
+          opportunityCount: 0,
+          probabilitySum: 0,
+        };
+        existing.expectedRevenue += itemWeighted;
+        existing.units += item.quantity;
+        existing.opportunityCount += 1;
+        existing.probabilitySum += prob;
+        rowMap.set(key, existing);
+      });
+    } else {
+      const inferredProduct = opp.title.includes('Shell') || opp.title.includes('Alpine')
+        ? 'Alpine Shell'
+        : opp.title.includes('Boot') || opp.title.includes('Shoe')
+        ? 'Summit Boots'
+        : opp.title.includes('Climb') || opp.title.includes('Pack')
+        ? 'Trail Pack 40L'
+        : 'Alpine Shell';
+
+      const oppWeighted = Math.round(opp.amount * (prob / 100));
+      const key = `${inferredProduct}__${monthLabel}`;
+      const existing = rowMap.get(key) || {
+        product: inferredProduct,
+        month: monthLabel,
+        expectedRevenue: 0,
+        units: 0,
+        opportunityCount: 0,
+        probabilitySum: 0,
+      };
+      existing.expectedRevenue += oppWeighted;
+      existing.units += Math.max(1, Math.round(opp.amount / 240));
+      existing.opportunityCount += 1;
+      existing.probabilitySum += prob;
+      rowMap.set(key, existing);
+    }
+  });
+
+  const rows = Array.from(rowMap.values()).map((r) => ({
+    product: r.product,
+    month: r.month,
+    expectedRevenue: r.expectedRevenue,
+    units: r.units,
+    opportunityCount: r.opportunityCount,
+    probabilityAvg: r.opportunityCount > 0 ? Math.round(r.probabilitySum / r.opportunityCount) : 50,
+  }));
+
+  const totalExpectedRevenue = rows.reduce((acc, r) => acc + r.expectedRevenue, 0);
+
+  return {
+    totalExpectedRevenue,
+    totalDeals: openOpps.length,
+    rows,
+  };
+};
+
+export const sendForecastToWarehousing = (
+  sentBy: string,
+  opportunities: Opportunity[],
+  quotations: Quotation[] = []
+): SalesForecast => {
+  const current = getStoredForecasts();
+  const computed = computeDemandForecastFromPipeline(opportunities, quotations);
+  const now = new Date();
+  const nextId = `FCST-${now.toISOString().slice(0, 10)}-${String(current.length + 1).padStart(3, '0')}`;
+
+  const newForecast: SalesForecast = {
+    id: nextId,
+    sentBy,
+    sentAt: now.toISOString(),
+    summary: `Sales & Demand Forecast (${computed.rows.length} product/month projections)`,
+    totalExpectedRevenue: computed.totalExpectedRevenue,
+    totalDeals: computed.totalDeals,
+    rows: computed.rows,
+  };
+
+  const updated = [newForecast, ...current];
+  saveStoredForecasts(updated);
+
+  notify('Warehousing', {
+    type: 'forecast',
+    itemId: newForecast.id,
+    title: `Sales Demand Forecast: ${nextId}`,
+    body: `New sales demand forecast transmitted by ${sentBy}. Expected revenue $${computed.totalExpectedRevenue.toLocaleString()} across ${computed.totalDeals} pipeline opportunities.`,
+    link: '/warehousing',
+    actor: sentBy,
+  });
+
+  return newForecast;
+};
+
 export const resetAllToDemo = () => {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(INITIAL_LEADS));
@@ -1628,6 +1784,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.DISCOUNT_BUDGET, JSON.stringify(INITIAL_DISCOUNT_BUDGET));
     localStorage.setItem(STORAGE_KEYS.APPROVALS, JSON.stringify(INITIAL_APPROVALS));
     localStorage.setItem(STORAGE_KEYS.CUSTOMERS_LOYALTY, JSON.stringify(INITIAL_CUSTOMERS_LOYALTY));
+    localStorage.setItem(STORAGE_KEYS.FORECASTS, JSON.stringify(INITIAL_FORECASTS));
     try {
       sessionStorage.removeItem(SELECTED_QUOTATION_KEY);
     } catch {

@@ -79,9 +79,7 @@ export default function SalesOrdersPage() {
   const [isSubmittingReq, setIsSubmittingReq] = useState(false);
 
   // Prerequisites checklist states
-  const [customerAccepted, setCustomerAccepted] = useState(false);
-  const [stockReserved, setStockReserved] = useState(false);
-  const [discountApproved, setDiscountApproved] = useState(false);
+  const [stockReserved] = useState(false);
 
   // Fulfillment handover state
   const [fulfillmentSent, setFulfillmentSent] = useState(false);
@@ -141,7 +139,6 @@ export default function SalesOrdersPage() {
     return 'Pending';
   }, [quotation, currentLegalReview]);
 
-  const legalReview = currentLegalStatus === 'Not required' || currentLegalStatus === 'Approved';
   const allPrerequisitesMet = readiness.canConvert;
 
   const isCustomerAccepted = Boolean(quotation?.customerAcceptedAt) || quotation?.status === 'Accepted';
