@@ -98,7 +98,7 @@ export function canTransition(
   if (!can(role, 'move_opportunity_backward')) {
     return {
       allowed: false,
-      reason: 'Only a Sales Manager, Director, or Executive can move an opportunity back a stage.',
+      reason: 'Only a Sales Manager can move an opportunity back a stage.',
     };
   }
 
