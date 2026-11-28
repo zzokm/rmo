@@ -447,6 +447,27 @@ export default function OpportunitiesPage() {
                       <td className="px-4 text-[#656665]">{opp.expectedCloseDate}</td>
                     </tr>
                   ))}
+                  {filteredOpportunities.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-12 text-center text-[#656665]">
+                        <div className="flex flex-col items-center justify-center gap-1.5">
+                          <p className="text-[13px] font-medium text-[#252925]">No opportunities match your current search</p>
+                          <p className="text-[12px] text-[#656665]">Try adjusting your search query.</p>
+                          {searchVal.trim() !== '' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSearchVal('');
+                              }}
+                              className="mt-2 px-3 py-1.5 text-xs font-semibold text-[#2a5d34] bg-[#e5ede1] hover:bg-[#d8e5d3] rounded-md transition-colors cursor-pointer"
+                            >
+                              Clear search
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

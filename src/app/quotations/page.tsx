@@ -1143,8 +1143,22 @@ function QuotationsContent() {
                 <tbody className="divide-y divide-[#d1d6cd] text-[#252925]">
                   {filteredQuotations.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-3 py-5 text-center text-[#656665]">
-                        No quotations match the selected filter.
+                      <td colSpan={7} className="px-3 py-8 text-center text-[#656665]">
+                        <div className="flex flex-col items-center justify-center gap-1.5">
+                          <p className="text-[13px] font-medium text-[#252925]">No quotations match the selected filter</p>
+                          {(statusFilter !== 'All' || listSearch.trim() !== '') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStatusFilter('All');
+                                setListSearch('');
+                              }}
+                              className="mt-1 px-3 py-1 text-xs font-semibold text-[#2a5d34] bg-[#e5ede1] hover:bg-[#d8e5d3] rounded-md transition-colors cursor-pointer"
+                            >
+                              Clear filter
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ) : (

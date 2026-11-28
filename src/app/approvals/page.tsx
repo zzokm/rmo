@@ -245,8 +245,17 @@ function ApprovalsContent() {
         {/* Approvals List Table */}
         <div className="bg-white border border-[#d1d6cd] rounded-[8px] overflow-hidden">
           {filteredApprovals.length === 0 ? (
-            <div className="p-8 text-center text-[#656665] text-[13px]">
-              No {activeTab.toLowerCase()} discount approvals found.
+            <div className="p-8 text-center text-[#656665] text-[13px] flex flex-col items-center justify-center gap-2">
+              <p>No {activeTab.toLowerCase()} discount approvals found.</p>
+              {activeTab !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('All')}
+                  className="px-3 py-1.5 text-xs font-semibold text-[#2a5d34] bg-[#e5ede1] hover:bg-[#d8e5d3] rounded-md transition-colors cursor-pointer"
+                >
+                  View all approvals
+                </button>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-[#d1d6cd]">
