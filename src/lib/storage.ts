@@ -84,6 +84,48 @@ const STORAGE_KEYS = {
   FORECASTS: 'rmo_forecasts_v1',
 };
 
+export const DATASET_VERSION_KEY = 'rmo_dataset_version';
+export const CURRENT_DATASET_VERSION = 'v4_complete';
+
+export const ensureStorageVersion = () => {
+  if (typeof window === 'undefined') return;
+  const version = localStorage.getItem(DATASET_VERSION_KEY);
+  if (version !== CURRENT_DATASET_VERSION) {
+    const auth = localStorage.getItem(STORAGE_KEYS.AUTH);
+    const navHistory = localStorage.getItem('rmo_nav_history');
+    const sidebar = localStorage.getItem('rmo_sidebar_collapsed');
+
+    localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(INITIAL_LEADS));
+    localStorage.setItem(STORAGE_KEYS.OPPORTUNITIES, JSON.stringify(INITIAL_OPPORTUNITIES));
+    localStorage.setItem(STORAGE_KEYS.QUOTATIONS, JSON.stringify(INITIAL_QUOTATIONS));
+    localStorage.setItem(
+      STORAGE_KEYS.QUOTATION_REVISIONS,
+      JSON.stringify(INITIAL_QUOTATION_REVISIONS)
+    );
+    localStorage.removeItem(STORAGE_KEYS.LEGACY_QUOTATION);
+    localStorage.setItem(STORAGE_KEYS.NEGOTIATIONS, JSON.stringify(INITIAL_NEGOTIATION_ROUNDS));
+    localStorage.setItem(STORAGE_KEYS.SALES_ORDERS, JSON.stringify(INITIAL_SALES_ORDERS));
+    localStorage.setItem(STORAGE_KEYS.CANCELLATIONS, JSON.stringify(INITIAL_CANCELLATIONS));
+    localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(INITIAL_PRODUCTS));
+    localStorage.setItem(STORAGE_KEYS.PROMO_RULES, JSON.stringify(INITIAL_PROMO_RULES));
+    localStorage.setItem(STORAGE_KEYS.BUDGET, JSON.stringify(INITIAL_BUDGET));
+    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(INITIAL_NOTIFICATIONS));
+    localStorage.setItem(STORAGE_KEYS.LEGAL_REVIEWS, JSON.stringify(INITIAL_LEGAL_REVIEWS));
+    localStorage.setItem(STORAGE_KEYS.SUMMARIES, JSON.stringify(INITIAL_DAILY_SUMMARIES));
+    localStorage.setItem(STORAGE_KEYS.FEEDBACKS, JSON.stringify(INITIAL_FEEDBACKS));
+    localStorage.setItem(STORAGE_KEYS.RESERVATIONS, JSON.stringify(INITIAL_RESERVATIONS));
+    localStorage.setItem(STORAGE_KEYS.DISCOUNT_BUDGET, JSON.stringify(INITIAL_DISCOUNT_BUDGET));
+    localStorage.setItem(STORAGE_KEYS.APPROVALS, JSON.stringify(INITIAL_APPROVALS));
+    localStorage.setItem(STORAGE_KEYS.CUSTOMERS_LOYALTY, JSON.stringify(INITIAL_CUSTOMERS_LOYALTY));
+    localStorage.setItem(STORAGE_KEYS.FORECASTS, JSON.stringify(INITIAL_FORECASTS));
+    localStorage.setItem(DATASET_VERSION_KEY, CURRENT_DATASET_VERSION);
+
+    if (auth) localStorage.setItem(STORAGE_KEYS.AUTH, auth);
+    if (navHistory) localStorage.setItem('rmo_nav_history', navHistory);
+    if (sidebar) localStorage.setItem('rmo_sidebar_collapsed', sidebar);
+  }
+};
+
 const SELECTED_QUOTATION_KEY = 'rmo_selected_quotation_id';
 
 const notifyChange = (key: string) => {
@@ -112,6 +154,27 @@ export const getStoredAuth = (): AuthUser | null => {
   } catch {
     return null;
   }
+};
+
+let roleSwitchRedirectTarget: string | null = null;
+
+export const setRoleSwitchRedirectTarget = (target: string | null) => {
+  roleSwitchRedirectTarget = target;
+  if (typeof window !== 'undefined') {
+    if (target) {
+      sessionStorage.setItem('rmo_role_switch_target', target);
+    } else {
+      sessionStorage.removeItem('rmo_role_switch_target');
+    }
+  }
+};
+
+export const getRoleSwitchRedirectTarget = (): string | null => {
+  if (roleSwitchRedirectTarget) return roleSwitchRedirectTarget;
+  if (typeof window !== 'undefined') {
+    return sessionStorage.getItem('rmo_role_switch_target');
+  }
+  return null;
 };
 
 export const setStoredAuth = (user: AuthUser) => {
@@ -147,6 +210,7 @@ const normalizeLeadRecord = (lead: Lead): Lead => {
 
 export const getStoredLeads = (): Lead[] => {
   if (typeof window === 'undefined') return INITIAL_LEADS;
+  ensureStorageVersion();
   const val = localStorage.getItem(STORAGE_KEYS.LEADS);
   if (!val) {
     localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(INITIAL_LEADS));
@@ -222,6 +286,7 @@ export const updateLeadStatus = (
 
 export const getStoredOpportunities = (): Opportunity[] => {
   if (typeof window === 'undefined') return INITIAL_OPPORTUNITIES;
+  ensureStorageVersion();
   const val = localStorage.getItem(STORAGE_KEYS.OPPORTUNITIES);
   if (!val) {
     localStorage.setItem(STORAGE_KEYS.OPPORTUNITIES, JSON.stringify(INITIAL_OPPORTUNITIES));
@@ -441,6 +506,7 @@ function normalizeQuotation(q: Quotation): Quotation {
 
 export const getStoredQuotations = (): Quotation[] => {
   if (typeof window === 'undefined') return INITIAL_QUOTATIONS;
+  ensureStorageVersion();
   const val = localStorage.getItem(STORAGE_KEYS.QUOTATIONS);
   if (val) {
     try {
@@ -780,6 +846,7 @@ export const addNegotiationRound = (round: NegotiationRound, actor = 'Alex Morga
 
 export const getStoredSalesOrders = (): SalesOrder[] => {
   if (typeof window === 'undefined') return INITIAL_SALES_ORDERS;
+  ensureStorageVersion();
   const val = localStorage.getItem(STORAGE_KEYS.SALES_ORDERS);
   if (!val) {
     localStorage.setItem(STORAGE_KEYS.SALES_ORDERS, JSON.stringify(INITIAL_SALES_ORDERS));
@@ -853,6 +920,7 @@ export const getStoredProducts = (): ProductItem[] => {
 
 export const getStoredPromoRules = (): PromotionalRule[] => {
   if (typeof window === 'undefined') return INITIAL_PROMO_RULES;
+  ensureStorageVersion();
   const val = localStorage.getItem(STORAGE_KEYS.PROMO_RULES);
   if (!val) {
     localStorage.setItem(STORAGE_KEYS.PROMO_RULES, JSON.stringify(INITIAL_PROMO_RULES));
@@ -1787,6 +1855,7 @@ export const resetAllToDemo = () => {
     localStorage.setItem(STORAGE_KEYS.APPROVALS, JSON.stringify(INITIAL_APPROVALS));
     localStorage.setItem(STORAGE_KEYS.CUSTOMERS_LOYALTY, JSON.stringify(INITIAL_CUSTOMERS_LOYALTY));
     localStorage.setItem(STORAGE_KEYS.FORECASTS, JSON.stringify(INITIAL_FORECASTS));
+    localStorage.setItem(DATASET_VERSION_KEY, CURRENT_DATASET_VERSION);
     try {
       sessionStorage.removeItem(SELECTED_QUOTATION_KEY);
     } catch {

@@ -44,9 +44,11 @@ import {
   getStoredApprovals,
   getStoredCustomersLoyalty,
   getStoredForecasts,
+  ensureStorageVersion,
 } from './storage';
 
 function readClientSnapshot() {
+  ensureStorageVersion();
   const quotations = getStoredQuotations();
   return {
     mounted: true as const,

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useRmoData } from '@/lib/useStorage';
 import { canAccessRoute, getDefaultRouteForRole } from '@/lib/permissions';
+import { getRoleSwitchRedirectTarget, setRoleSwitchRedirectTarget } from '@/lib/storage';
 import { Shell } from './Shell';
 import { ToastProvider, useToast } from '../ui/Toast';
 
@@ -18,6 +19,8 @@ function AppGuard({ children }: { children: React.ReactNode }) {
   const lastRedirectKeyRef = useRef<string | null>(null);
 
   const isRouteAllowed = !auth ? false : canAccessRoute(auth.role, pathname);
+  const pendingSwitchTarget = getRoleSwitchRedirectTarget();
+  const isRoleSwitching = Boolean(pendingSwitchTarget);
 
   useEffect(() => {
     if (isLoginPage || !mounted) return;
@@ -28,9 +31,9 @@ function AppGuard({ children }: { children: React.ReactNode }) {
     }
 
     if (!isRouteAllowed) {
-      const target = getDefaultRouteForRole(auth.role);
+      const target = pendingSwitchTarget || getDefaultRouteForRole(auth.role);
       const guardKey = `${auth.role}:${pathname}`;
-      if (lastRedirectKeyRef.current !== guardKey) {
+      if (!isRoleSwitching && lastRedirectKeyRef.current !== guardKey) {
         lastRedirectKeyRef.current = guardKey;
         toast('Access Restricted', {
           message: `${auth.role} cannot access ${pathname}. Redirected to ${target}.`,
@@ -41,8 +44,11 @@ function AppGuard({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    if (pendingSwitchTarget && (pathname === pendingSwitchTarget || isRouteAllowed)) {
+      setRoleSwitchRedirectTarget(null);
+    }
     lastRedirectKeyRef.current = null;
-  }, [isLoginPage, mounted, auth, isRouteAllowed, pathname, router, toast]);
+  }, [isLoginPage, mounted, auth, isRouteAllowed, pathname, router, toast, pendingSwitchTarget, isRoleSwitching]);
 
   if (isLoginPage) {
     return <>{children}</>;
@@ -81,6 +87,23 @@ function AppGuard({ children }: { children: React.ReactNode }) {
   }
 
   if (!isRouteAllowed) {
+    // When switching roles, skip the restriction screen completely and render a clean transition
+    // so navigation to the target role's default page happens smoothly without an error flash.
+    if (isRoleSwitching) {
+      return (
+        <Shell>
+          <div className="flex-1 flex items-center justify-center p-12 min-h-[60vh]">
+            <div className="flex flex-col items-center gap-3 text-center">
+              <Loader2 className="h-6 w-6 animate-spin text-[#2A5D34]" />
+              <p className="text-sm font-medium text-[#252925]">
+                Switching to {auth.role} workspace…
+              </p>
+            </div>
+          </div>
+        </Shell>
+      );
+    }
+
     const target = getDefaultRouteForRole(auth.role);
     return (
       <div
