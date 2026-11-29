@@ -27,6 +27,7 @@ import { useRmoData } from '@/lib/useStorage';
 import {
   clearStoredAuth,
   setStoredAuth,
+  setRoleSwitchRedirectTarget,
   setSelectedQuotationId,
   resetAllToDemo,
 } from '@/lib/storage';
@@ -296,15 +297,25 @@ export function Header({
 
   const handleSwitchRole = (targetUser: SeededUser) => {
     const nextAuth = toAuthUser(targetUser);
+    const hasAccess = canAccessRoute(nextAuth.role, pathname);
+    const targetRoute = hasAccess ? null : getDefaultRouteForRole(nextAuth.role);
+
+    // If target role cannot access current page, redirect directly to default page
+    // skipping the restriction error view/toast.
+    // If target role DOES have access (e.g. Sales Rep -> Manager/Director/Executive), keep current page without redirecting!
+    if (targetRoute) {
+      setRoleSwitchRedirectTarget(targetRoute);
+      router.replace(targetRoute);
+    } else {
+      setRoleSwitchRedirectTarget(null);
+    }
+
     setStoredAuth(nextAuth);
     setShowProfileMenu(false);
     toast('Role Switched', {
       message: `Switched to ${nextAuth.name} (${nextAuth.role}).`,
       type: 'info',
     });
-    if (!canAccessRoute(nextAuth.role, pathname)) {
-      router.replace(getDefaultRouteForRole(nextAuth.role));
-    }
   };
 
   const canSearchSales = can(auth?.role, 'search_sales_records');
