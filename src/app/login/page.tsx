@@ -114,7 +114,7 @@ export default function LoginPage() {
             Ridgeline Mountain Outfitters
           </p>
           <h1 className="text-4xl xl:text-[42px] font-bold leading-[1.15] tracking-tight text-white font-[family-name:var(--font-source-sans)]">
-            Revenue &amp; Sales Operations, Unified.
+            Sales &amp; Revenue Operations.
           </h1>
           <p className="text-sm xl:text-base leading-relaxed text-[#E1E3DE]/90">
             Manage qualified leads, pipeline velocity, multi-round quotation approvals, and external warehouse fulfillment from a single governed workspace.
@@ -166,7 +166,7 @@ export default function LoginPage() {
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E1E3DE] bg-white px-3 py-1 text-[11px] font-medium text-[#2A5D34]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Revenue &amp; Sales Operations
+              Sales &amp; Revenue Operations.
             </span>
           </div>
 
